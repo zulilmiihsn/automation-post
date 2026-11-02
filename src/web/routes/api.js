@@ -19,6 +19,7 @@ const GroupController = require("../controllers/GroupController");
 const ScheduleController = require("../controllers/ScheduleController");
 const AnalyticsController = require("../controllers/AnalyticsController");
 const ChatController = require("../controllers/ChatController");
+const ThreadsController = require("../controllers/ThreadsController");
 const CatalogController = require("../controllers/CatalogController");
 
 const ASSETS_DIR = path.join(__dirname, "../../../assets");
@@ -119,6 +120,12 @@ router.post("/run-automation", AutomationController.runAutomation);
 router.post("/stop-automation", AutomationController.stopAutomation);
 router.get("/automation-status", AutomationController.getAutomationStatus);
 router.post("/run-sundul", AutomationController.runSundul);
+router.get("/threads/accounts", ThreadsController.listAccounts);
+router.post("/threads/accounts", ThreadsController.createAccount);
+router.delete("/threads/accounts/:id", ThreadsController.deleteAccount);
+router.post("/threads/accounts/:id/login", ThreadsController.loginAccount);
+router.post("/threads/run", AutomationController.runThreads);
+router.post("/threads/login", AutomationController.loginThreads);
 router.get("/stream-logs", logStreamLimiter, LogController.streamLogs);
 router.post("/scrape", AutomationController.runScraper);
 
@@ -182,6 +189,8 @@ router.post("/chat/sync", ChatController.syncInbox);
 router.post("/chat/followup", ChatController.runFollowup);
 router.post("/chat/threads/:key/read", ChatController.readThread);
 router.post("/chat/send", ChatController.sendMessage);
+router.post("/chat/reply/generate", ChatController.generateReply);
+router.post("/chat/agent/plan", ChatController.planAgent);
 router.post("/chat/drafts/approve", ChatController.approveDraft);
 
 // Notification stream

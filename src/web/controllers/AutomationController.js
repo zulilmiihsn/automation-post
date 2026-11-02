@@ -4,7 +4,7 @@ const QueueService = require("../services/queueService");
 const { normalizeFacebookUrl } = require("../../utils/facebookUrl");
 
 const AUTOMATION_MODES = new Set(["all", "viral", "marketplace", "comment", "chat"]);
-const STOPPABLE_MODES = new Set([...AUTOMATION_MODES, "sundul"]);
+const STOPPABLE_MODES = new Set([...AUTOMATION_MODES, "sundul", "threads"]);
 
 function queueBusyMessage(requestedMode) {
 	const running = typeof QueueService.getRunningModes === "function"
@@ -22,6 +22,7 @@ class AutomationController {
 			isRunningViral: allQueues.viral ? allQueues.viral.isRunning : false,
 			isRunningComment: allQueues.comment ? allQueues.comment.isRunning : false,
 			isRunningSundul: allQueues.sundul ? allQueues.sundul.isRunning : false,
+			isRunningThreads: allQueues.threads ? allQueues.threads.isRunning : false,
 			isRunningChat: allQueues.chat ? allQueues.chat.isRunning : false,
 			isRunningAgent: allQueues.agent ? allQueues.agent.isRunning : false,
 			isRunningScraper: allQueues.scraper ? allQueues.scraper.isRunning : false,
@@ -169,6 +170,83 @@ class AutomationController {
 		} else {
 			res.status(400).json({ error: queueBusyMessage("sundul") });
 		}
+	}
+
+	static async runThreads(req, res) {
+		if (QueueService.isAnyRunning()) {
+			return res.status(400).json({ error: queueBusyMessage("threads") });
+		}
+		let accounts;
+		try {
+			accounts = await DataService.getThreadsAccounts();
+		} catch (error) {
+			return res.status(500).json({ error: `Gagal memuat akun Threads: ${error.message}` });
+		}
+		const account = req.body?.accountId
+			? accounts.find((item) => item.id === req.body.accountId)
+			: accounts.find((item) => item.linked);
+		if (!account) {
+			return res.status(400).json({
+				error: "Belum ada akun Threads yang login. Tambah dan login akun di halaman Akun.",
+			});
+		}
+		if (!account.linked) {
+			return res.status(400).json({
+				error: `Akun Threads ${account.name} belum login. Login dulu di halaman Akun.`,
+			});
+		}
+		const rawLimit = Number(req.body?.limit);
+		const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 10) : 1;
+		const listingIds = (Array.isArray(req.body?.listingIds) ? req.body.listingIds : [])
+			.map((id) => Number(id))
+			.filter((id) => Number.isInteger(id) && id > 0);
+		const queue = QueueService.getQueue("threads");
+		const started = queue.startThreads({
+			limit,
+			listingIds,
+			accountId: account.id,
+			profileDir: account.profile,
+			accountName: account.name,
+			headless: req.body?.headless === true,
+			force: req.body?.force === true,
+		});
+		if (!started) return res.status(400).json({ error: queueBusyMessage("threads") });
+		return res.json({
+			success: true,
+			message: `Threads dimulai dengan ${account.name} untuk maksimal ${limit} listing.`,
+		});
+	}
+
+	static async loginThreads(req, res) {
+		if (QueueService.isAnyRunning()) {
+			return res.status(400).json({ error: queueBusyMessage("threads") });
+		}
+		let accounts;
+		try {
+			accounts = await DataService.getThreadsAccounts();
+		} catch (error) {
+			return res.status(500).json({ error: `Gagal memuat akun Threads: ${error.message}` });
+		}
+		const account = accounts[0];
+		if (!account) {
+			return res.status(400).json({ error: "Belum ada akun Threads. Tambah akun di halaman Akun." });
+		}
+		await DataService.updateThreadsAccount(account.id, (item) => {
+			item.linked = false;
+			item.username = null;
+			item.last_error = null;
+		});
+		const queue = QueueService.getQueue("threads");
+		const started = queue.startThreadsLogin({
+			accountId: account.id,
+			profileDir: account.profile,
+			accountName: account.name,
+		});
+		if (!started) return res.status(400).json({ error: queueBusyMessage("threads") });
+		return res.json({
+			success: true,
+			message: `Browser login ${account.name} dibuka. Login manual, lalu tunggu sampai halaman Threads terbuka.`,
+		});
 	}
 }
 

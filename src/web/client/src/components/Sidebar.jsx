@@ -9,7 +9,7 @@ export default function Sidebar({
   const [unreadCount, setUnreadCount] = useState(0);
 
   const steps = [
-    { id: 'accounts', label: 'Akun', icon: Users, hint: 'Hubungkan Facebook' },
+    { id: 'accounts', label: 'Akun', icon: Users, hint: 'Facebook & Threads' },
     { id: 'workspace', label: 'Produk', icon: Layers, hint: 'Kelola dagangan' },
     { id: 'analytics', label: 'Hasil', icon: BarChart3, hint: 'Lihat laku' },
   ];

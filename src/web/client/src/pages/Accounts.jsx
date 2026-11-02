@@ -1,9 +1,13 @@
-import { useState, useCallback } from 'react';
-import { User, ExternalLink, LogOut, Plus, X, Star, Trash } from 'lucide-react';
+import { useState, useCallback, useEffect } from 'react';
+import {
+  User, ExternalLink, LogOut, Plus, X, Star, Trash, AtSign,
+  Loader2, AlertCircle, RefreshCw,
+} from 'lucide-react';
 import { api } from '../services/api';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useToast } from '../components/ToastContext';
 import { useConfirm } from '../components/ConfirmContext';
+import styles from './Accounts.module.css';
 
 // Sub-component: one account card with auto-save toggle
 function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete, linking }) {
@@ -93,6 +97,105 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
   );
 }
 
+function formatThreadsLogin(value) {
+  if (!value) return '';
+  const normalized = String(value).includes('T') ? String(value) : String(value).replace(' ', 'T');
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString('id-ID', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelete }) {
+  const hasError = Boolean(acc.last_error);
+  const statusLabel = isLoggingIn
+    ? 'Menunggu login'
+    : hasError
+      ? 'Login gagal'
+      : acc.linked
+        ? 'Terhubung'
+        : 'Belum login';
+  const statusClass = isLoggingIn
+    ? styles.statusPending
+    : hasError
+      ? styles.statusError
+      : acc.linked
+        ? styles.statusLinked
+        : '';
+  const lastLogin = formatThreadsLogin(acc.last_login_at);
+
+  return (
+    <article className={`${styles.accountRow} ${isLoggingIn ? styles.accountRowActive : ''}`}>
+      <div className={styles.identity}>
+        <span className={styles.avatar} aria-hidden="true"><AtSign size={17} /></span>
+        <div className={styles.identityText}>
+          <div className={styles.nameLine}>
+            <h3 className={styles.accountName} title={acc.name}>{acc.name}</h3>
+            <span className={`${styles.status} ${statusClass}`}>
+              <span className={styles.statusDot} />
+              {statusLabel}
+            </span>
+          </div>
+          <div className={styles.handle}>
+            {acc.linked ? (acc.username ? `@${acc.username}` : 'Sesi aktif, username belum terbaca') : 'Belum ada sesi Threads'}
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.metaGrid}>
+        <div className={styles.metaItem}>
+          <span className={styles.metaLabel}>ID akun</span>
+          <code className={styles.metaCode}>{acc.id}</code>
+        </div>
+        <div className={styles.metaItem}>
+          <span className={styles.metaLabel}>Profil Chrome</span>
+          <span className={styles.metaCode} title={acc.profile}>{acc.profile}</span>
+        </div>
+        {lastLogin ? (
+          <div className={styles.metaItem}>
+            <span className={styles.metaLabel}>Login terakhir</span>
+            <span className={styles.metaValue}>{lastLogin}</span>
+          </div>
+        ) : null}
+      </div>
+
+      <div className={styles.rowActions}>
+        <button
+          className={`btn ${acc.linked ? 'btn-outline' : 'btn-primary'}`}
+          onClick={() => onLogin(acc.id)}
+          disabled={anyLoginRunning}
+          title={isLoggingIn ? 'Selesaikan login di Chrome' : acc.linked ? 'Buka browser untuk login ulang Threads' : 'Buka browser login Threads'}
+        >
+          {isLoggingIn ? <Loader2 size={14} className={styles.spin} /> : <ExternalLink size={14} />}
+          <span>{isLoggingIn ? 'Menunggu login...' : acc.linked ? 'Login ulang' : 'Login Threads'}</span>
+        </button>
+        <button
+          className={styles.deleteButton}
+          onClick={() => onDelete(acc.id)}
+          disabled={anyLoginRunning}
+          title="Hapus akun dan profile Chrome"
+        >
+          <Trash size={13} /> Hapus akun
+        </button>
+      </div>
+
+      {isLoggingIn ? (
+        <div className={styles.pendingNote} role="status">
+          <Loader2 size={13} className={styles.spin} />
+          Login manual di Chrome. Jangan tutup browser sampai halaman Threads terbuka.
+        </div>
+      ) : null}
+      {hasError && !isLoggingIn ? (
+        <div className={styles.errorLine} role="alert">
+          <AlertCircle size={13} />
+          <span>{acc.last_error}</span>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
 // Sub-component: satu pilihan andalan untuk kedua peran khusus.
 
 export default function Accounts({ 
@@ -109,6 +212,45 @@ export default function Accounts({
 
   const andalanId = config?.scraper_account_id || config?.debug_account_id || '';
   const [linkingId, setLinkingId] = useState(null);
+  const [threadsAccounts, setThreadsAccounts] = useState([]);
+  const [threadsName, setThreadsName] = useState('');
+  const [threadsLoginId, setThreadsLoginId] = useState(null);
+  const [threadsLoading, setThreadsLoading] = useState(true);
+  const [threadsLoadError, setThreadsLoadError] = useState('');
+  const [threadsNameError, setThreadsNameError] = useState('');
+  const [threadsSaving, setThreadsSaving] = useState(false);
+  const [showThreadsForm, setShowThreadsForm] = useState(false);
+
+  const loadThreadsAccounts = useCallback(async ({ initial = false } = {}) => {
+    if (initial) setThreadsLoading(true);
+    try {
+      const list = await api.getThreadsAccounts();
+      setThreadsAccounts(list);
+      setThreadsLoadError('');
+      setThreadsLoginId((current) => (
+        current && list.some((account) => account.id === current && (account.linked || account.last_error))
+          ? null
+          : current
+      ));
+    } catch (err) {
+      setThreadsLoadError(err.message || 'Gagal memuat akun Threads.');
+    } finally {
+      if (initial) setThreadsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadThreadsAccounts({ initial: true });
+    const timer = setInterval(() => loadThreadsAccounts(), 5000);
+    return () => clearInterval(timer);
+  }, [loadThreadsAccounts]);
+
+  useEffect(() => {
+    if (!threadsLoginId) return undefined;
+    const timer = setTimeout(() => setThreadsLoginId(null), 5 * 60 * 1000);
+    return () => clearTimeout(timer);
+  }, [threadsLoginId]);
 
   const activeGroup = selectedGroupId ? groups.find(g => g.id === Number(selectedGroupId)) : null;
 
@@ -182,6 +324,54 @@ export default function Accounts({
     }
   };
 
+  const handleCreateThreadsAccount = async (event) => {
+    event.preventDefault();
+    const name = threadsName.trim();
+    if (!name) {
+      setThreadsNameError('Nama akun wajib diisi.');
+      return;
+    }
+    setThreadsNameError('');
+    setThreadsSaving(true);
+    try {
+      const account = await api.createThreadsAccount({ name });
+      setThreadsName('');
+      setShowThreadsForm(false);
+      await loadThreadsAccounts();
+      toast.success(`Akun Threads ${account.name} dibuat. Lanjut login.`);
+    } catch (err) {
+      setThreadsNameError(err.message || 'Gagal membuat akun Threads.');
+    } finally {
+      setThreadsSaving(false);
+    }
+  };
+
+  const loginThreads = async (id) => {
+    if (threadsLoginId) return;
+    setThreadsLoadError('');
+    setThreadsLoginId(id);
+    try {
+      const res = await api.loginThreadsAccount(id);
+      toast.success(res.message || 'Browser login Threads dibuka.');
+      setTimeout(() => loadThreadsAccounts(), 3000);
+    } catch (err) {
+      setThreadsLoginId(null);
+      toast.error(`Gagal login Threads: ${err.message}`);
+    }
+  };
+
+  const deleteThreads = async (id) => {
+    if (threadsLoginId) return;
+    if (!(await confirm('Hapus akun Threads ini? Profile Chrome dan sesi login ikut dihapus permanen.'))) return;
+    try {
+      await api.deleteThreadsAccount(id);
+      await loadThreadsAccounts();
+      toast.success('Akun Threads dihapus.');
+    } catch (err) {
+      toast.error(`Gagal menghapus akun Threads: ${err.message}`);
+    }
+  };
+
   return (
     <section id="section-accounts">
       {/* Active Workspace Banner */}
@@ -234,7 +424,7 @@ export default function Accounts({
       )}
 
       <div className="section-header">
-        <h2>{activeGroup && showGroupOnly ? `Akun Grup (${activeGroup.name})` : 'Profil Tersimpan'}</h2>
+        <h2>{activeGroup && showGroupOnly ? `Akun Grup (${activeGroup.name})` : 'Akun Facebook'}</h2>
         <button
           className="btn btn-primary"
           onClick={handleCreateAccount}
@@ -271,6 +461,119 @@ export default function Accounts({
       <p style={{ margin: '20px 0 0', fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center' }}>
         ★ adalah akun andalan untuk pengambilan data dan pengujian. Klik bintang pada kartu untuk memilih.
       </p>
+
+      <section className={styles.threadsSection} aria-labelledby="threads-accounts-title" aria-busy={threadsLoading}>
+        <header className={styles.threadsHeader}>
+          <div className={styles.threadsHeading}>
+            <span className={styles.threadsMark} aria-hidden="true"><AtSign size={19} /></span>
+            <div>
+              <div className={styles.eyebrow}>Threads</div>
+              <h2 id="threads-accounts-title" className={styles.title}>Akun Threads</h2>
+              <p className={styles.description}>
+                Login manual sekali per akun. Setiap akun punya profile Chrome terpisah di
+                {' '}<code>profiles/threads_accounts/</code>.
+              </p>
+            </div>
+          </div>
+          <div className={styles.headerActions}>
+            <span className={styles.count}>{threadsLoading ? 'Memuat...' : `${threadsAccounts.length} akun`}</span>
+            <button
+              className={`btn ${showThreadsForm ? 'btn-outline' : 'btn-primary'}`}
+              type="button"
+              onClick={() => {
+                setShowThreadsForm((open) => !open);
+                setThreadsNameError('');
+              }}
+            >
+              {showThreadsForm ? <X size={16} /> : <Plus size={16} />}
+              {showThreadsForm ? 'Batal' : 'Tambah akun'}
+            </button>
+          </div>
+        </header>
+
+        {showThreadsForm ? (
+          <form className={styles.addForm} onSubmit={handleCreateThreadsAccount}>
+            <div className={styles.field}>
+              <label className={styles.fieldLabel} htmlFor="threads-account-name">Nama akun</label>
+              <input
+                id="threads-account-name"
+                className={styles.fieldInput}
+                value={threadsName}
+                onChange={(event) => {
+                  setThreadsName(event.target.value);
+                  if (threadsNameError) setThreadsNameError('');
+                }}
+                placeholder="Contoh: Threads toko utama"
+                autoFocus
+              />
+              {threadsNameError ? <span className={styles.fieldError}>{threadsNameError}</span> : null}
+            </div>
+            <div className={styles.formActions}>
+              <button className="btn btn-primary" type="submit" disabled={threadsSaving}>
+                {threadsSaving ? <Loader2 size={15} className={styles.spin} /> : <Plus size={15} />}
+                {threadsSaving ? 'Menyimpan...' : 'Simpan akun'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {threadsLoadError && threadsAccounts.length === 0 ? (
+          <div className={styles.errorState} role="alert">
+            <span><strong>Akun Threads tidak bisa dimuat.</strong> {threadsLoadError}</span>
+            <button className="btn btn-outline" type="button" onClick={() => loadThreadsAccounts({ initial: true })}>
+              <RefreshCw size={14} /> Coba lagi
+            </button>
+          </div>
+        ) : threadsLoading ? (
+          <div className={styles.skeletonList} aria-label="Memuat akun Threads">
+            <div className={styles.skeletonRow} />
+            <div className={styles.skeletonRow} />
+          </div>
+        ) : threadsAccounts.length === 0 ? (
+          <div className={styles.emptyState}>
+            <span className={styles.emptyIcon} aria-hidden="true"><AtSign size={20} /></span>
+            <h3 className={styles.emptyTitle}>Belum ada akun Threads</h3>
+            <p className={styles.emptyDescription}>
+              Tambahkan akun, lalu login manual di Chrome. Sesi disimpan terpisah untuk tiap akun.
+            </p>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => setShowThreadsForm(true)}
+            >
+              <Plus size={15} /> Tambah akun pertama
+            </button>
+          </div>
+        ) : (
+          <div className={styles.accountList}>
+            {threadsLoadError ? (
+              <div className={styles.inlineWarning} role="alert">
+                <AlertCircle size={13} />
+                <span>Status akun gagal diperbarui. Menampilkan data terakhir.</span>
+                <button
+                  className={styles.inlineRetry}
+                  type="button"
+                  onClick={() => loadThreadsAccounts({ initial: true })}
+                >
+                  Coba lagi
+                </button>
+              </div>
+            ) : null}
+            {threadsAccounts.map((account) => (
+              <ThreadsAccountRow
+                key={account.id}
+                acc={account}
+                isLoggingIn={threadsLoginId === account.id}
+                anyLoginRunning={Boolean(threadsLoginId)}
+                onLogin={loginThreads}
+                onDelete={deleteThreads}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+
     </section>
   );
 }

@@ -1,6 +1,9 @@
 const {
+    CHAT_AGENT_SYSTEM_PROMPT,
+    CHAT_JSON_SYSTEM_PROMPT,
     CHAT_SYSTEM_PROMPT,
     JSON_SYSTEM_PROMPT,
+    buildChatAgentPrompt,
     buildChatPrompt,
     buildCategoryPrompt,
     buildFieldsPrompt,
@@ -57,5 +60,29 @@ describe('AI prompt builders', () => {
         expect(prompt).toContain('nego tipis setelah cek unit');
         expect(prompt).not.toContain('must not be sent');
         expect(prompt).toContain('Maksimal 20 kata');
+    });
+
+    test('uses JSON-only output for harness drafts', () => {
+        const prompt = buildChatPrompt('Masih ada?', {}, [], '', false, 'json');
+
+        expect(CHAT_JSON_SYSTEM_PROMPT).toContain('JSON');
+        expect(prompt).toContain('{"reply":"<teks chat>"}');
+        expect(prompt).toContain('Tanpa markdown');
+        expect(prompt).not.toContain('MEMO:');
+    });
+
+    test('builds a planner prompt that forbids sending and names available accounts', () => {
+        const prompt = buildChatAgentPrompt({
+            instruction: 'baca 10 chat tiap akun',
+            accounts: [{ id: 'akun_1', name: 'Sandi' }],
+        });
+
+        expect(CHAT_AGENT_SYSTEM_PROMPT).toContain('tidak pernah mengirim pesan');
+        expect(prompt).toContain('akun_1');
+        expect(prompt).toContain('Sandi');
+        expect(prompt).toContain('read_threads');
+        expect(prompt).toContain('draft_replies');
+        expect(prompt).toContain('1 sampai 30');
+        expect(prompt).toContain('Jangan pernah menambahkan aksi kirim');
     });
 });

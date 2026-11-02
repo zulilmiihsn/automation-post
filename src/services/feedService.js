@@ -1,13 +1,14 @@
-const _path = require("node:path");
 const Logger = require("../utils/logger");
 const InteractionEngine = require("../core/interactionEngine");
-const { SELECTORS } = require("../core/constants");
+const PostUrlResolver = require("./postUrlResolver");
+const { cleanFacebookPostUrl, isFacebookPostUrl } = require("../utils/facebookPostUrl");
 
 class FeedService {
 	constructor(page, accountName = "FEED") {
 		this.page = page;
 		this.engine = new InteractionEngine(page, accountName);
 		this.logger = new Logger(accountName);
+		this.postResolver = new PostUrlResolver(page, accountName);
 	}
 
 	async postToFeed(content) {
@@ -106,13 +107,11 @@ class FeedService {
 				.filter({ visible: true })
 				.last();
 
-			let oldFirstPostText = "";
-			try {
-				const firstArt = this.page.getByRole('article').filter({ visible: true }).first();
-				if (await firstArt.waitFor({ state: "visible", timeout: 2000 }).then(() => true).catch(() => false)) {
-					oldFirstPostText = await firstArt.innerText().catch(() => "");
-				}
-			} catch (e) {}
+			// Snapshot link yang sudah ada SEBELUM publish.
+			// Dipakai resolver untuk membedakan postingan baru vs postingan lama,
+			// terutama untuk postingan foto tanpa teks.
+			const beforeLinks = await this.postResolver.snapshotPostLinks();
+			this.logger.info(`Snapshot timeline: ${beforeLinks.length} link postingan lama dikenali.`);
 
 			// 1. Tunggu Tombol Post Aktif (tidak ada aria-disabled="true" atau disabled)
 			this.logger.info("Menunggu tombol Post aktif (media & teks selesai diproses Facebook)...");
@@ -171,37 +170,26 @@ class FeedService {
 			await composerDialog.waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
 			this.logger.info("Proses memosting selesai.");
 			
-			this.logger.info("Mengambil link publik postingan terbaru (Salin Tautan)...");
-			this.logger.method("TRY", "feed.postUrl.copyLink", "metode=share-menu-copy-link");
-			let postUrl = await this.getPostUrlFromClipboard(oldFirstPostText);
+			this.logger.info("Mencari permalink postingan yang baru dibuat (berdasarkan isi postingan)...");
+			this.logger.method("TRY", "feed.postUrl.resolve", "metode=fingerprint+permalink");
 
-			// Jika Salin Tautan gagal langsung di feed, buka permalink post lalu ambil Salin Tautan
-			if (!postUrl) {
-				this.logger.info("Mencari link postingan terbaru untuk navigasi ke halaman tunggal...");
-				const profilePostUrl = await this.page.evaluate(() => {
-					const searchContainer = document.querySelector('div[role="main"]') || document.body;
-					const globalLinks = Array.from(searchContainer.querySelectorAll('a'));
-					const postLink = globalLinks.find(a => {
-						const href = a.href || '';
-						const isPost = href.includes('/posts/') || href.includes('/permalink.php') || href.includes('story_fbid=') || href.includes('pfbid');
-						const isPhotoHeader = href.includes('/photos/') && (href.includes('profile') || href.includes('cover'));
-						return isPost && !isPhotoHeader && !href.includes('/groups/');
-					});
-					return postLink ? postLink.href : null;
-				}).catch(() => null);
+			let postUrl = await this.postResolver.resolve({
+				text: content.text || "",
+				photosCount: content.photos?.length || 0,
+				beforeLinks,
+			});
 
-				if (profilePostUrl) {
-					this.logger.info(`Membuka halaman postingan (${profilePostUrl}) untuk mengambil Salin Tautan...`);
-					await this.engine.navigateAndStabilize(profilePostUrl);
-					postUrl = await this.getPostUrlFromClipboard("");
-				}
+			// Kalau resolver gagal tetapi halaman sekarang sudah berupa permalink
+			// (misalnya Facebook redirect ke halaman post), pakai URL itu.
+			if (!postUrl && isFacebookPostUrl(this.page.url())) {
+				postUrl = cleanFacebookPostUrl(this.page.url());
+				if (postUrl) this.logger.info(`Memakai URL halaman aktif sebagai permalink: ${postUrl}`);
 			}
 
 			if (postUrl) {
-				postUrl = this.cleanPostUrl(postUrl);
-			}
-
-			if (!postUrl) {
+				this.logger.method("SUCCESS", "feed.postUrl.resolve", `url=${postUrl}`);
+				this.logger.success(`Link postingan baru tersimpan: ${postUrl}`);
+			} else {
 				this.logger.method("SKIP", "feed.postUrl.persistable", "link tidak didapat; viral share akan memakai halaman aktif bila tersedia");
 			}
 			return { success: true, postUrl };
@@ -211,219 +199,18 @@ class FeedService {
 		}
 	}
 
-	async getPostUrlFromClipboard(oldFirstPostText = "") {
-		try {
-			this.logger.method("TRY", "feed.postUrl.copyLink", "metode=share-menu-copy-link");
-			
-			// SISTEM PELOTOT (Active Polling): Menunggu Facebook menyuntikkan postingan baru
-			if (oldFirstPostText) {
-				this.logger.info("Sistem Pelotot aktif: Menunggu postingan baru muncul di feed...");
-				let waitCount = 0;
-				while (waitCount < 150) { // Maks 15 detik (150 * 100ms)
-					let currentText = await this.page.getByRole('article').filter({ visible: true }).first().innerText().catch(() => "");
-					// Jika teks artikel pertama sudah berbeda dengan teks sebelum kita ngepost, 
-					// artinya postingan baru sudah sukses dirender!
-					if (currentText && currentText !== oldFirstPostText) {
-						this.logger.success("Postingan baru terdeteksi secara instan!");
-						break; 
-					}
-					await this.engine.delay(100);
-					waitCount++;
-				}
-			} else {
-				// Fallback statis jika konteks text tidak tersedia (hanya saat navigasi manual)
-				this.logger.info("Menunggu feed me-refresh...");
-				await this.engine.delay(4000);
-			}
-
-			// Kita fokus mencari tombol Share di postingan pertama (postingan yang baru saja dikirim)
-			// Menggunakan getByRole untuk memastikan yang diklik adalah tombol murni, BUKAN foto atau kontainer
-			const firstArticle = this.page.getByRole('article').filter({ visible: true }).first();
-
-			let shareBtn = firstArticle
-				.getByRole('button', { name: /^(Share|Bagikan|Send this to friends.*|Kirim ini ke teman.*|Kirimkan ini ke teman.*)$/i })
-				.filter({ visible: true })
-				.first();
-
-			// Fallback jika tidak ketemu di dalam article pertama (misal struktur FB berubah)
-			if (!await shareBtn.isVisible().catch(() => false)) {
-				shareBtn = this.page
-					.getByRole('button', { name: /^(Share|Bagikan|Send this to friends.*|Kirim ini ke teman.*|Kirimkan ini ke teman.*)$/i })
-					.filter({ visible: true })
-					.first();
-			}
-
-			// Active Waiting: Tunggu sampai internet selesai merender post baru (Maks 15 detik)
-			let waitCount = 0;
-			this.logger.info("Menunggu postingan baru muncul di layar (tergantung koneksi)...");
-			while (!await shareBtn.isVisible().catch(() => false) && waitCount < 15) {
-				await this.engine.delay(1000);
-				waitCount++;
-				if (waitCount === 8) {
-					// Pastikan modal composer benar-benar sudah tertutup sebelum melakukan reload
-					const isDialogVisible = (await this.page.locator('div[role="dialog"]').filter({ visible: true }).count().catch(() => 0)) > 0;
-					if (!isDialogVisible) {
-						this.logger.warn("Postingan baru belum muncul setelah 8 detik. Facebook mungkin nge-bug, mencoba refresh paksa (F5)...");
-						await this.page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
-						await this.engine.delay(4000);
-						
-						// Re-evaluate the fallback locator after reload
-						const newFirstArticle = this.page.getByRole('article').filter({ visible: true }).first();
-						shareBtn = newFirstArticle
-							.getByRole('button', { name: /^(Share|Bagikan|Send this to friends.*|Kirim ini ke teman.*|Kirimkan ini ke teman.*)$/i })
-							.filter({ visible: true })
-							.first();
-					}
-				}
-			}
-
-			if (!await shareBtn.isVisible().catch(() => false)) {
-				// Scroll beberapa kali ke bawah karena Facebook mungkin belum me-render tombol Share di DOM jika layar sempit
-				for (let i = 0; i < 5; i++) {
-					await this.page.evaluate(() => window.scrollBy(0, 500));
-					await this.engine.delay(600);
-					if (await shareBtn.isVisible().catch(() => false)) {
-						break;
-					}
-				}
-			}
-
-			if (!await shareBtn.isVisible().catch(() => false)) {
-				// DEBUG Ekstrim: Rekam semua link postingan di seluruh halaman
-				this.logger.warn("Share button MASIH tidak terdeteksi setelah direfresh. Mengambil snapshot seluruh link di halaman...");
-				const debugHtml = await this.page.evaluate(() => {
-					const links = Array.from(document.body.querySelectorAll('a[href*="/posts/"], a[href*="/permalink/"], a[href*="fbid="]')).slice(0, 10);
-					return links.map(a => `Teks: "${a.innerText.trim()}" | Link: ${a.href}`).join("\n");
-				});
-				this.logger.info("SNAPSHOT 10 LINK POSTINGAN PERTAMA:\n" + (debugHtml || "KOSONG. Tidak ada link post sama sekali di halaman."));
-
-				// Coba ambil dari timestamp link (Cara Paling Ampuh & Anti Gagal - SCAN SELURUH BODY)
-				this.logger.info("Mencoba jalur darurat: scan seluruh halaman untuk link timestamp (Baru Saja/Just Now)...");
-				const permalink = await this.page.evaluate(() => {
-					const links = Array.from(document.body.querySelectorAll('a'));
-					
-					// Filter ketat: Harus link postingan/foto, BUKAN Messenger/Notifikasi/Teman
-					const validPostLinks = links.filter(a => {
-						const href = a.href || "";
-						if (!href.startsWith("http")) return false;
-						if (href.includes("/messages/") || href.includes("/notifications/") || href.includes("/friends/")) return false;
-						return href.includes("/posts/") || href.includes("/permalink/") || href.includes("fbid=") || href.includes("/photo") || href.includes("/share/p/");
-					});
-
-					for (const a of validPostLinks) {
-						const text = (a.innerText || "").toLowerCase().trim();
-						// Pencocokan ketat untuk kata kunci waktu (hindari jebakan teks lain)
-						if (
-							text === "just now" || 
-							text === "baru saja" || 
-							/^\d+\s*(m|mnt|detik|menit|h|jam)$/i.test(text)
-						) {
-							return a.href;
-						}
-					}
-					
-					// Kalau tetap gagal, kembalikan link postingan pertama yang paling relevan
-					const firstPostLink = validPostLinks.find(a => 
-						a.href.includes("/posts/") || a.href.includes("/permalink/") || a.href.includes("/share/p/")
-					);
-					if (firstPostLink) return "FALLBACK_FIRST_LINK|" + firstPostLink.href;
-					
-					return null;
-				});
-
-				if (permalink && permalink.startsWith("http")) {
-					this.logger.method("SUCCESS", "feed.postUrl.timestampFallback");
-					this.logger.info("Jalur darurat berhasil: Link didapat dari teks waktu!");
-					return permalink;
-				} else if (permalink && permalink.startsWith("FALLBACK_FIRST_LINK|")) {
-					const actualLink = permalink.split("|")[1];
-					this.logger.method("SUCCESS", "feed.postUrl.firstLinkFallback");
-					this.logger.info("Jalur darurat buta berhasil: Mengambil sembarang link post teratas.");
-					return actualLink;
-				}
-
-				this.logger.method("FAIL", "feed.postUrl.shareButton");
-				this.logger.warn("Benar-benar tidak ada link yang bisa diambil.");
-				return null;
-			}
-
-			if (await shareBtn.isVisible()) {
-				this.logger.method("SUCCESS", "feed.postUrl.shareButton");
-				this.logger.info("Membuka menu Bagikan untuk mengambil link...");
-				await shareBtn.click({ force: true }).catch(() => {});
-
-				const dialog = this.page.locator('div[role="dialog"], div[role="menu"]').filter({ visible: true }).last();
-				
-				let copyLinkBtn = dialog.locator('[aria-label="Salin tautan" i], [aria-label="Copy link" i], [role="listitem"]:has-text("Salin tautan"), [role="listitem"]:has-text("Copy link")').first();
-				
-				if (!await copyLinkBtn.isVisible().catch(() => false)) {
-					copyLinkBtn = dialog.locator('div[role="button"], div[role="menuitem"], span')
-						.filter({
-							hasText: new RegExp(SELECTORS.COPY_LINK_BTN.join("|"), "i"),
-						})
-						.first();
-				}
-
-				if (await copyLinkBtn.waitFor({ state: "visible", timeout: 3000 }).then(() => true).catch(() => false)) {
-					this.logger.method("SUCCESS", "feed.postUrl.copyLinkButton");
-					this.logger.info("Mengklik opsi Salin Tautan...");
-					await copyLinkBtn.click({ force: true }).catch(() => {});
-					await this.engine.delay(300, 500); // Jeda singkat proses clipboard
-
-					const copiedText = await this.page.evaluate(async () => {
-						try {
-							return await navigator.clipboard.readText();
-						} catch (e) {
-							return null;
-						}
-					});
-
-					if (copiedText && copiedText.startsWith("http")) {
-						this.logger.method("SUCCESS", "feed.postUrl.copyLink", `url=${copiedText}`);
-						this.logger.success(`Berhasil mendapatkan link postingan dari clipboard: ${copiedText}`);
-						return copiedText;
-					} else {
-						this.logger.method("FAIL", "feed.postUrl.copyLink", "clipboard bukan URL");
-						this.logger.warn(`Clipboard berisi teks tidak valid: "${copiedText || ''}"`);
-					}
-				} else {
-					this.logger.method("FAIL", "feed.postUrl.copyLinkButton");
-					this.logger.warn("Opsi Salin Tautan tidak ditemukan di menu.");
-					await this.page.keyboard.press("Escape").catch(() => {});
-				}
-				await this.engine.delay(800);
-			} else {
-				this.logger.method("FAIL", "feed.postUrl.shareButton");
-				this.logger.warn("Tombol Bagikan tidak ditemukan untuk mengambil link.");
-			}
-		} catch (extractError) {
-			this.logger.method("FAIL", "feed.postUrl.copyLink", extractError.message);
-			this.logger.error("Error saat mencoba mengambil link postingan dari clipboard", extractError);
-			await this.page.keyboard.press("Escape").catch(() => {});
-		}
-		return null;
+	/**
+	 * Kompatibilitas lama: ambil link dari artikel teratas lewat menu Salin Tautan.
+	 * Alur utama postToFeed sekarang memakai PostUrlResolver.resolve().
+	 *
+	 * @returns {Promise<string|null>}
+	 */
+	async getPostUrlFromClipboard() {
+		return this.postResolver.copyLinkFromLatestArticle();
 	}
 
-
-
 	cleanPostUrl(urlStr) {
-		if (!urlStr) return null;
-		try {
-			const url = new URL(urlStr);
-			const cleanParams = new URLSearchParams();
-			if (url.pathname.includes("permalink.php")) {
-				const fbid = url.searchParams.get("story_fbid");
-				const id = url.searchParams.get("id");
-				if (fbid) cleanParams.set("story_fbid", fbid);
-				if (id) cleanParams.set("id", id);
-				url.search = cleanParams.toString();
-			} else {
-				url.search = "";
-			}
-			return url.toString();
-		} catch (e) {
-			return urlStr;
-		}
+		return cleanFacebookPostUrl(urlStr);
 	}
 
 	async uploadMedia(photos) {

@@ -10,6 +10,7 @@ Object.assign(
 	require("./operationDataService"),
 	require("./reportDataService"),
 	require("./runtimeDataService"),
+	require("./threadsStore"),
 	require("./workspaceDataService"),
 );
 

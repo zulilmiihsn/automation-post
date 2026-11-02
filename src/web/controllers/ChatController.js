@@ -1,10 +1,44 @@
 const path = require("node:path");
 const DataService = require("../services/dataService");
 const FacebookBot = require("../../core/bot");
-const { THREAD_ROW_JS, BUBBLES_JS, openThreadByBuyer, sendTextToThread } = require("../../services/chatThread");
+const ChatReplyService = require("../../services/chatReplyService");
+const ChatAgentPlanner = require("../../services/chatAgentPlanner");
+const {
+	BUBBLES_JS,
+	MAX_THREADS_PER_SYNC,
+	collectThreadRows,
+	openThreadByBuyer,
+	sendTextToThread,
+} = require("../../services/chatThread");
 
 function accountProfileDir(account) {
 	return path.isAbsolute(account.profile) ? account.profile : path.join(process.cwd(), account.profile);
+}
+
+function normalizeText(value) {
+	return String(value || "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+async function listingContextForThread(thread) {
+	const fallback = { title: String(thread.topic || "").slice(0, 120) };
+	try {
+		const listings = await DataService.getListings();
+		const topic = normalizeText(thread.topic);
+		const match = (listings || []).find((listing) => {
+			const title = normalizeText(listing.title);
+			return title.length >= 4 && topic.length >= 4 && (topic.includes(title) || title.includes(topic));
+		});
+		if (!match) return fallback;
+		return {
+			title: match.title,
+			price: match.price,
+			condition: match.condition,
+			description: match.description,
+			location: match.location,
+		};
+	} catch (_err) {
+		return fallback;
+	}
 }
 
 const busyAccounts = new Set();
@@ -50,7 +84,11 @@ class ChatController {
 	}
 
 	static async syncInbox(req, res) {
-		const { accountId } = req.body || {};
+		const { accountId, limit } = req.body || {};
+		const requested = Number(limit);
+		const target = Number.isFinite(requested) && requested > 0
+			? Math.min(Math.max(Math.trunc(requested), 1), MAX_THREADS_PER_SYNC)
+			: MAX_THREADS_PER_SYNC;
 		try {
 			const accounts = await DataService.getAccounts();
 			const targets = accountId ? accounts.filter((a) => String(a.id) === String(accountId)) : accounts.filter((a) => a.linked && a.isActive);
@@ -66,37 +104,20 @@ class ChatController {
 							await bot.init();
 							await bot.page.goto("https://www.facebook.com/marketplace/inbox", { waitUntil: "domcontentloaded", timeout: 30000 });
 							await new Promise((r) => setTimeout(r, 5000));
-					// Tunggu + scroll ringan: daftar thread malas render
-					for (let w = 0; w < 6; w++) {
-						const n = await bot.page.evaluate(() => document.querySelectorAll('div[role="button"], a[role="link"]').length).catch(() => 0);
-						if (n > 20) break;
-						await bot.page.mouse.wheel(0, 600).catch(() => {});
-						await new Promise((r) => setTimeout(r, 1500));
-					}
-					// Poll hingga baris thread (ada ·) muncul, max ~12 detik
-					for (let w = 0; w < 8; w++) {
-						const n = await bot.page.evaluate(() => {
-							let c = 0;
-							for (const el of document.querySelectorAll('div[role="button"], a[role="link"]')) {
-								const t = (el.innerText || "").trim();
-								if (t && t.length >= 10 && t.length <= 300 && /·/.test(t)) c++;
+
+							// Daftar inbox memuat bertahap. Kumpulkan baris sambil
+							// scroll container sampai target atau tidak ada baris baru.
+							let rows = await collectThreadRows(bot.page, target);
+							if (rows.length === 0) {
+								// Profil bisa telat render bila browser lain masih memegang lock.
+								await new Promise((r) => setTimeout(r, 4000));
+								rows = await collectThreadRows(bot.page, target);
 							}
-							return c;
-						}).catch(() => 0);
-						if (n >= 3) break;
-						await bot.page.mouse.wheel(0, 600).catch(() => {});
-						await new Promise((r) => setTimeout(r, 1500));
-					}
-					let rows = await bot.page.evaluate(THREAD_ROW_JS).catch(() => []);
-					if (rows.length === 0) {
-						// Coba sekali lagi (profil mungkin dikunci browser lain / render telat)
-						await new Promise((r) => setTimeout(r, 4000));
-						rows = await bot.page.evaluate(THREAD_ROW_JS).catch(() => []);
-					}
-					for (const r of rows) {
-						DataService.upsertThread({ accountId: account.id, buyer: r.buyer, topic: r.topic, lastMessage: r.line });
-						count++;
-					}
+
+							for (const r of rows.slice(0, target)) {
+								DataService.upsertThread({ accountId: account.id, buyer: r.buyer, topic: r.topic, lastMessage: r.line });
+								count++;
+							}
 						} finally {
 							await bot.close().catch(() => {});
 						}
@@ -107,7 +128,7 @@ class ChatController {
 					else throw e;
 				}
 			}
-			res.json({ success: true, threads: total, skipped });
+			res.json({ success: true, threads: total, skipped, limit: target });
 		} catch (err) {
 			res.status(500).json({ error: err.message });
 		}
@@ -231,6 +252,82 @@ class ChatController {
 			res.json({ success: true, results: all, skipped: skippedFu });
 		} catch (err) {
 			res.status(500).json({ error: err.message });
+		}
+	}
+
+	static async planAgent(req, res) {
+		try {
+			const { instruction, engine } = req.body || {};
+			const cleanInstruction = String(instruction || "").trim();
+			if (!cleanInstruction) return res.status(400).json({ error: "Instruksi agent wajib." });
+			if (cleanInstruction.length > 1000) return res.status(400).json({ error: "Instruksi maksimal 1000 karakter." });
+
+			const accounts = (await DataService.getAccounts()).filter((account) => account.linked && account.isActive);
+			if (accounts.length === 0) return res.status(400).json({ error: "Tidak ada akun aktif yang terhubung." });
+
+			const plan = await ChatAgentPlanner.planChatAgent({
+				instruction: cleanInstruction,
+				accounts,
+				engine,
+			});
+
+			res.json({
+				success: true,
+				plan,
+				accounts: accounts.map((account) => ({
+					id: String(account.id),
+					name: account.fbName || account.name || String(account.id),
+				})),
+			});
+		} catch (err) {
+			const status = err.code === "INVALID_ENGINE"
+				|| err.code === "MISSING_INSTRUCTION"
+				|| err.code === "NO_ACCOUNTS"
+				|| err.code === "INVALID_PLAN"
+				|| err.code === "INVALID_PLAN_ACCOUNT"
+				? 400
+				: err.code === "HARNESS_TIMEOUT"
+					? 504
+					: 502;
+			res.status(status).json({ error: err.message });
+		}
+	}
+
+	static async generateReply(req, res) {
+		try {
+			const { threadKey, engine } = req.body || {};
+			if (!threadKey) return res.status(400).json({ error: "threadKey wajib." });
+			const thread = DataService.listThreads({ limit: 500 }).find((item) => item.key === threadKey);
+			if (!thread) return res.status(400).json({ error: "Thread tak ditemukan." });
+
+			const messages = DataService.getMessages(threadKey, 50);
+			const lastBuyer = [...messages].reverse().find((message) => message.sender === "buyer");
+			if (!lastBuyer) return res.status(400).json({ error: "Belum ada pesan pembeli." });
+
+			const history = messages
+				.filter((message) => message.sender !== "system")
+				.slice(-8)
+				.map((message) => ({
+					text: message.text,
+					isOutgoing: message.sender === "bot" || message.sender === "human",
+				}));
+
+			const result = await ChatReplyService.generateReply({
+				buyerMessage: lastBuyer.text,
+				listingContext: await listingContextForThread(thread),
+				history,
+				engine,
+				username: thread.buyer,
+			});
+
+			res.json({ success: true, ...result });
+		} catch (err) {
+			const status = err.code === "INVALID_ENGINE" || err.code === "MISSING_MESSAGE"
+				? 400
+				: err.code === "HARNESS_TIMEOUT"
+					? 504
+					: 502;
+			res.status(status).json({ error: err.message });
 		}
 	}
 

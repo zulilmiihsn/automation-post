@@ -5,11 +5,15 @@
   "scripts": {
     "test": "jest --forceExit",
     "test:parity": "jest tests/parity.test.js --verbose",
+    "test:viral": "jest tests/viralShareUi.test.js tests/facebookPostUrl.test.js --verbose",
     "wizard": "node scripts/wizard.js",
     "catalog": "node scripts/sync-catalog.js",
     "scrape": "node scripts/scraper.js",
     "cleanup": "node scripts/cleanup.js",
-    "agent:groq": "node scripts/groqFbAgent.js"
+    "agent:groq": "node scripts/groqFbAgent.js",
+    "harness:project": "node scripts/project-harness.js",
+    "threads:login": "node scripts/threads.js --login",
+    "threads:post": "node scripts/threads.js"
   },
   "keywords": [],
   "author": "",

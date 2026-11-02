@@ -386,7 +386,6 @@ class BotOrchestrator {
 		) {
 			this.logger.method("TRY", "orchestrator.phase.feedAndShare", `listing=${listing.id}`);
 			let postSuccess = false;
-			let isNewPost = false;
 
 			if (shareUrl) {
 				this.logger.method("SUCCESS", "orchestrator.feedUrl.existingDb", `url=${shareUrl}`);
@@ -404,7 +403,6 @@ class BotOrchestrator {
 				shareUrl = postResult.url;
 				postSuccess = postResult.success;
 				if (postSuccess) {
-					isNewPost = true;
 					RateLimiter.recordAction(account.id, "post");
 				}
 
@@ -447,7 +445,7 @@ class BotOrchestrator {
 						bot,
 						account,
 						listing,
-						isNewPost ? null : shareUrl,
+						shareUrl,
 					);
 					if (!accountRestricted) {
 						RateLimiter.recordAction(account.id, "share");
@@ -535,18 +533,29 @@ class BotOrchestrator {
 				listing.description || ""
 			);
 			for (const result of Array.isArray(shareResults) ? shareResults : []) {
-				if (result.status !== "shared" && result.status !== "failed" && result.status !== "accountRestricted") continue;
+				if (
+					result.status !== "shared" &&
+					result.status !== "pending" &&
+					result.status !== "failed" &&
+					result.status !== "accountRestricted"
+				) {
+					continue;
+				}
+				const isPending = result.status === "pending";
+				const isSuccess = result.status === "shared" || isPending;
 				DataService.recordAutomationEvent({
 					actionType: "group_share",
 					runId: this.runId,
 					mode: this.runMode,
 					accountId: account.id,
 					listingId: listing.id,
-					result: result.status === "shared" ? "success" : "failed",
+					result: isSuccess ? "success" : "failed",
 					message: result.status === "shared"
 						? `Berhasil share ke grup ${result.group || ""}`.trim()
-						: result.error || `Share grup gagal (${result.status})`,
-					metadata: { group: result.group || null },
+						: isPending
+							? `Terkirim ke grup ${result.group || ""}, menunggu persetujuan admin`.trim()
+							: result.error || `Share grup gagal (${result.status})`,
+					metadata: { group: result.group || null, pending: isPending },
 				});
 			}
 
@@ -562,11 +571,17 @@ class BotOrchestrator {
 				);
 				return true;
 			} else {
-				const successCount = Array.isArray(shareResults)
+				const sharedCount = Array.isArray(shareResults)
 					? shareResults.filter((r) => r.status === "shared").length
 					: 0;
+				const pendingCount = Array.isArray(shareResults)
+					? shareResults.filter((r) => r.status === "pending").length
+					: 0;
+				const totalSubmitted = sharedCount + pendingCount;
 				this.logger.success(
-					`[${displayName}] Selesai viral share. Berhasil ke ${successCount} grup.`,
+					`[${displayName}] Selesai viral share. Terkirim ke ${totalSubmitted} grup${
+						pendingCount > 0 ? ` (${pendingCount} menunggu persetujuan admin)` : ""
+					}.`,
 				);
 			}
 		} catch (shareError) {

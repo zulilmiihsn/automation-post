@@ -2,7 +2,10 @@ const escRx = (s) => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const BUBBLE_SELECTOR = 'div[role="presentation"], [data-testid="message-text"]';
 
-const THREAD_ROW_JS = () => {
+const MAX_THREADS_PER_SYNC = 30;
+
+const THREAD_ROW_JS = ({ max = 50 } = {}) => {
+	const limit = Math.min(Math.max(Number(max) || 50, 1), 100);
 	const out = [];
 	for (const el of Array.from(document.querySelectorAll('div[role="button"], a[role="link"]'))) {
 		const t = (el.innerText || "").trim();
@@ -17,10 +20,87 @@ const THREAD_ROW_JS = () => {
 		const line = t.slice(0, 150);
 		if (out.some((o) => o.line === line)) continue;
 		out.push({ buyer, topic, line });
-		if (out.length >= 15) break;
+		if (out.length >= limit) break;
 	}
 	return out;
 };
+
+const THREAD_SCROLL_JS = () => {
+	const matches = Array.from(document.querySelectorAll('div[role="button"], a[role="link"]')).filter((el) => {
+		const t = (el.innerText || "").trim();
+		return t.length >= 10 && t.length <= 300 && /·/.test(t) && /(19|20)\d{2}\s+[A-Za-z]/.test(t);
+	});
+	const row = matches.find((el) => {
+		const rect = el.getBoundingClientRect();
+		return rect.width > 0 && rect.height > 0;
+	}) || matches[0];
+
+	if (!row) {
+		const before = window.scrollY;
+		window.scrollBy(0, Math.max(300, Math.floor(window.innerHeight * 0.8)));
+		return { scrolled: window.scrollY > before, reason: "no-row" };
+	}
+
+	let el = row;
+	while (el && el !== document.documentElement && el !== document.body) {
+		const style = window.getComputedStyle(el);
+		if (el.scrollHeight > el.clientHeight + 20 && /(auto|scroll|overlay)/i.test(style.overflowY)) {
+			const before = el.scrollTop;
+			const step = Math.max(200, Math.floor(el.clientHeight * 0.9));
+			el.scrollTop = Math.min(el.scrollTop + step, el.scrollHeight);
+			return {
+				scrolled: el.scrollTop > before,
+				atBottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+				reason: "container",
+			};
+		}
+		el = el.parentElement;
+	}
+
+	try {
+		row.scrollIntoView({ block: "end", inline: "nearest" });
+	} catch (_err) {}
+	const before = window.scrollY;
+	window.scrollBy(0, Math.max(300, Math.floor(window.innerHeight * 0.8)));
+	return { scrolled: window.scrollY > before, reason: "window" };
+};
+
+async function collectThreadRows(page, target = MAX_THREADS_PER_SYNC, options = {}) {
+	const limit = Math.min(Math.max(Number(target) || MAX_THREADS_PER_SYNC, 1), 100);
+	const maxAttempts = Math.max(Number(options.maxAttempts) || 30, 1);
+	const stagnantLimit = Math.max(Number(options.stagnantLimit) || 8, 1);
+	const waitMs = Number.isFinite(Number(options.waitMs)) ? Math.max(Number(options.waitMs), 0) : 1200;
+	const rows = new Map();
+
+	const collect = async () => {
+		const batch = await page.evaluate(THREAD_ROW_JS, { max: 50 }).catch(() => []);
+		for (const row of Array.isArray(batch) ? batch : []) {
+			if (!row || !row.buyer || !row.topic) continue;
+			const key = String(row.line || `${row.buyer}::${row.topic}`);
+			if (!rows.has(key)) rows.set(key, row);
+		}
+	};
+	const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+	await collect();
+	let stagnant = 0;
+	for (let attempt = 0; attempt < maxAttempts && rows.size < limit; attempt++) {
+		const before = rows.size;
+		const scroll = await page.evaluate(THREAD_SCROLL_JS).catch(() => null);
+		if (!scroll?.scrolled && page.mouse && typeof page.mouse.wheel === "function") {
+			try {
+				await page.mouse.wheel(0, 700);
+			} catch (_err) {}
+		}
+		await wait(waitMs);
+		await collect();
+		if (rows.size === before) stagnant++;
+		else stagnant = 0;
+		if (stagnant >= stagnantLimit) break;
+	}
+
+	return [...rows.values()].slice(0, limit);
+}
 
 const BUBBLES_JS = ({ buyerFirst, myName }) => {
 	const main = document.querySelector('[role="main"]');
@@ -108,4 +188,14 @@ async function sendTextToThread(page, engine, text) {
 	await new Promise((r) => setTimeout(r, 2500));
 }
 
-module.exports = { escRx, BUBBLE_SELECTOR, THREAD_ROW_JS, BUBBLES_JS, openThreadByBuyer, sendTextToThread };
+module.exports = {
+	escRx,
+	BUBBLE_SELECTOR,
+	MAX_THREADS_PER_SYNC,
+	THREAD_ROW_JS,
+	THREAD_SCROLL_JS,
+	BUBBLES_JS,
+	collectThreadRows,
+	openThreadByBuyer,
+	sendTextToThread,
+};

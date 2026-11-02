@@ -1,6 +1,7 @@
 require("dotenv").config();
 const fs = require("fs-extra");
 const path = require("node:path");
+const { detectImageType } = require("../src/utils/imageTypes");
 
 const ROOT = path.join(__dirname, "..");
 const DB_FILE = path.join(ROOT, "data", "database.sqlite");
@@ -108,7 +109,12 @@ async function main() {
 			if (!fs.existsSync(full)) continue;
 			const dest = `${it.external_id}/${path.basename(full)}`;
 			const buf = fs.readFileSync(full);
-			const { error } = await supabase.storage.from(bucket).upload(dest, buf, { upsert: true, contentType: "image/jpeg" });
+			const contentType = detectImageType(buf)?.mime || "image/jpeg";
+			const { error } = await supabase.storage.from(bucket).upload(dest, buf, {
+				upsert: true,
+				contentType,
+				cacheControl: "31536000",
+			});
 			if (error) {
 				console.warn(`[CATALOG] upload gagal ${dest}: ${error.message}`);
 				continue;
@@ -152,10 +158,14 @@ create table if not exists catalog_items (
   photos text[] default '{}',
   photo_urls text[] default '{}',
   cover text,
+  photo_count int default 0,
+  missing_photos int default 0,
   attributes jsonb default '{}',
   status text,
   updated_at timestamptz default now()
 );
 alter table catalog_items enable row level security;
-create policy "public read" on catalog_items for select using (true);
+drop policy if exists "public read" on catalog_items;
+create policy "public read" on catalog_items
+  for select to anon, authenticated using (true);
 */

@@ -1,0 +1,562 @@
+.threadsSection {
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.threadsHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.threadsHeading {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  min-width: 0;
+}
+
+.threadsMark {
+  display: grid;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.eyebrow {
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+
+.description {
+  max-width: 58ch;
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.headerActions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.addForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+  margin: 16px 22px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fieldInput {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  outline: none;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color .16s ease, background .16s ease;
+}
+
+.fieldInput::placeholder {
+  color: var(--text-muted);
+}
+
+.fieldInput:focus {
+  border-color: var(--border-light);
+  background: var(--card-hover);
+}
+
+.fieldError {
+  color: #fca5a5;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.formActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.accountList {
+  display: grid;
+  gap: 9px;
+  padding: 16px 22px 22px;
+}
+
+.inlineWarning {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid rgba(239, 68, 68, .2);
+  border-radius: 9px;
+  background: rgba(239, 68, 68, .045);
+  color: #fca5a5;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.inlineWarning svg {
+  flex: 0 0 auto;
+}
+
+.inlineRetry {
+  margin-left: auto;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #fca5a5;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inlineRetry:hover {
+  border-color: rgba(239, 68, 68, .25);
+  background: rgba(239, 68, 68, .06);
+}
+
+.accountRow {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(0, 1.25fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  transition: border-color .18s ease, background .18s ease;
+}
+
+.accountRow:hover {
+  border-color: var(--border-light);
+  background: var(--card-hover);
+}
+
+.accountRowActive {
+  border-color: rgba(74, 222, 128, .35);
+  background: rgba(74, 222, 128, .045);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card);
+  color: var(--text);
+}
+
+.identityText {
+  min-width: 0;
+}
+
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.accountName {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handle {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.statusLinked {
+  border-color: rgba(74, 222, 128, .28);
+  background: rgba(74, 222, 128, .08);
+  color: var(--success);
+}
+
+.statusPending {
+  border-color: rgba(212, 163, 115, .3);
+  background: rgba(212, 163, 115, .08);
+  color: #d4a373;
+}
+
+.statusError {
+  border-color: rgba(239, 68, 68, .28);
+  background: rgba(239, 68, 68, .07);
+  color: #fca5a5;
+}
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.metaItem {
+  min-width: 0;
+}
+
+.metaLabel {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.metaValue,
+.metaCode {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metaCode {
+  color: var(--text);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+}
+
+.errorLine {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding-top: 2px;
+  color: #fca5a5;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.errorLine svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.rowActions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+}
+
+.rowActions :global(.btn) {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 11px;
+  font-size: 12px;
+}
+
+.deleteButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.deleteButton:hover:not(:disabled) {
+  border-color: rgba(239, 68, 68, .2);
+  background: rgba(239, 68, 68, .06);
+  color: #fca5a5;
+}
+
+.deleteButton:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.pendingNote {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.emptyState {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 38px 20px 40px;
+  text-align: center;
+}
+
+.emptyIcon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  margin-bottom: 2px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.emptyDescription {
+  max-width: 42ch;
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.errorState {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 16px 22px 22px;
+  padding: 13px 14px;
+  border: 1px solid rgba(239, 68, 68, .24);
+  border-radius: 11px;
+  background: rgba(239, 68, 68, .055);
+  color: #fca5a5;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.skeletonList {
+  display: grid;
+  gap: 9px;
+  padding: 16px 22px 22px;
+}
+
+.skeletonRow {
+  height: 88px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--bg) 25%, var(--card-hover) 50%, var(--bg) 75%);
+  background-size: 200% 100%;
+  animation: threadsSkeleton 1.35s ease infinite;
+}
+
+.spin {
+  animation: threadsSpin .9s linear infinite;
+}
+
+@keyframes threadsSkeleton {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes threadsSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 1180px) {
+  .accountRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .metaGrid {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .rowActions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .threadsHeader {
+    flex-direction: column;
+    gap: 14px;
+    padding: 17px 16px;
+  }
+
+  .headerActions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .addForm {
+    grid-template-columns: 1fr;
+    margin: 14px 16px 0;
+  }
+
+  .formActions {
+    justify-content: flex-end;
+  }
+
+  .accountList,
+  .skeletonList {
+    padding: 14px 16px 18px;
+  }
+
+  .accountRow {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 13px;
+  }
+
+  .rowActions {
+    grid-column: 1;
+    grid-row: auto;
+    flex-direction: row;
+    min-width: 0;
+  }
+
+  .rowActions :global(.btn) {
+    flex: 1;
+  }
+
+  .deleteButton {
+    flex: 0 0 auto;
+  }
+
+  .metaGrid {
+    grid-column: 1;
+    grid-template-columns: 1fr;
+  }
+
+  .errorState {
+    align-items: flex-start;
+    flex-direction: column;
+    margin: 14px 16px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonRow,
+  .spin {
+    animation: none;
+  }
+}

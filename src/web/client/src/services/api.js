@@ -18,6 +18,39 @@ export const api = {
     if (!res.ok) throw new Error('Failed to fetch accounts');
     return res.json();
   },
+  getThreadsAccounts: async () => {
+    const res = await fetch('/api/threads/accounts');
+    if (!res.ok) throw new Error('Failed to fetch Threads accounts');
+    return res.json();
+  },
+  createThreadsAccount: async (data) => {
+    const res = await fetch('/api/threads/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to create Threads account');
+    }
+    return res.json();
+  },
+  deleteThreadsAccount: async (id) => {
+    const res = await fetch(`/api/threads/accounts/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to delete Threads account');
+    }
+    return res.json();
+  },
+  loginThreadsAccount: async (id) => {
+    const res = await fetch(`/api/threads/accounts/${id}/login`, { method: 'POST' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to start Threads login');
+    }
+    return res.json();
+  },
   getListings: async () => {
     const res = await fetch('/api/listings');
     if (!res.ok) throw new Error('Failed to fetch listings');
@@ -243,6 +276,26 @@ export const api = {
     }
     return res.json();
   },
+  runThreads: async (data = {}) => {
+    const res = await fetch('/api/threads/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to start Threads');
+    }
+    return res.json();
+  },
+  loginThreads: async () => {
+    const res = await fetch('/api/threads/login', { method: 'POST' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to open Threads login');
+    }
+    return res.json();
+  },
 
   // --- Persistent Logs ---
   getLogs: async (params = {}) => {
@@ -341,11 +394,11 @@ export const api = {
     }
     return res.json();
   },
-  syncChatInbox: async (accountId) => {
+  syncChatInbox: async (accountId, limit = 30) => {
     const res = await fetch('/api/chat/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountId })
+      body: JSON.stringify({ accountId, limit })
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -374,6 +427,30 @@ export const api = {
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Failed to send message');
+    }
+    return res.json();
+  },
+  generateChatReply: async (threadKey, engine) => {
+    const res = await fetch('/api/chat/reply/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ threadKey, engine })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to generate reply');
+    }
+    return res.json();
+  },
+  planChatAgent: async (instruction, engine) => {
+    const res = await fetch('/api/chat/agent/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instruction, engine })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to plan chat agent');
     }
     return res.json();
   },

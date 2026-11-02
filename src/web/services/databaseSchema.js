@@ -125,6 +125,31 @@ function ensureSchema(db) {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 		CREATE INDEX IF NOT EXISTS idx_chat_drafts_thread ON chat_drafts(thread_key, status);
+		CREATE TABLE IF NOT EXISTS threads_accounts (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			profile TEXT NOT NULL,
+			username TEXT,
+			linked INTEGER DEFAULT 0,
+			is_active INTEGER DEFAULT 1,
+			last_login_at DATETIME,
+			last_error TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS threads_posts (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			account_id TEXT NOT NULL,
+			listing_id INTEGER,
+			text TEXT NOT NULL,
+			image_path TEXT,
+			status TEXT NOT NULL DEFAULT 'posting',
+			post_url TEXT,
+			error TEXT,
+			attempted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			posted_at DATETIME
+		);
+		CREATE INDEX IF NOT EXISTS idx_threads_posts_account ON threads_posts(account_id, attempted_at);
+		CREATE INDEX IF NOT EXISTS idx_threads_posts_listing ON threads_posts(account_id, listing_id, status);
 		CREATE TABLE IF NOT EXISTS automation_runs (
 			run_id TEXT PRIMARY KEY,
 			mode TEXT NOT NULL,

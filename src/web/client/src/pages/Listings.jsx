@@ -40,6 +40,7 @@ export default function Listings({
   const [isRunningChat, setIsRunningChat] = useState(false);
   const [isRunningAgent, setIsRunningAgent] = useState(false);
   const [isRunningSundul, setIsRunningSundul] = useState(false);
+  const [isRunningThreads, setIsRunningThreads] = useState(false);
   const toast = useToast();
   const confirm = useConfirm();
   const [photoHealth, setPhotoHealth] = useState(null);
@@ -90,6 +91,7 @@ export default function Listings({
           if (qMode === 'chat') setIsRunningChat(isRunning);
           if (qMode === 'agent') setIsRunningAgent(isRunning);
           if (qMode === 'sundul') setIsRunningSundul(isRunning);
+          if (qMode === 'threads') setIsRunningThreads(isRunning);
         }
 
         if (streamData.done) {
@@ -100,6 +102,7 @@ export default function Listings({
           if (qMode === 'chat') setIsRunningChat(false);
           if (qMode === 'agent') setIsRunningAgent(false);
           if (qMode === 'sundul') setIsRunningSundul(false);
+          if (qMode === 'threads') setIsRunningThreads(false);
           onRefresh();
         }
       };
@@ -160,7 +163,7 @@ export default function Listings({
     }
   };
 
-  const runningModes = [isRunningMp && 'Post', isRunningSundul && 'Sundul', isRunningViral && 'Viral', isRunningComment && 'Komentar', isRunningChat && 'Chat', isRunningAgent && 'Agent'].filter(Boolean);
+  const runningModes = [isRunningMp && 'Post', isRunningSundul && 'Sundul', isRunningThreads && 'Threads', isRunningViral && 'Viral', isRunningComment && 'Komentar', isRunningChat && 'Chat', isRunningAgent && 'Agent'].filter(Boolean);
 
   const stopAllBots = async () => {
     if (runningModes.length === 0) return;

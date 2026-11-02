@@ -3,9 +3,12 @@ const path = require("node:path");
 const rootDir = path.resolve(__dirname, "../../..");
 const dataDir = path.join(rootDir, "data");
 const profilesDir = path.join(rootDir, "profiles");
+const threadsProfilesDir = path.join(profilesDir, "threads_accounts");
 const accountsFile = path.join(dataDir, "accounts.json");
 const listingsFile = path.join(dataDir, "listings.json");
-const reservedProfileDirs = new Set(["scraper_bot"]);
+// `profiles/threads` is the legacy single-profile location. Keep both names
+// out of the Facebook account sync so Threads profiles never appear as FB accounts.
+const reservedProfileDirs = new Set(["scraper_bot", "threads", "threads_accounts"]);
 
 function isReservedProfile(profilePath = "") {
 	const normalized = profilePath.replace(/\\/g, "/");
@@ -17,6 +20,7 @@ module.exports = {
 	rootDir,
 	dataDir,
 	profilesDir,
+	threadsProfilesDir,
 	accountsFile,
 	listingsFile,
 	reservedProfileDirs,

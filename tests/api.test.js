@@ -108,6 +108,24 @@ describe('API Endpoints', () => {
         }
     });
 
+    test('chat reply generation validates the thread key before calling a provider', async () => {
+        const response = await request(app)
+            .post('/api/chat/reply/generate')
+            .send({ engine: 'api' });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.body.error).toContain('threadKey');
+    });
+
+    test('chat agent planning validates the instruction before calling a provider', async () => {
+        const response = await request(app)
+            .post('/api/chat/agent/plan')
+            .send({ engine: 'api' });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.body.error).toContain('Instruksi');
+    });
+
     test('GET /api/listings - should return listings array', async () => {
         const res = await request(app).get('/api/listings');
         expect(res.statusCode).toEqual(200);

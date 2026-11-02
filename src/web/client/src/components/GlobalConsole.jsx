@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ConsoleModal from './ConsoleModal';
 
-const MODES = ['marketplace', 'viral', 'comment', 'sundul', 'chat', 'agent', 'scraper'];
+const MODES = ['marketplace', 'viral', 'comment', 'sundul', 'threads', 'chat', 'agent', 'scraper'];
 
 export default function GlobalConsole() {
   const [show, setShow] = useState(false);
@@ -48,6 +48,7 @@ export default function GlobalConsole() {
       isRunningViral={running.viral}
       isRunningComment={running.comment}
       isRunningSundul={running.sundul}
+      isRunningThreads={running.threads}
       isRunningChat={running.chat}
       isRunningAgent={running.agent}
       isRunningScraper={running.scraper}

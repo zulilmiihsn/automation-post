@@ -316,6 +316,53 @@ class JobQueue extends EventEmitter {
 		);
 	}
 
+	startThreads({
+		limit = 1,
+		listingIds = [],
+		accountId = null,
+		profileDir = null,
+		accountName = "",
+		headless = false,
+		dryRun = false,
+		force = false,
+	} = {}) {
+		const safeLimit = Math.max(1, Math.min(Number(limit) || 1, 10));
+		const args = [`--limit=${safeLimit}`];
+		if (accountId) args.push(`--account-id=${accountId}`);
+		const ids = (Array.isArray(listingIds) ? listingIds : [])
+			.map((id) => Number(id))
+			.filter((id) => Number.isInteger(id) && id > 0);
+		if (ids.length) args.push(`--listing-ids=${ids.join(",")}`);
+		if (headless) args.push("--headless");
+		if (dryRun) args.push("--dry-run");
+		if (force) args.push("--force");
+		const envOverrides = {};
+		if (profileDir) envOverrides.THREADS_PROFILE_DIR = profileDir;
+		if (accountName) envOverrides.THREADS_ACCOUNT_NAME = accountName;
+		return this._spawnProcess(
+			path.join(__dirname, "../../../scripts/threads.js"),
+			args,
+			"threads",
+			"Threads",
+			{ envOverrides },
+		);
+	}
+
+	startThreadsLogin({ accountId = null, profileDir = null, accountName = "" } = {}) {
+		const args = ["--login"];
+		if (accountId) args.push(`--account-id=${accountId}`);
+		const envOverrides = {};
+		if (profileDir) envOverrides.THREADS_PROFILE_DIR = profileDir;
+		if (accountName) envOverrides.THREADS_ACCOUNT_NAME = accountName;
+		return this._spawnProcess(
+			path.join(__dirname, "../../../scripts/threads.js"),
+			args,
+			"threads",
+			"Login Threads",
+			{ envOverrides },
+		);
+	}
+
 	startSundul(titlesOrAuto, accountName = "", profileDir = null, accountId = null) {
 		let titlesFile = null;
 		let args;
@@ -433,6 +480,7 @@ const queues = {
 	agent: new JobQueue("agent"),
 	scraper: new JobQueue("scraper"),
 	sundul: new JobQueue("sundul"),
+	threads: new JobQueue("threads"),
 };
 
 function getRunningModes() {

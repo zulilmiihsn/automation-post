@@ -1,7 +1,7 @@
 import {
   Edit2, Trash2, Plus, ScanSearch, Play, Square as SquareIcon,
   X, Check, Layers, Package, Settings as SettingsIcon,
-  Zap, Flame, MessageSquare, ShieldCheck
+  Zap, Flame, MessageSquare, ShieldCheck, AtSign
 } from 'lucide-react';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import ListingsEdit from './ListingsEdit';
@@ -51,6 +51,7 @@ export default function Workspace({
   const [isRunningChat, setIsRunningChat] = useState(false);
   const [isRunningAgent, setIsRunningAgent] = useState(false);
   const [isRunningSundul, setIsRunningSundul] = useState(false);
+  const [isRunningThreads, setIsRunningThreads] = useState(false);
   
   const toast = useToast();
   const confirm = useConfirm();
@@ -113,6 +114,7 @@ export default function Workspace({
           setIsRunningViral(status.isRunningViral || false);
           setIsRunningComment(status.isRunningComment || false);
           setIsRunningSundul(status.isRunningSundul || false);
+          setIsRunningThreads(status.isRunningThreads || false);
           setIsRunningChat(status.isRunningChat || false);
           setIsRunningAgent(status.isRunningAgent || false);
         }
@@ -219,6 +221,7 @@ export default function Workspace({
       setIsRunningMp(false);
       setIsRunningViral(false);
       setIsRunningSundul(false);
+      setIsRunningThreads(false);
       setIsRunningComment(false);
       setIsRunningChat(false);
       setIsRunningAgent(false);
@@ -258,6 +261,21 @@ export default function Workspace({
       window.dispatchEvent(new Event('autopost:open-console'));
     } catch (err) {
       toast.error(`Gagal Sundul Auto: ${err.message}`);
+    }
+  };
+
+  const handleThreadsPost = async () => {
+    const listingId = selectedIds[0] || null;
+    const label = listingId
+      ? `listing terpilih ID ${listingId}`
+      : "listing aktif terbaru";
+    if (!(await confirm(`Post ${label} ke Threads? Pastikan akun Threads sudah login di halaman Akun.`))) return;
+    try {
+      const res = await api.runThreads({ limit: 1, listingIds: listingId ? [listingId] : [] });
+      toast.success(res.message || "Posting Threads dimulai.");
+      window.dispatchEvent(new Event('autopost:open-console'));
+    } catch (err) {
+      toast.error(`Gagal posting Threads: ${err.message}`);
     }
   };
 
@@ -316,11 +334,12 @@ export default function Workspace({
 
 
 
-  const isAnyBotRunning = isRunningMp || isRunningViral || isRunningSundul || isRunningComment || isRunningChat || isRunningAgent;
+  const isAnyBotRunning = isRunningMp || isRunningViral || isRunningSundul || isRunningThreads || isRunningComment || isRunningChat || isRunningAgent;
   const runningModes = [
     isRunningMp && 'Post',
     isRunningViral && 'Viral',
     isRunningSundul && 'Sundul',
+    isRunningThreads && 'Threads',
     isRunningComment && 'Komentar',
     isRunningChat && 'Chat',
     isRunningAgent && 'Agent',
@@ -476,8 +495,8 @@ export default function Workspace({
                   className="btn btn-secondary"
                   style={{ padding: '9px 16px', fontSize: '13px', minHeight: '38px', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 500 }}
                   onClick={() => setShowRunMenu(!showRunMenu)}
-                  disabled={activeAccountsCount === 0 || isAnyBotRunning}
-                  title="Tugas lain: Sundul, Viral, Komentar"
+                  disabled={isAnyBotRunning}
+                  title="Tugas lain: Sundul, Viral, Komentar, Threads"
                 >
                   <span>Lainnya ▾</span>
                 </button>
@@ -510,6 +529,18 @@ export default function Workspace({
                       <div>
                         <div style={{ fontWeight: 500 }}>Bagikan ke Grup</div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Sebar postingan ke banyak grup</div>
+                      </div>
+                    </div>
+                    <div
+                      onClick={() => { setShowRunMenu(false); handleThreadsPost(); }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', color: 'var(--text)' }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--card)'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                    >
+                      <AtSign size={14} color="var(--text)" />
+                      <div>
+                        <div style={{ fontWeight: 500 }}>Post ke Threads</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Posting 1 listing lewat browser Threads</div>
                       </div>
                     </div>
                     <div

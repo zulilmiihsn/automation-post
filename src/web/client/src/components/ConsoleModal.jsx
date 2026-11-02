@@ -21,6 +21,7 @@ const MODE_OPTIONS = [
   { value: 'agent', label: 'AI Agent' },
   { value: 'scraper', label: 'Scraper' },
   { value: 'sundul', label: 'Sundul' },
+  { value: 'threads', label: 'Threads' },
 ];
 
 const LEVEL_COLORS = {
@@ -71,6 +72,7 @@ export default function ConsoleModal({
   isRunningViral,
   isRunningComment,
   isRunningSundul,
+  isRunningThreads,
   isRunningChat,
   isRunningAgent,
   isRunningScraper,
@@ -186,7 +188,7 @@ export default function ConsoleModal({
 
   if (!show) return null;
 
-  const isAnyRunning = isRunningMp || isRunningViral || isRunningComment || isRunningSundul || isRunningChat || isRunningAgent || isRunningScraper;
+  const isAnyRunning = isRunningMp || isRunningViral || isRunningComment || isRunningSundul || isRunningThreads || isRunningChat || isRunningAgent || isRunningScraper;
 
   return (
     <div className="modal-overlay" onClick={onClose}>

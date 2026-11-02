@@ -190,7 +190,7 @@ function App() {
         {!loading && !loadError && (data.accounts.length === 0 || data.listings.length === 0) && (
           <div role="note" aria-label="Panduan mulai" style={{ padding: '14px 18px', borderRadius: 12, marginBottom: 4, background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.3)', color: 'var(--info-strong)', fontSize: 13, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <strong>Mulai cepat:</strong>
-            <span>1. {data.accounts.length === 0 ? 'Tambah akun di tab Akun Facebook' : 'Akun siap ✓'}</span>
+            <span>1. {data.accounts.length === 0 ? 'Tambah akun di tab Akun' : 'Akun siap ✓'}</span>
             <span>2. {data.listings.length === 0 ? 'Tambah produk / Scrape FB di Workspace' : 'Produk siap ✓'}</span>
             <span>3. Jalankan Post / Viral dari bar aksi</span>
             {data.accounts.length === 0 && (

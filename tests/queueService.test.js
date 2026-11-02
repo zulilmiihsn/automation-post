@@ -131,6 +131,29 @@ describe("QueueService exclusive automation lock", () => {
 		expect(fs.existsSync(titlesFile)).toBe(false);
 	});
 
+	test("threads passes bounded listing selection and profile env", () => {
+		const threads = QueueService.getQueue("threads");
+
+		expect(threads.startThreads({
+			limit: 99,
+			listingIds: ["4", "x", 2],
+			accountId: "threads_1",
+			profileDir: "profiles/threads_accounts/threads_1",
+			accountName: "Threads Utama",
+			headless: true,
+			force: true,
+		})).toBe(true);
+
+		const args = spawn.mock.calls[0][1];
+		expect(args).toContain("--limit=10");
+		expect(args).toContain("--listing-ids=4,2");
+		expect(args).toContain("--account-id=threads_1");
+		expect(args).toContain("--headless");
+		expect(args).toContain("--force");
+		expect(spawn.mock.calls[0][2].env.THREADS_PROFILE_DIR).toBe("profiles/threads_accounts/threads_1");
+		expect(spawn.mock.calls[0][2].env.THREADS_ACCOUNT_NAME).toBe("Threads Utama");
+	});
+
 	test("scraper uses the same lock and receives profile and group env", () => {
 		const marketplace = QueueService.getQueue("marketplace");
 		const scraper = QueueService.getQueue("scraper");
