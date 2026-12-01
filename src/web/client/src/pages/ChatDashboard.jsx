@@ -1,28 +1,36 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
-  Play, Square, Activity, RefreshCw, Send, Sparkles, Bot, Inbox, MessageSquare,
-} from 'lucide-react';
-import { api } from '../services/api';
-import { useToast } from '../components/ToastContext';
-import { useConfirm } from '../components/ConfirmContext';
-import styles from './ChatDashboard.module.css';
+  Play,
+  Square,
+  Activity,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Bot,
+  Inbox,
+  MessageSquare,
+} from "lucide-react";
+import { api } from "../services/api";
+import { useToast } from "../components/ToastContext";
+import { useConfirm } from "../components/ConfirmContext";
+import styles from "./ChatDashboard.module.css";
 
 const CHAT_REPLY_ENGINES = [
-  { id: 'api', label: 'API (Groq/NVIDIA)' },
-  { id: 'opencode', label: 'OpenCode' },
-  { id: 'claude', label: 'Claude Code' },
-  { id: 'codex', label: 'Codex' },
+  { id: "api", label: "API (Groq/NVIDIA)" },
+  { id: "opencode", label: "OpenCode" },
+  { id: "claude", label: "Claude Code" },
+  { id: "codex", label: "Codex" },
 ];
-const CHAT_ENGINE_STORAGE_KEY = 'chat-reply-engine';
+const CHAT_ENGINE_STORAGE_KEY = "chat-reply-engine";
 const CHAT_AGENT_MAX_THREADS = 30;
 const CHAT_AGENT_ACTIONS = {
-  read_threads: 'Baca thread',
-  list_unanswered: 'Cari belum dibalas',
-  draft_replies: 'Buat draft',
+  read_threads: "Baca thread",
+  list_unanswered: "Cari belum dibalas",
+  draft_replies: "Buat draft",
 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const mergeThreadsByKey = (current, incoming) => {
-  const merged = new Map(current.map(thread => [thread.key, thread]));
+  const merged = new Map(current.map((thread) => [thread.key, thread]));
   for (const thread of incoming) merged.set(thread.key, thread);
   return [...merged.values()];
 };
@@ -32,15 +40,15 @@ export default function ChatDashboard() {
   const [accounts, setAccounts] = useState([]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [loadingThreads, setLoadingThreads] = useState(true);
-  const [accountId, setAccountId] = useState('');
+  const [accountId, setAccountId] = useState("");
   const [enabledMap, setEnabledMap] = useState(null);
   const [threads, setThreads] = useState([]);
   const [counts, setCounts] = useState({});
-  const [activeKey, setActiveKey] = useState('');
+  const [activeKey, setActiveKey] = useState("");
   const [messages, setMessages] = useState([]);
   const [drafts, setDrafts] = useState([]);
-  const [replyText, setReplyText] = useState('');
-  const [query, setQuery] = useState('');
+  const [replyText, setReplyText] = useState("");
+  const [query, setQuery] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [reading, setReading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -48,19 +56,19 @@ export default function ChatDashboard() {
   const [replyEngine, setReplyEngine] = useState(() => {
     try {
       const saved = localStorage.getItem(CHAT_ENGINE_STORAGE_KEY);
-      return CHAT_REPLY_ENGINES.some((engine) => engine.id === saved) ? saved : 'api';
+      return CHAT_REPLY_ENGINES.some((engine) => engine.id === saved) ? saved : "api";
     } catch {
-      return 'api';
+      return "api";
     }
   });
-  const [progress, setProgress] = useState('');
-  const [lastSync, setLastSync] = useState('');
-  const [agentInstruction, setAgentInstruction] = useState('');
+  const [progress, setProgress] = useState("");
+  const [lastSync, setLastSync] = useState("");
+  const [agentInstruction, setAgentInstruction] = useState("");
   const [agentPlan, setAgentPlan] = useState(null);
   const [agentPlanAccounts, setAgentPlanAccounts] = useState([]);
   const [agentPlanning, setAgentPlanning] = useState(false);
   const [agentRunning, setAgentRunning] = useState(false);
-  const [agentProgress, setAgentProgress] = useState('');
+  const [agentProgress, setAgentProgress] = useState("");
   const [agentUnanswered, setAgentUnanswered] = useState([]);
   const [agentDrafts, setAgentDrafts] = useState([]);
   const [agentSelected, setAgentSelected] = useState(() => new Set());
@@ -69,64 +77,78 @@ export default function ChatDashboard() {
   const toast = useToast();
   const confirm = useConfirm();
 
-  const openThread = async (key, auto = false) => {
-    setActiveKey(key);
-    try {
-      const data = await api.getChatMessages(key);
-      setMessages(data.messages || []);
-      setDrafts(data.drafts || []);
-      if ((data.messages || []).length === 0 && !auto) {
-        // Otomatis muat dari FB saat dibuka pertama
-        setReading(true);
-        try {
-          await api.readChatThread(key);
-          const fresh = await api.getChatMessages(key);
-          setMessages(fresh.messages || []);
-          setDrafts(fresh.drafts || []);
-        } catch (e) {
-          toast.error('Gagal muat riwayat: ' + e.message);
-        } finally {
-          setReading(false);
+  const openThread = useCallback(
+    async (key, auto = false) => {
+      setActiveKey(key);
+      try {
+        const data = await api.getChatMessages(key);
+        setMessages(data.messages || []);
+        setDrafts(data.drafts || []);
+        if ((data.messages || []).length === 0 && !auto) {
+          // Otomatis muat dari FB saat dibuka pertama
+          setReading(true);
+          try {
+            const read = await api.readChatThread(key);
+            if (read.complete === false)
+              toast.error(
+                `${read.ambiguous} pesan dilewati: pengirim tidak pasti. Riwayat belum lengkap.`,
+              );
+            const fresh = await api.getChatMessages(key);
+            setMessages(fresh.messages || []);
+            setDrafts(fresh.drafts || []);
+          } catch (e) {
+            toast.error("Gagal muat riwayat: " + e.message);
+          } finally {
+            setReading(false);
+          }
         }
+      } catch (err) {
+        toast.error("Gagal buka thread: " + err.message);
       }
-    } catch (err) {
-      toast.error('Gagal buka thread: ' + err.message);
-    }
-  };
+    },
+    [toast],
+  );
 
-  const loadThreads = async (acc = accountId) => {
-    setLoadingThreads(true);
-    try {
-      const rows = await api.getChatThreads({ accountId: acc || undefined, limit: 50 });
-      setThreads(rows || []);
-      if (rows && rows.length > 0) {
-        openThread(rows[0].key);
+  const loadThreads = useCallback(
+    async (acc) => {
+      setLoadingThreads(true);
+      try {
+        const rows = await api.getChatThreads({ accountId: acc || undefined, limit: 50 });
+        setThreads(rows || []);
+        if (rows && rows.length > 0) {
+          openThread(rows[0].key);
+        }
+      } catch (err) {
+        console.error("Chat threads error:", err);
       }
-    } catch (err) {
-      console.error('Chat threads error:', err);
-    }
-    try {
-      const all = await api.getChatThreads({ limit: 200 });
-      const c = {};
-      for (const t of all || []) c[t.account_id] = (c[t.account_id] || 0) + 1;
-      setCounts(c);
-    } catch { /* ignore */ } finally {
-      setLoadingThreads(false);
-    }
-  };
+      try {
+        const all = await api.getChatThreads({ limit: 200 });
+        const c = {};
+        for (const t of all || []) c[t.account_id] = (c[t.account_id] || 0) + 1;
+        setCounts(c);
+      } catch {
+        /* ignore */
+      } finally {
+        setLoadingThreads(false);
+      }
+    },
+    [openThread],
+  );
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const accs = await api.getAccounts();
-        const act = accs ? accs.filter(a => a.isActive) : [];
+        const act = accs ? accs.filter((a) => a.isActive) : [];
         setAccounts(act);
         const cfg = await api.getConfig().catch(() => ({}));
         let enabled = null;
         try {
-          const arr = JSON.parse(cfg.chat_enabled_accounts || 'null');
+          const arr = JSON.parse(cfg.chat_enabled_accounts || "null");
           if (Array.isArray(arr)) enabled = new Set(arr.map(String));
-        } catch { enabled = null; }
+        } catch {
+          enabled = null;
+        }
         setEnabledMap(enabled);
         if (act.length > 0) {
           setAccountId(act[0].id);
@@ -135,25 +157,26 @@ export default function ChatDashboard() {
           setLoadingThreads(false);
         }
       } catch (err) {
-        console.error('Chat dashboard error:', err);
+        console.error("Chat dashboard error:", err);
         setLoadingThreads(false);
       } finally {
         setLoadingAccounts(false);
       }
     };
     fetchData();
-  }, []);
+  }, [loadThreads]);
 
   useEffect(() => {
     let es = null;
     let retryTimeout = null;
     const connectStream = () => {
       if (es) es.close();
-      es = new EventSource('/api/stream-logs?mode=all');
+      es = new EventSource("/api/stream-logs?mode=all");
       es.onmessage = (event) => {
         const streamData = JSON.parse(event.data);
-        if (streamData.type === 'status' && streamData.mode === 'chat') setIsRunningChat(streamData.isRunning);
-        if (streamData.done && streamData.mode === 'chat') setIsRunningChat(false);
+        if (streamData.type === "status" && streamData.mode === "chat")
+          setIsRunningChat(streamData.isRunning);
+        if (streamData.done && streamData.mode === "chat") setIsRunningChat(false);
       };
       es.onerror = () => {
         es.close();
@@ -170,15 +193,15 @@ export default function ChatDashboard() {
   const isChatOn = (id) => !enabledMap || enabledMap.has(String(id));
 
   const toggleChatAccount = async (id) => {
-    const next = new Set(enabledMap || accounts.map(a => String(a.id)));
+    const next = new Set(enabledMap || accounts.map((a) => String(a.id)));
     if (next.has(String(id))) next.delete(String(id));
     else next.add(String(id));
     setEnabledMap(next);
     try {
-      await api.setConfig('chat_enabled_accounts', JSON.stringify([...next]));
-      toast.success(next.has(String(id)) ? 'Akun ikut ronda chat' : 'Akun stop, tanpa browser');
+      await api.setConfig("chat_enabled_accounts", JSON.stringify([...next]));
+      toast.success(next.has(String(id)) ? "Akun ikut ronda chat" : "Akun stop, tanpa browser");
     } catch (err) {
-      toast.error('Gagal simpan toggle: ' + err.message);
+      toast.error("Gagal simpan toggle: " + err.message);
     }
   };
 
@@ -190,9 +213,9 @@ export default function ChatDashboard() {
   const handleSync = async () => {
     if (syncing || reading || agentRunning || agentSending) return;
     setSyncing(true);
-    setProgress('Mulai...');
+    setProgress("Mulai...");
     try {
-      const targets = accounts.filter(a => isChatOn(a.id));
+      const targets = accounts.filter((a) => isChatOn(a.id));
       let total = 0;
       for (let i = 0; i < targets.length; i++) {
         const a = targets[i];
@@ -204,21 +227,26 @@ export default function ChatDashboard() {
           toast.error(`Gagal sinkron ${a.fbName || a.name}: ` + e.message);
         }
       }
-      setLastSync(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
+      setLastSync(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
       toast.success(`Sinkron ${targets.length} akun, ${total} thread`);
       loadThreads(accountId);
     } catch (err) {
-      toast.error('Gagal sinkron: ' + err.message);
+      toast.error("Gagal sinkron: " + err.message);
     } finally {
       setSyncing(false);
-      setProgress('');
+      setProgress("");
     }
   };
 
   const handleReadAll = async () => {
-    const targets = accounts.filter(a => isChatOn(a.id));
+    const targets = accounts.filter((a) => isChatOn(a.id));
     if (targets.length === 0 || syncing || agentRunning || agentSending) return;
-    if (!(await confirm(`Borong isi maks ${CHAT_AGENT_MAX_THREADS} thread per akun, ${targets.length} akun. Semua ditandai dibaca, makan menit.`))) return;
+    if (
+      !(await confirm(
+        `Borong isi maks ${CHAT_AGENT_MAX_THREADS} thread per akun, ${targets.length} akun. Semua ditandai dibaca, makan menit.`,
+      ))
+    )
+      return;
     setReading(true);
     try {
       for (let i = 0; i < targets.length; i++) {
@@ -239,20 +267,26 @@ export default function ChatDashboard() {
         const recent = (rows || []).slice(0, CHAT_AGENT_MAX_THREADS);
         for (let j = 0; j < recent.length; j++) {
           const t = recent[j];
-          setProgress(`Baca ${i + 1}/${targets.length} ${a.fbName || a.name} ${j + 1}/${recent.length}...`);
+          setProgress(
+            `Baca ${i + 1}/${targets.length} ${a.fbName || a.name} ${j + 1}/${recent.length}...`,
+          );
           try {
-            await api.readChatThread(t.key);
+            const read = await api.readChatThread(t.key);
+            if (read.complete === false)
+              toast.error(
+                `Riwayat ${t.buyer} belum lengkap: ${read.ambiguous} pesan ambigu dilewati.`,
+              );
           } catch (e) {
             toast.error(`Gagal ${t.buyer}: ` + e.message);
           }
         }
       }
-      toast.success('Borong selesai');
+      toast.success("Borong selesai");
       loadThreads(accountId);
       if (activeKey) openThread(activeKey);
     } finally {
       setReading(false);
-      setProgress('');
+      setProgress("");
     }
   };
 
@@ -261,11 +295,17 @@ export default function ChatDashboard() {
     setSyncing(true);
     try {
       const r = await api.runChatFollowup(accountId || undefined);
-      const n = (r.results || []).filter(x => x.status === 'replied').length;
-      toast.success(`Follow-up terkirim ${n}`);
+      const n = (r.results || []).filter((x) => x.status === "submitted").length;
+      if (r.uncertain) {
+        toast.error(
+          `Follow-up dihentikan: hasil ambigu. ${n} submit diamati; jangan kirim ulang sebelum diperiksa.`,
+        );
+      } else {
+        toast.success(`${n} submit follow-up diamati; pengiriman belum terverifikasi.`);
+      }
       loadThreads(accountId);
     } catch (err) {
-      toast.error('Gagal follow-up: ' + err.message);
+      toast.error("Gagal follow-up: " + err.message);
     } finally {
       setSyncing(false);
     }
@@ -277,13 +317,12 @@ export default function ChatDashboard() {
     if (!(await confirm(`Kirim pesan ke thread ini?`))) return;
     setSending(true);
     try {
-      const th = threads.find(t => t.key === activeKey);
+      const th = threads.find((t) => t.key === activeKey);
       await api.sendChatMessage(th.account_id, activeKey, text);
-      setReplyText('');
       openThread(activeKey);
-      toast.success('Pesan terkirim');
+      toast.success("Submit diamati; periksa pesan di Facebook sebelum mengirim lagi.");
     } catch (err) {
-      toast.error('Gagal kirim: ' + err.message);
+      toast.error("Gagal kirim: " + err.message);
     } finally {
       setSending(false);
     }
@@ -295,10 +334,11 @@ export default function ChatDashboard() {
     try {
       const result = await api.generateChatReply(activeKey, replyEngine);
       if (result?.reply) setReplyText(result.reply);
-      const label = CHAT_REPLY_ENGINES.find((engine) => engine.id === replyEngine)?.label || replyEngine;
+      const label =
+        CHAT_REPLY_ENGINES.find((engine) => engine.id === replyEngine)?.label || replyEngine;
       toast.success(`Draft ${label} siap. Belum terkirim.`);
     } catch (err) {
-      toast.error('Gagal buat draft: ' + err.message);
+      toast.error("Gagal buat draft: " + err.message);
     } finally {
       setGeneratingReply(false);
     }
@@ -310,7 +350,7 @@ export default function ChatDashboard() {
       const res = await fetch("/api/run-automation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: 'chat' }),
+        body: JSON.stringify({ mode: "chat" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Gagal memulai chat");
@@ -326,7 +366,7 @@ export default function ChatDashboard() {
       await fetch("/api/stop-automation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: 'chat' }),
+        body: JSON.stringify({ mode: "chat" }),
       });
       toast.success("Chat Auto-Reply dihentikan");
     } catch (err) {
@@ -336,17 +376,21 @@ export default function ChatDashboard() {
 
   const changeReplyEngine = (next) => {
     setReplyEngine(next);
-    try { localStorage.setItem(CHAT_ENGINE_STORAGE_KEY, next); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(CHAT_ENGINE_STORAGE_KEY, next);
+    } catch {
+      /* ignore */
+    }
   };
 
   const agentAccountName = (id) => {
-    const fromPlan = agentPlanAccounts.find(a => String(a.id) === String(id));
+    const fromPlan = agentPlanAccounts.find((a) => String(a.id) === String(id));
     if (fromPlan) return fromPlan.name;
-    const account = accounts.find(a => String(a.id) === String(id));
+    const account = accounts.find((a) => String(a.id) === String(id));
     return account?.fbName || account?.name || String(id);
   };
 
-  const stepAccountNames = (step) => step.accountIds.map(agentAccountName).join(', ');
+  const stepAccountNames = (step) => step.accountIds.map(agentAccountName).join(", ");
 
   const collectUnanswered = async (targets, limitPerAccount = CHAT_AGENT_MAX_THREADS) => {
     const found = [];
@@ -364,8 +408,8 @@ export default function ChatDashboard() {
         setAgentProgress(`Periksa ${checked} thread...`);
         try {
           const data = await api.getChatMessages(thread.key);
-          const last = [...(data.messages || [])].reverse().find(m => m.sender !== 'system');
-          if (last?.sender === 'buyer') {
+          const last = [...(data.messages || [])].reverse().find((m) => m.sender !== "system");
+          if (last?.sender === "buyer") {
             found.push({
               ...thread,
               accountId: account.id,
@@ -405,14 +449,21 @@ export default function ChatDashboard() {
         const thread = recent[j];
         setAgentProgress(`Baca ${accountLabel} ${j + 1}/${recent.length}: ${thread.buyer}...`);
         try {
-          await api.readChatThread(thread.key);
+          const read = await api.readChatThread(thread.key);
+          if (read.complete === false) {
+            toast.error(
+              `Lewati ${thread.buyer}: riwayat mengandung pesan dengan pengirim tidak pasti.`,
+            );
+            continue;
+          }
         } catch (e) {
           toast.error(`Gagal baca ${thread.buyer}: ` + e.message);
+          continue;
         }
         try {
           const data = await api.getChatMessages(thread.key);
-          const last = [...(data.messages || [])].reverse().find(m => m.sender !== 'system');
-          if (last?.sender === 'buyer') {
+          const last = [...(data.messages || [])].reverse().find((m) => m.sender !== "system");
+          if (last?.sender === "buyer") {
             found.push({
               ...thread,
               accountId: account.id,
@@ -461,25 +512,29 @@ export default function ChatDashboard() {
   const handlePlanAgent = async () => {
     const instruction = agentInstruction.trim();
     if (!instruction || agentPlanning) return;
-    if (agentDrafts.length > 0 && !(await confirm('Rencana baru akan menghapus draft yang belum dikirim. Lanjut?'))) return;
+    if (
+      agentDrafts.length > 0 &&
+      !(await confirm("Rencana baru akan menghapus draft yang belum dikirim. Lanjut?"))
+    )
+      return;
     setAgentPlanning(true);
     setAgentPlan(null);
     setAgentPlanAccounts([]);
     setAgentUnanswered([]);
     setAgentDrafts([]);
     setAgentSelected(new Set());
-    setAgentProgress('');
+    setAgentProgress("");
     try {
       const data = await api.planChatAgent(instruction, replyEngine);
       setAgentPlan(data.plan);
       setAgentPlanAccounts(data.accounts || []);
       if ((data.plan?.steps || []).length === 0) {
-        toast.success(data.plan?.summary || 'Instruksi belum bisa dijadikan langkah.');
+        toast.success(data.plan?.summary || "Instruksi belum bisa dijadikan langkah.");
       } else {
-        toast.success('Rencana siap. Periksa lalu jalankan.');
+        toast.success("Rencana siap. Periksa lalu jalankan.");
       }
     } catch (err) {
-      toast.error('Gagal merencanakan: ' + err.message);
+      toast.error("Gagal merencanakan: " + err.message);
     } finally {
       setAgentPlanning(false);
     }
@@ -487,62 +542,70 @@ export default function ChatDashboard() {
 
   const handleRunAgent = async () => {
     if (!agentPlan || agentRunning || agentSending) return;
-    const accountList = [...new Set(agentPlan.steps.flatMap(step => step.accountIds))]
+    const accountList = [...new Set(agentPlan.steps.flatMap((step) => step.accountIds))]
       .map(agentAccountName)
-      .join(', ');
-    const willRead = agentPlan.steps.some(step => step.action === 'read_threads');
-    const readWarning = willRead ? 'Membaca inbox menandai pesan dibaca. ' : '';
-    if (!(await confirm(`Jalankan rencana agent untuk ${accountList || 'akun terpilih'}? ${readWarning}Tidak ada pesan yang dikirim.`))) return;
+      .join(", ");
+    const willRead = agentPlan.steps.some((step) => step.action === "read_threads");
+    const readWarning = willRead ? "Membaca inbox menandai pesan dibaca. " : "";
+    if (
+      !(await confirm(
+        `Jalankan rencana agent untuk ${accountList || "akun terpilih"}? ${readWarning}Tidak ada pesan yang dikirim.`,
+      ))
+    )
+      return;
     setAgentRunning(true);
-    setAgentProgress('Menyiapkan...');
+    setAgentProgress("Menyiapkan...");
     let unanswered = [];
     try {
       for (const step of agentPlan.steps) {
-        const targets = accounts.filter(a => step.accountIds.includes(String(a.id)));
+        const targets = accounts.filter((a) => step.accountIds.includes(String(a.id)));
         if (targets.length === 0) {
-          toast.error('Akun pada rencana tidak ditemukan.');
+          toast.error("Akun pada rencana tidak ditemukan.");
           continue;
         }
 
-        if (step.action === 'read_threads') {
+        if (step.action === "read_threads") {
           const found = await readPlanStep(targets, step.limitPerAccount);
           unanswered = mergeThreadsByKey(unanswered, found);
           setAgentUnanswered(unanswered);
-        } else if (step.action === 'list_unanswered') {
+        } else if (step.action === "list_unanswered") {
           const found = await collectUnanswered(targets, step.limitPerAccount);
           unanswered = mergeThreadsByKey(unanswered, found);
           setAgentUnanswered(unanswered);
           toast.success(`${found.length} thread belum dibalas.`);
-        } else if (step.action === 'draft_replies') {
+        } else if (step.action === "draft_replies") {
           const found = await collectUnanswered(targets, step.limitPerAccount);
           unanswered = mergeThreadsByKey(unanswered, found);
           setAgentUnanswered(unanswered);
-          const targetIds = new Set(targets.map(account => String(account.id)));
-          const candidates = unanswered.filter(item => targetIds.has(String(item.accountId || item.account_id)));
+          const targetIds = new Set(targets.map((account) => String(account.id)));
+          const candidates = unanswered.filter((item) =>
+            targetIds.has(String(item.accountId || item.account_id)),
+          );
           const drafts = await createDrafts(candidates, step.limitPerAccount);
-          setAgentDrafts(prev => {
-            const next = new Map(prev.map(item => [item.key, item]));
+          setAgentDrafts((prev) => {
+            const next = new Map(prev.map((item) => [item.key, item]));
             for (const draft of drafts) next.set(draft.key, draft);
             return [...next.values()];
           });
-          if (drafts.length > 0) toast.success(`${drafts.length} draft siap. Pilih yang mau dikirim.`);
-          else toast.success('Tidak ada draft baru.');
+          if (drafts.length > 0)
+            toast.success(`${drafts.length} draft siap. Pilih yang mau dikirim.`);
+          else toast.success("Tidak ada draft baru.");
         }
       }
       if (agentPlan.steps.length === 0) {
-        toast.success(agentPlan.summary || 'Tidak ada langkah untuk dijalankan.');
+        toast.success(agentPlan.summary || "Tidak ada langkah untuk dijalankan.");
       }
       loadThreads(accountId);
     } catch (err) {
-      toast.error('Agent gagal: ' + err.message);
+      toast.error("Agent gagal: " + err.message);
     } finally {
       setAgentRunning(false);
-      setAgentProgress('');
+      setAgentProgress("");
     }
   };
 
   const toggleAgentDraft = (key) => {
-    setAgentSelected(prev => {
+    setAgentSelected((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -550,18 +613,26 @@ export default function ChatDashboard() {
     });
   };
 
-  const selectedAgentDrafts = agentDrafts.filter(item => agentSelected.has(item.key));
-  const allAgentDraftsSelected = agentDrafts.length > 0 && agentDrafts.every(item => agentSelected.has(item.key));
+  const selectedAgentDrafts = agentDrafts.filter((item) => agentSelected.has(item.key));
+  const allAgentDraftsSelected =
+    agentDrafts.length > 0 && agentDrafts.every((item) => agentSelected.has(item.key));
 
   const toggleAllAgentDrafts = () => {
-    setAgentSelected(allAgentDraftsSelected ? new Set() : new Set(agentDrafts.map(item => item.key)));
+    setAgentSelected(
+      allAgentDraftsSelected ? new Set() : new Set(agentDrafts.map((item) => item.key)),
+    );
   };
 
   const handleSendAgentDrafts = async () => {
     const selected = selectedAgentDrafts;
     if (selected.length === 0 || agentSending) return;
-    const accountNames = [...new Set(selected.map(item => item.accountName))].join(', ');
-    if (!(await confirm(`Kirim ${selected.length} balasan live lewat ${accountNames}? Ini aksi Facebook dan tidak bisa dibatalkan.`))) return;
+    const accountNames = [...new Set(selected.map((item) => item.accountName))].join(", ");
+    if (
+      !(await confirm(
+        `Kirim ${selected.length} balasan live lewat ${accountNames}? Ini aksi Facebook dan tidak bisa dibatalkan.`,
+      ))
+    )
+      return;
 
     setAgentSending(true);
     let sent = 0;
@@ -572,25 +643,19 @@ export default function ChatDashboard() {
         try {
           await api.sendChatMessage(item.account_id || item.accountId, item.key, item.draft);
           sent++;
-          setAgentDrafts(prev => prev.filter(draft => draft.key !== item.key));
-          setAgentSelected(prev => {
-            const next = new Set(prev);
-            next.delete(item.key);
-            return next;
-          });
-          setAgentUnanswered(prev => prev.filter(thread => thread.key !== item.key));
           if (item.key === activeKey) openThread(item.key, true);
         } catch (e) {
           toast.error(`Gagal kirim ke ${item.buyer}: ` + e.message);
+          if (["CHAT_SUBMIT_UNCERTAIN", "CHAT_ATTEMPT_BLOCKED"].includes(e.code)) break;
         }
         if (i < selected.length - 1) await sleep(3000);
       }
     } finally {
       setAgentSending(false);
-      setAgentProgress('');
+      setAgentProgress("");
     }
     if (sent > 0) {
-      toast.success(`${sent} balasan terkirim.`);
+      toast.success(`${sent} submit diamati; periksa di Facebook sebelum mengirim lagi.`);
       loadThreads(accountId);
     }
   };
@@ -599,36 +664,43 @@ export default function ChatDashboard() {
     if (agentRunning || agentSending) return;
     setAgentPlan(null);
     setAgentPlanAccounts([]);
-    setAgentProgress('');
+    setAgentProgress("");
     setAgentUnanswered([]);
     setAgentDrafts([]);
     setAgentSelected(new Set());
   };
 
-  const activeThread = threads.find(t => t.key === activeKey);
-  const visibleThreads = threads.filter(t => {
+  const activeThread = threads.find((t) => t.key === activeKey);
+  const visibleThreads = threads.filter((t) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
-    return `${t.buyer} ${t.topic} ${t.last_message || ''}`.toLowerCase().includes(q);
+    return `${t.buyer} ${t.topic} ${t.last_message || ""}`.toLowerCase().includes(q);
   });
 
   return (
     <div className={styles.page}>
       <section className={`${styles.panel} ${styles.statusBar}`} aria-label="Status chat agent">
         <div className={styles.statusMain}>
-          <span className={`${styles.statusDot} ${isRunningChat ? styles.statusDotOn : ''}`} aria-hidden="true" />
+          <span
+            className={`${styles.statusDot} ${isRunningChat ? styles.statusDotOn : ""}`}
+            aria-hidden="true"
+          />
           <div>
-            <div className={styles.statusTitle}>{isRunningChat ? 'Ronda chat berjalan' : 'Ronda chat berhenti'}</div>
+            <div className={styles.statusTitle}>
+              {isRunningChat ? "Ronda chat berjalan" : "Ronda chat berhenti"}
+            </div>
             <div className={styles.statusMeta}>
               {loadingAccounts
-                ? 'Memuat akun...'
-                : `${accounts.filter(a => isChatOn(a.id)).length}/${accounts.length} akun aktif`}
-              {!loadingAccounts && lastSync ? ` · Sinkron ${lastSync}` : ''}
+                ? "Memuat akun..."
+                : `${accounts.filter((a) => isChatOn(a.id)).length}/${accounts.length} akun aktif`}
+              {!loadingAccounts && lastSync ? ` · Sinkron ${lastSync}` : ""}
             </div>
           </div>
         </div>
         <div className={styles.statusActions}>
-          {(syncing || reading) && progress ? <span className={styles.progressText}>{progress}</span> : null}
+          {(syncing || reading) && progress ? (
+            <span className={styles.progressText}>{progress}</span>
+          ) : null}
           <button
             type="button"
             className={`btn ${styles.compactButton}`}
@@ -636,7 +708,7 @@ export default function ChatDashboard() {
             disabled={syncing || reading || agentRunning || agentSending}
             title="Segarkan daftar semua akun aktif (isi pesan saat thread dibuka)"
           >
-            <RefreshCw size={13} /> {syncing ? 'Jalan...' : 'Segarkan semua'}
+            <RefreshCw size={13} /> {syncing ? "Jalan..." : "Segarkan semua"}
           </button>
           <button
             type="button"
@@ -648,7 +720,11 @@ export default function ChatDashboard() {
             <Send size={13} /> Follow-up
           </button>
           {isRunningChat ? (
-            <button type="button" className={`btn btn-danger ${styles.compactButton}`} onClick={handleStopChat}>
+            <button
+              type="button"
+              className={`btn btn-danger ${styles.compactButton}`}
+              onClick={handleStopChat}
+            >
               <Square size={13} fill="currentColor" /> Stop
             </button>
           ) : (
@@ -669,69 +745,79 @@ export default function ChatDashboard() {
           <span className={styles.sectionLabel}>Akun chat</span>
           <span className={styles.accountSummary}>
             {loadingAccounts
-              ? 'Memuat...'
-              : `${accounts.filter(a => isChatOn(a.id)).length} dari ${accounts.length} aktif`}
+              ? "Memuat..."
+              : `${accounts.filter((a) => isChatOn(a.id)).length} dari ${accounts.length} aktif`}
           </span>
         </div>
         <div className={styles.accountChips}>
           {loadingAccounts ? (
             <div className={styles.chipSkeletons} aria-label="Memuat akun chat">
-              {[0, 1, 2, 3].map(i => <span key={i} className={styles.chipSkeleton} />)}
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className={styles.chipSkeleton} />
+              ))}
             </div>
-          ) : accounts.map(a => {
-            const on = isChatOn(a.id);
-            const active = accountId === a.id;
-            return (
-              <div
-                key={a.id}
-                className={`${styles.accountChip} ${active ? styles.accountChipActive : ''} ${on ? '' : styles.accountChipOff}`}
-              >
-                <button
-                  type="button"
-                  className={styles.accountButton}
-                  onClick={() => {
-                    if (agentRunning || agentSending) return;
-                    setAccountId(a.id);
-                    setActiveKey('');
-                    setQuery('');
-                    loadThreads(a.id);
-                  }}
-                  disabled={agentRunning || agentSending}
-                  aria-pressed={active}
-                  title={`Buka thread ${a.fbName || a.name}`}
+          ) : (
+            accounts.map((a) => {
+              const on = isChatOn(a.id);
+              const active = accountId === a.id;
+              return (
+                <div
+                  key={a.id}
+                  className={`${styles.accountChip} ${active ? styles.accountChipActive : ""} ${on ? "" : styles.accountChipOff}`}
                 >
-                  <span className={styles.accountName}>{a.fbName || a.name}</span>
-                  <span className={styles.accountCount}>{counts[a.id] || 0}</span>
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={on}
-                  aria-label={`${on ? 'Nonaktifkan' : 'Aktifkan'} ronda chat ${a.fbName || a.name}`}
-                  className={`${styles.chipSwitch} ${on ? styles.chipSwitchOn : ''}`}
-                  onClick={() => toggleChatAccount(a.id)}
-                  title={on ? 'Nonaktifkan ronda akun ini' : 'Aktifkan ronda akun ini'}
-                >
-                  <span className={styles.chipKnob} />
-                </button>
-              </div>
-            );
-          })}
+                  <button
+                    type="button"
+                    className={styles.accountButton}
+                    onClick={() => {
+                      if (agentRunning || agentSending) return;
+                      setAccountId(a.id);
+                      setActiveKey("");
+                      setQuery("");
+                      loadThreads(a.id);
+                    }}
+                    disabled={agentRunning || agentSending}
+                    aria-pressed={active}
+                    title={`Buka thread ${a.fbName || a.name}`}
+                  >
+                    <span className={styles.accountName}>{a.fbName || a.name}</span>
+                    <span className={styles.accountCount}>{counts[a.id] || 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={`${on ? "Nonaktifkan" : "Aktifkan"} ronda chat ${a.fbName || a.name}`}
+                    className={`${styles.chipSwitch} ${on ? styles.chipSwitchOn : ""}`}
+                    onClick={() => toggleChatAccount(a.id)}
+                    title={on ? "Nonaktifkan ronda akun ini" : "Aktifkan ronda akun ini"}
+                  >
+                    <span className={styles.chipKnob} />
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       </section>
 
-      <section className={`${styles.panel} ${styles.agentPanel}`} aria-labelledby="chat-agent-title">
+      <section
+        className={`${styles.panel} ${styles.agentPanel}`}
+        aria-labelledby="chat-agent-title"
+      >
         <div className={styles.agentHeader}>
           <div className={styles.agentHeading}>
             <div className={styles.agentTitle} id="chat-agent-title">
               <Bot size={16} /> Chat Agent
             </div>
             <p className={styles.agentDescription}>
-              Tulis instruksi bebas. Agent hanya membaca dan membuat draft; kirim setelah kamu setujui.
+              Tulis instruksi bebas. Agent hanya membaca dan membuat draft; kirim setelah kamu
+              setujui.
             </p>
           </div>
           <div className={styles.agentControls}>
-            <label className={styles.engineLabel} htmlFor="chat-agent-engine">Engine</label>
+            <label className={styles.engineLabel} htmlFor="chat-agent-engine">
+              Engine
+            </label>
             <select
               id="chat-agent-engine"
               className={styles.select}
@@ -741,7 +827,9 @@ export default function ChatDashboard() {
               title="Engine untuk planner dan draft"
             >
               {CHAT_REPLY_ENGINES.map((engine) => (
-                <option key={engine.id} value={engine.id}>{engine.label}</option>
+                <option key={engine.id} value={engine.id}>
+                  {engine.label}
+                </option>
               ))}
             </select>
           </div>
@@ -753,7 +841,9 @@ export default function ChatDashboard() {
             className={styles.textInput}
             value={agentInstruction}
             onChange={(e) => setAgentInstruction(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handlePlanAgent(); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handlePlanAgent();
+            }}
             maxLength={1000}
             placeholder={`Contoh: baca ${CHAT_AGENT_MAX_THREADS} chat terakhir tiap akun, lalu buat draft yang belum dibalas`}
             disabled={agentPlanning || agentRunning || agentSending}
@@ -765,7 +855,7 @@ export default function ChatDashboard() {
             onClick={handlePlanAgent}
             disabled={agentPlanning || agentRunning || agentSending || !agentInstruction.trim()}
           >
-            <Sparkles size={13} /> {agentPlanning ? 'Merencanakan...' : 'Rencanakan'}
+            <Sparkles size={13} /> {agentPlanning ? "Merencanakan..." : "Rencanakan"}
           </button>
         </div>
 
@@ -774,7 +864,7 @@ export default function ChatDashboard() {
             <div className={styles.planHeader}>
               <div className={styles.planSummary}>
                 <span className={styles.planLabel}>Rencana</span>
-                {agentPlan.summary || '(tanpa ringkasan)'}
+                {agentPlan.summary || "(tanpa ringkasan)"}
               </div>
               <div className={styles.planActions}>
                 <button
@@ -783,7 +873,8 @@ export default function ChatDashboard() {
                   onClick={handleRunAgent}
                   disabled={agentRunning || agentSending || agentPlan.steps.length === 0}
                 >
-                  <Play size={13} fill="currentColor" /> {agentRunning ? 'Jalan...' : 'Jalankan Plan'}
+                  <Play size={13} fill="currentColor" />{" "}
+                  {agentRunning ? "Jalan..." : "Jalankan Plan"}
                 </button>
                 <button
                   type="button"
@@ -797,15 +888,17 @@ export default function ChatDashboard() {
             </div>
 
             {agentPlan.steps.length === 0 ? (
-              <div className={styles.progressNote}>Tidak ada langkah yang didukung dari instruksi itu.</div>
+              <div className={styles.progressNote}>
+                Tidak ada langkah yang didukung dari instruksi itu.
+              </div>
             ) : (
               <div className={styles.planSteps}>
                 {agentPlan.steps.map((step, index) => (
                   <div key={`${step.action}-${index}`} className={styles.planStep}>
                     <span className={styles.stepNumber}>{index + 1}</span>
                     <span>
-                      <strong>{CHAT_AGENT_ACTIONS[step.action] || step.action}</strong>
-                      {' '}· {stepAccountNames(step)} · maks {step.limitPerAccount} thread/akun
+                      <strong>{CHAT_AGENT_ACTIONS[step.action] || step.action}</strong> ·{" "}
+                      {stepAccountNames(step)} · maks {step.limitPerAccount} thread/akun
                     </span>
                   </div>
                 ))}
@@ -820,8 +913,11 @@ export default function ChatDashboard() {
           <div className={styles.unansweredNote}>
             <span className={styles.unansweredLabel}>Belum dibalas ({agentUnanswered.length})</span>
             <span>
-              {agentUnanswered.slice(0, 8).map(item => `${item.buyer} (${item.accountName})`).join(' · ')}
-              {agentUnanswered.length > 8 ? ' · ...' : ''}
+              {agentUnanswered
+                .slice(0, 8)
+                .map((item) => `${item.buyer} (${item.accountName})`)
+                .join(" · ")}
+              {agentUnanswered.length > 8 ? " · ..." : ""}
             </span>
           </div>
         ) : null}
@@ -830,8 +926,8 @@ export default function ChatDashboard() {
           <div className={styles.draftsSection}>
             <div className={styles.draftsHeader}>
               <div className={styles.draftsTitle}>
-                Draft siap <span className={styles.draftCount}>({agentDrafts.length})</span>
-                {' '}<span className={styles.draftWarning}>belum terkirim</span>
+                Draft siap <span className={styles.draftCount}>({agentDrafts.length})</span>{" "}
+                <span className={styles.draftWarning}>belum terkirim</span>
               </div>
               <button
                 type="button"
@@ -839,17 +935,17 @@ export default function ChatDashboard() {
                 onClick={toggleAllAgentDrafts}
                 disabled={agentSending}
               >
-                {allAgentDraftsSelected ? 'Kosongkan pilihan' : 'Pilih semua'}
+                {allAgentDraftsSelected ? "Kosongkan pilihan" : "Pilih semua"}
               </button>
             </div>
 
             <div className={styles.draftList}>
-              {agentDrafts.map(item => {
+              {agentDrafts.map((item) => {
                 const selected = agentSelected.has(item.key);
                 return (
                   <label
                     key={item.key}
-                    className={`${styles.draftCard} ${selected ? styles.draftCardSelected : ''}`}
+                    className={`${styles.draftCard} ${selected ? styles.draftCardSelected : ""}`}
                   >
                     <input
                       type="checkbox"
@@ -860,7 +956,10 @@ export default function ChatDashboard() {
                     />
                     <div className={styles.draftContent}>
                       <div className={styles.draftMeta}>
-                        {item.buyer} <span>· {item.topic} · {item.accountName}</span>
+                        {item.buyer}{" "}
+                        <span>
+                          · {item.topic} · {item.accountName}
+                        </span>
                       </div>
                       <div className={styles.draftText}>{item.draft}</div>
                     </div>
@@ -879,7 +978,7 @@ export default function ChatDashboard() {
                 onClick={handleSendAgentDrafts}
                 disabled={agentSending || selectedAgentDrafts.length === 0}
               >
-                <Send size={13} /> {agentSending ? 'Mengirim...' : 'Kirim yang disetujui'}
+                <Send size={13} /> {agentSending ? "Mengirim..." : "Kirim yang disetujui"}
               </button>
             </div>
           </div>
@@ -889,7 +988,9 @@ export default function ChatDashboard() {
       <div className={styles.chatGrid}>
         <section className={`${styles.panel} ${styles.threadPanel}`} aria-label="Daftar thread">
           <div className={styles.threadHeader}>
-            <div className={styles.panelTitle}><MessageSquare size={15} /> Thread</div>
+            <div className={styles.panelTitle}>
+              <MessageSquare size={15} /> Thread
+            </div>
             <span className={styles.threadCount}>{visibleThreads.length}</span>
           </div>
           <div className={styles.searchWrap}>
@@ -897,7 +998,7 @@ export default function ChatDashboard() {
               type="search"
               className={styles.searchInput}
               value={query}
-              onChange={e => setQuery(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder="Cari pembeli / produk..."
               aria-label="Cari thread"
             />
@@ -905,22 +1006,24 @@ export default function ChatDashboard() {
           <div className={styles.threadList}>
             {visibleThreads.length === 0 ? (
               <div className={styles.threadEmpty}>
-                {loadingThreads ? 'Memuat thread...' : 'Belum ada thread. Klik Segarkan.'}
+                {loadingThreads ? "Memuat thread..." : "Belum ada thread. Klik Segarkan."}
               </div>
             ) : null}
-            {visibleThreads.map(t => (
+            {visibleThreads.map((t) => (
               <button
                 type="button"
                 key={t.key}
-                className={`${styles.threadItem} ${activeKey === t.key ? styles.threadItemActive : ''}`}
-                onClick={() => { if (!agentRunning && !agentSending) openThread(t.key); }}
+                className={`${styles.threadItem} ${activeKey === t.key ? styles.threadItemActive : ""}`}
+                onClick={() => {
+                  if (!agentRunning && !agentSending) openThread(t.key);
+                }}
                 disabled={agentRunning || agentSending}
               >
                 <div className={styles.threadTop}>
                   <span className={styles.threadBuyer}>{t.buyer}</span>
                   <span className={styles.threadTopic}>· {t.topic}</span>
                 </div>
-                <div className={styles.threadPreview}>{t.last_message || 'Belum ada pesan'}</div>
+                <div className={styles.threadPreview}>{t.last_message || "Belum ada pesan"}</div>
               </button>
             ))}
           </div>
@@ -929,9 +1032,13 @@ export default function ChatDashboard() {
         <section className={`${styles.panel} ${styles.conversation}`} aria-label="Percakapan">
           {!activeThread ? (
             <div className={styles.emptyConversation}>
-              <span className={styles.emptyIcon} aria-hidden="true"><Inbox size={20} /></span>
+              <span className={styles.emptyIcon} aria-hidden="true">
+                <Inbox size={20} />
+              </span>
               <h2 className={styles.emptyTitle}>Pilih thread</h2>
-              <p className={styles.emptyText}>Buka salah satu percakapan di kiri untuk melihat riwayat dan membalas manual.</p>
+              <p className={styles.emptyText}>
+                Buka salah satu percakapan di kiri untuk melihat riwayat dan membalas manual.
+              </p>
             </div>
           ) : (
             <>
@@ -945,9 +1052,14 @@ export default function ChatDashboard() {
               <div ref={msgBoxRef} className={styles.conversationBody}>
                 {messages.length === 0 ? (
                   <div className={styles.emptyMessages}>
-                    <span className={styles.emptyIcon} aria-hidden="true"><Inbox size={20} /></span>
+                    <span className={styles.emptyIcon} aria-hidden="true">
+                      <Inbox size={20} />
+                    </span>
                     <h3 className={styles.emptyTitle}>Belum ada riwayat tersimpan</h3>
-                    <p className={styles.emptyText}>Balasan bot akan tercatat di sini. Muat riwayat dari Facebook untuk mulai membalas.</p>
+                    <p className={styles.emptyText}>
+                      Balasan bot akan tercatat di sini. Muat riwayat dari Facebook untuk mulai
+                      membalas.
+                    </p>
                     <div className={styles.emptyActions}>
                       <button
                         type="button"
@@ -955,7 +1067,7 @@ export default function ChatDashboard() {
                         onClick={() => openThread(activeKey)}
                         disabled={reading || syncing || agentRunning || agentSending}
                       >
-                        {reading ? 'Membuka thread...' : 'Muat riwayat dari FB'}
+                        {reading ? "Membuka thread..." : "Muat riwayat dari FB"}
                       </button>
                       <button
                         type="button"
@@ -963,33 +1075,39 @@ export default function ChatDashboard() {
                         onClick={handleReadAll}
                         disabled={reading || syncing || agentRunning || agentSending}
                       >
-                        {reading ? 'Borong jalan...' : `Borong semua isi (maks ${CHAT_AGENT_MAX_THREADS})`}
+                        {reading
+                          ? "Borong jalan..."
+                          : `Borong semua isi (maks ${CHAT_AGENT_MAX_THREADS})`}
                       </button>
                     </div>
                   </div>
                 ) : null}
 
-                {messages.map(m => (
-                  m.sender === 'system' ? (
-                    <div key={m.id} className={styles.systemMessage}>{m.text}</div>
+                {messages.map((m) =>
+                  m.sender === "system" ? (
+                    <div key={m.id} className={styles.systemMessage}>
+                      {m.text}
+                    </div>
                   ) : (
                     <div
                       key={m.id}
-                      className={`${styles.messageRow} ${m.sender === 'buyer' ? styles.messageBuyer : styles.messageOutgoing}`}
+                      className={`${styles.messageRow} ${m.sender === "buyer" ? styles.messageBuyer : styles.messageOutgoing}`}
                     >
                       <div className={styles.messageMeta}>
-                        {m.sender === 'buyer' ? 'Pembeli' : m.sender === 'bot' ? 'Bot' : 'Kamu'}
+                        {m.sender === "buyer" ? "Pembeli" : m.sender === "bot" ? "Bot" : "Kamu"}
                       </div>
-                      <div className={`${styles.messageBubble} ${m.sender === 'buyer' ? styles.bubbleBuyer : m.sender === 'bot' ? styles.bubbleBot : styles.bubbleManual}`}>
+                      <div
+                        className={`${styles.messageBubble} ${m.sender === "buyer" ? styles.bubbleBuyer : m.sender === "bot" ? styles.bubbleBot : styles.bubbleManual}`}
+                      >
                         {m.text}
                       </div>
                       {m.sent_at ? <div className={styles.messageTime}>{m.sent_at}</div> : null}
                     </div>
-                  )
-                ))}
+                  ),
+                )}
 
-                {drafts.map(d => (
-                  <div key={'d' + d.id} className={styles.draftBubble}>
+                {drafts.map((d) => (
+                  <div key={"d" + d.id} className={styles.draftBubble}>
                     <div className={styles.draftBubbleLabel}>Draf bot · pending</div>
                     {d.draft}
                   </div>
@@ -1007,7 +1125,9 @@ export default function ChatDashboard() {
                     aria-label="Engine balasan"
                   >
                     {CHAT_REPLY_ENGINES.map((engine) => (
-                      <option key={engine.id} value={engine.id}>{engine.label}</option>
+                      <option key={engine.id} value={engine.id}>
+                        {engine.label}
+                      </option>
                     ))}
                   </select>
                   <button
@@ -1017,7 +1137,7 @@ export default function ChatDashboard() {
                     disabled={generatingReply || !activeKey || agentRunning || agentSending}
                     title="Buat draft tanpa mengirim"
                   >
-                    <Sparkles size={13} /> {generatingReply ? 'Membuat...' : 'Generate Draft'}
+                    <Sparkles size={13} /> {generatingReply ? "Membuat..." : "Generate Draft"}
                   </button>
                   <span className={styles.composerHint}>Draft tidak dikirim otomatis.</span>
                 </div>
@@ -1026,8 +1146,10 @@ export default function ChatDashboard() {
                     type="text"
                     className={styles.composerInput}
                     value={replyText}
-                    onChange={e => setReplyText(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') handleSend(); }}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSend();
+                    }}
                     placeholder="Draft atau balasan manual..."
                     aria-label="Draft atau balasan manual"
                   />
