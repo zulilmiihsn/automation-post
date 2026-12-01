@@ -1,0 +1,345 @@
+.modal {
+  width: min(960px, 94vw);
+  max-width: 960px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 28px;
+  color: var(--text);
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.header h2 {
+  margin: 3px 0 6px;
+  font-size: 1.4rem;
+}
+.header p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+.header .eyebrow {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.close {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.8rem;
+  cursor: pointer;
+  align-self: flex-start;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
+  gap: 28px;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.form label,
+.resolve label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.form input,
+.form select,
+.resolve input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.optional {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.preview {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  background: var(--bg);
+}
+.sectionLabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.sectionLabel span {
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.sectionLabel button,
+.action {
+  border: 0;
+  padding: 4px 0;
+  color: var(--primary);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.topic {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin: 18px 0 8px;
+  color: var(--text-muted);
+}
+.postText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.image {
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--card);
+}
+.history {
+  border-top: 1px solid var(--border);
+  margin-top: 26px;
+  padding-top: 18px;
+}
+.historyRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+.historyRow a {
+  display: inline-block;
+  color: var(--primary);
+  margin-top: 5px;
+}
+.historyMeta {
+  color: var(--text-muted);
+}
+.resolve {
+  width: min(100%, 360px);
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.resolveActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.replies {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.replyRow {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.replyText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.resolve textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.searchForm {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(200px, 1.2fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+.feedForm {
+  grid-template-columns: minmax(180px, 1fr) auto;
+}
+.conversationForm {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.7fr) minmax(240px, 1.3fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+.conversationForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.conversationForm input,
+.conversationForm select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.conversationGrouped {
+  margin-left: 22px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+.searchForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.searchForm input,
+.searchForm select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.searchFilter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.searchFilter input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+.searchResult {
+  display: grid;
+  gap: 9px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+.searchResult a {
+  color: var(--primary);
+  justify-self: start;
+}
+.buyerBadge {
+  justify-self: start;
+  color: var(--success);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.buyerSignals {
+  display: grid;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.ocrResult {
+  padding: 10px 12px;
+  border-left: 2px solid var(--border);
+  background: var(--card);
+  display: grid;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+.ocrResult strong {
+  color: var(--text);
+}
+.resolveActions button {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.error,
+.notice {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.error {
+  color: #d45454;
+  background: rgba(210, 70, 70, 0.09);
+}
+.notice {
+  color: var(--text);
+  background: var(--card);
+}
+.promoReply {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.form button:disabled,
+.resolveActions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (max-width: 700px) {
+  .searchForm,
+  .conversationForm {
+    grid-template-columns: 1fr;
+  }
+  .modal {
+    padding: 20px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}

@@ -162,9 +162,7 @@ async function processNext(env, limit = 1) {
       const msg = e.message || "unknown error";
       // 429 / rate limit: kembalikan ke pending biar dicoba cron berikutnya.
       const rateLimited = /429|rate|limit|429/i.test(msg);
-      await env.DB.prepare(
-        `UPDATE threads_queue SET status = ?, error = ? WHERE id = ?`,
-      )
+      await env.DB.prepare(`UPDATE threads_queue SET status = ?, error = ? WHERE id = ?`)
         .bind(rateLimited ? "pending" : "failed", msg.slice(0, 1000), item.id)
         .run();
       await log(env, item.id, "error", msg);
@@ -241,7 +239,8 @@ export default {
       const body = await req.json().catch(() => ({}));
       const text = String(body.text || "").trim();
       if (!text) return json({ error: "text wajib" }, 400);
-      if (text.length > 500) return json({ error: `text ${text.length}/500 char, kepanjangan` }, 400);
+      if (text.length > 500)
+        return json({ error: `text ${text.length}/500 char, kepanjangan` }, 400);
       const row = await env.DB.prepare(
         `INSERT INTO threads_queue (text, image_url, topic_tag, reply_control, scheduled_for, created_at)
          VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
@@ -286,7 +285,9 @@ export default {
       if (auth) return auth;
       try {
         const tokenRow = await ensureFreshToken(env);
-        const u = new URL(`${env.THREADS_API_BASE}/${tokenRow.threads_user_id}/threads_publishing_limit`);
+        const u = new URL(
+          `${env.THREADS_API_BASE}/${tokenRow.threads_user_id}/threads_publishing_limit`,
+        );
         u.searchParams.set("access_token", tokenRow.long_token);
         const r = await fetch(u);
         return json(await r.json(), r.ok ? 200 : r.status);
@@ -300,8 +301,6 @@ export default {
 
   // Cron Trigger gratis tiap 15 menit: publish 1 antrean + refresh token proaktif.
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(
-      processNext(env, 1).catch((e) => log(env, null, "error", `cron: ${e.message}`)),
-    );
+    ctx.waitUntil(processNext(env, 1).catch((e) => log(env, null, "error", `cron: ${e.message}`)));
   },
 };

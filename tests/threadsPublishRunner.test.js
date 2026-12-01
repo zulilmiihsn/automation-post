@@ -1,0 +1,155 @@
+jest.mock("../src/web/services/dataService", () => ({
+  getThreadsAccount: jest.fn(),
+  getListings: jest.fn(),
+  claimThreadsAttempt: jest.fn(),
+  getThreadsPost: jest.fn(),
+  markThreadsPost: jest.fn(),
+  markThreadsPostFailed: jest.fn(),
+  bindThreadsAccountSession: jest.fn(),
+}));
+jest.mock("../src/services/threadsBrowser", () => ({
+  openThreadsSession: jest.fn(),
+  publishThread: jest.fn(),
+  loginThreads: jest.fn(),
+}));
+jest.mock("../src/services/threadsReplies", () => ({ getThreadsReplyAccountUsername: jest.fn() }));
+jest.mock("../src/services/threadsListingReply", () => ({ replyToThreadsListing: jest.fn() }));
+const data = require("../src/web/services/dataService");
+const { openThreadsSession, publishThread } = require("../src/services/threadsBrowser");
+const { getThreadsReplyAccountUsername } = require("../src/services/threadsReplies");
+const { replyToThreadsListing } = require("../src/services/threadsListingReply");
+const { LISTING_PROMO_REPLY } = require("../src/services/threadsContent");
+const { main } = require("../scripts/threads");
+const originalArgv = process.argv;
+const originalExit = process.exitCode;
+let session;
+beforeEach(() => {
+  jest.resetAllMocks();
+  process.exitCode = 0;
+  process.argv = [
+    "node",
+    "threads.js",
+    "--account-id=threads_1",
+    "--listing-ids=1,2",
+    "--limit=2",
+    "--no-image",
+  ];
+  data.getThreadsAccount.mockResolvedValue({
+    id: "threads_1",
+    name: "Operator",
+    profile: "profiles/threads_accounts/threads_1",
+    linked: true,
+    is_active: true,
+    username: "operator",
+  });
+  data.getListings.mockResolvedValue(
+    [1, 2].map((id) => ({ id, title: "Motor " + id, price: 10000000, isActive: true, photos: [] })),
+  );
+  data.claimThreadsAttempt.mockReturnValueOnce(101).mockReturnValueOnce(102);
+  data.getThreadsPost.mockImplementation((id) => ({
+    id,
+    status: "published",
+    listing_id: id - 100,
+    account_id: "threads_1",
+    post_url: "https://www.threads.com/@operator/post/POST" + id,
+  }));
+  session = { page: {}, browser: { close: jest.fn(async () => {}) } };
+  openThreadsSession.mockResolvedValue(session);
+  getThreadsReplyAccountUsername.mockResolvedValue("operator");
+  publishThread
+    .mockResolvedValueOnce({
+      status: "published",
+      postUrl: "https://www.threads.com/@operator/post/POST101",
+    })
+    .mockResolvedValueOnce({
+      status: "published",
+      postUrl: "https://www.threads.com/@operator/post/POST102",
+    });
+  replyToThreadsListing.mockResolvedValue({
+    status: "verified",
+    replyUrl: "https://www.threads.com/@operator/post/REPLY",
+  });
+});
+afterEach(() => {
+  process.argv = originalArgv;
+  process.exitCode = originalExit;
+});
+test("each verified listing gets a reply only AFTER the parent is durably published", async () => {
+  await main();
+  expect(publishThread).toHaveBeenCalledTimes(2);
+  expect(replyToThreadsListing).toHaveBeenCalledTimes(2);
+  expect(data.markThreadsPost.mock.invocationCallOrder[0]).toBeLessThan(
+    replyToThreadsListing.mock.invocationCallOrder[0],
+  );
+  expect(data.markThreadsPost.mock.invocationCallOrder[1]).toBeLessThan(
+    replyToThreadsListing.mock.invocationCallOrder[1],
+  );
+  expect(replyToThreadsListing).toHaveBeenNthCalledWith(1, {
+    page: session.page,
+    post: data.getThreadsPost(101),
+    expectedUsername: "operator",
+  });
+  expect(data.bindThreadsAccountSession).toHaveBeenCalledWith("threads_1", "operator");
+  expect(data.markThreadsPostFailed).not.toHaveBeenCalled();
+  expect(session.browser.close).toHaveBeenCalledTimes(1);
+});
+test("an unverified parent stops the batch without any promotional reply", async () => {
+  publishThread.mockReset().mockResolvedValue({ status: "unverified", reason: "No proof" });
+  await main();
+  expect(replyToThreadsListing).not.toHaveBeenCalled();
+  expect(publishThread).toHaveBeenCalledTimes(1);
+  expect(data.markThreadsPost).toHaveBeenCalledWith(
+    101,
+    expect.objectContaining({ status: "unverified" }),
+  );
+});
+test("failed parents never receive a reply", async () => {
+  publishThread.mockReset().mockResolvedValue({ status: "failed", reason: "Composer unavailable" });
+  await main();
+  expect(replyToThreadsListing).not.toHaveBeenCalled();
+  expect(data.markThreadsPostFailed).toHaveBeenCalledTimes(2);
+});
+test("an ambiguous reply stops the batch and never resets or reposts the published parent", async () => {
+  replyToThreadsListing.mockResolvedValue({ status: "unverified", message: "Submit uncertain" });
+  await main();
+  expect(publishThread).toHaveBeenCalledTimes(1);
+  expect(replyToThreadsListing).toHaveBeenCalledTimes(1);
+  expect(data.markThreadsPost).toHaveBeenCalledWith(
+    101,
+    expect.objectContaining({ status: "published" }),
+  );
+  expect(data.markThreadsPostFailed).not.toHaveBeenCalled();
+  expect(process.exitCode).toBe(1);
+});
+test("reply errors leave the parent published, stop safely, and close the session", async () => {
+  replyToThreadsListing.mockRejectedValue(new Error("Submit timeout; reservation retained"));
+  await main();
+  expect(publishThread).toHaveBeenCalledTimes(1);
+  expect(data.markThreadsPostFailed).not.toHaveBeenCalled();
+  expect(replyToThreadsListing).toHaveBeenCalledTimes(1);
+  expect(session.browser.close).toHaveBeenCalledTimes(1);
+  expect(process.exitCode).toBe(1);
+});
+test("account identity mismatch prevents both publication and reply", async () => {
+  data.bindThreadsAccountSession.mockImplementation(() => {
+    throw new Error("Identity mismatch");
+  });
+  await expect(main()).rejects.toThrow("Identity mismatch");
+  expect(data.claimThreadsAttempt).not.toHaveBeenCalled();
+  expect(publishThread).not.toHaveBeenCalled();
+  expect(replyToThreadsListing).not.toHaveBeenCalled();
+  expect(session.browser.close).toHaveBeenCalledTimes(1);
+});
+test("dry run includes the promotional copy but launches no browser or actions", async () => {
+  process.argv.push("--dry-run");
+  const log = jest.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await main();
+    expect(log.mock.calls.flat().join("\n")).toContain(LISTING_PROMO_REPLY);
+    expect(openThreadsSession).not.toHaveBeenCalled();
+    expect(data.claimThreadsAttempt).not.toHaveBeenCalled();
+    expect(replyToThreadsListing).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
+});

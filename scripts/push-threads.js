@@ -22,7 +22,10 @@ function buildText(r) {
   const priceStr = price > 0 ? `Rp${price.toLocaleString("id-ID")}` : "Tanya harga";
   const loc = r.location ? ` | ${r.location}` : "";
   const base = `${r.title || "Untitled"} — ${priceStr}${loc}`;
-  const desc = String(r.description || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const desc = String(r.description || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
   let text = desc ? `${base}\n\n${desc}` : base;
   if (text.length > 500) text = text.slice(0, 497) + "...";
   return text;
