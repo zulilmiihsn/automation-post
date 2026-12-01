@@ -20,6 +20,19 @@ An autonomous social commerce & growth orchestration engine built with **Playwri
 
 **Automation Post** is a fullstack automation platform designed to manage high-volume multi-account Facebook Marketplace listings, automated group broadcasting, auto-bumping (_sundul_), Messenger chat reply/follow-up, Threads publishing/engagement, and AI-generated dynamic copywriting with anti-bot stealth protection and fail-closed safety guards.
 
+## Quick start
+
+```sh
+cp .env.example .env  # then fill the values you need
+pnpm install
+pnpm exec playwright install chromium
+pnpm start             # API at http://127.0.0.1:3000
+```
+
+Dashboard dev server: `pnpm --dir src/web/client dev` (port 3001).
+
+Run all checks with `pnpm run check`. CI runs the same command on pushes to `main` and on pull requests.
+
 ---
 
 ## Core Capabilities

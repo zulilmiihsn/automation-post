@@ -36,11 +36,11 @@ node scripts/push-threads.js --limit=5 --dry-run
 node scripts/push-threads.js --limit=5
 
 # manual satu post + cek quota
-# (ganti WORKER_URL dan PUBLISHER_SECRET di .env)
-curl -X POST $WORKER_URL/queue -H "Authorization: Bearer $PUBLISHER_SECRET" \
+# (isi THREADS_WORKER_URL dan THREADS_PUBLISHER_SECRET di .env; lihat .env.example)
+curl -X POST $THREADS_WORKER_URL/queue -H "Authorization: Bearer $THREADS_PUBLISHER_SECRET" \
   -H "Content-Type: application/json" -d '{"text":"Halo Threads!"}'
-curl $WORKER_URL/quota -H "Authorization: Bearer $PUBLISHER_SECRET"
-curl -X POST $WORKER_URL/publish-now -H "Authorization: Bearer $PUBLISHER_SECRET"
+curl $THREADS_WORKER_URL/quota -H "Authorization: Bearer $THREADS_PUBLISHER_SECRET"
+curl -X POST $THREADS_WORKER_URL/publish-now -H "Authorization: Bearer $THREADS_PUBLISHER_SECRET"
 ```
 
 Cron bawaan (`*/15 * * * *` di wrangler.toml) publish 1 antrean per tick,
