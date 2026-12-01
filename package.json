@@ -1,11 +1,18 @@
 {
   "name": "automation-post",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "main.js",
   "scripts": {
+    "start": "node src/web/server.js",
     "test": "jest --forceExit",
-    "test:parity": "jest tests/parity.test.js --verbose",
-    "test:viral": "jest tests/viralShareUi.test.js tests/facebookPostUrl.test.js --verbose",
+    "format": "prettier --write \"*.js\" \"src/**/*.{js,jsx,css,html}\" \"tests/**/*.js\" \"scripts/**/*.js\" \"workers/**/src/**/*.js\"",
+    "format:check": "prettier --check \"*.js\" \"src/**/*.{js,jsx,css,html}\" \"tests/**/*.js\" \"scripts/**/*.js\" \"workers/**/src/**/*.js\"",
+    "lint": "eslint \"*.js\" \"src/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.js\" \"workers/**/src/**/*.js\"",
+    "lint:client": "pnpm --dir src/web/client lint",
+    "build:client": "pnpm --dir src/web/client build",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run lint:client && pnpm run typecheck && pnpm exec jest --runInBand --forceExit",
+    "test:viral": "jest tests/viralShareUi.test.js tests/viralShareProgress.test.js tests/viralMasterProof.test.js tests/feedPermalinkProof.test.js tests/feedPublishSafety.test.js tests/feedPasteSafety.test.js tests/facebookPostUrl.test.js tests/orchestrator.test.js tests/database.test.js --runInBand",
     "wizard": "node scripts/wizard.js",
     "catalog": "node scripts/sync-catalog.js",
     "scrape": "node scripts/scraper.js",
@@ -38,6 +45,8 @@
   "devDependencies": {
     "eslint": "^10.5.0",
     "jest": "^30.3.0",
-    "supertest": "^7.2.2"
+    "prettier": "^3.9.10",
+    "supertest": "^7.2.2",
+    "typescript": "^7.0.2"
   }
 }
