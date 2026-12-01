@@ -3,7 +3,7 @@ const selectors = require("./selectors");
 const fields = require("./fields");
 
 module.exports = {
-	...translations,
-	...selectors,
-	...fields,
+  ...translations,
+  ...selectors,
+  ...fields,
 };
