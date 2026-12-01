@@ -39,7 +39,7 @@
   color: var(--text-muted);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 
@@ -48,7 +48,7 @@
   color: var(--text);
   font-size: 18px;
   font-weight: 600;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
   line-height: 1.2;
 }
 
@@ -116,7 +116,9 @@
   color: var(--text);
   font: inherit;
   font-size: 13px;
-  transition: border-color .16s ease, background .16s ease;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease;
 }
 
 .fieldInput::placeholder {
@@ -151,9 +153,9 @@
   align-items: center;
   gap: 7px;
   padding: 9px 10px;
-  border: 1px solid rgba(239, 68, 68, .2);
+  border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: 9px;
-  background: rgba(239, 68, 68, .045);
+  background: rgba(239, 68, 68, 0.045);
   color: #fca5a5;
   font-size: 11px;
   line-height: 1.45;
@@ -177,8 +179,8 @@
 }
 
 .inlineRetry:hover {
-  border-color: rgba(239, 68, 68, .25);
-  background: rgba(239, 68, 68, .06);
+  border-color: rgba(239, 68, 68, 0.25);
+  background: rgba(239, 68, 68, 0.06);
 }
 
 .accountRow {
@@ -190,7 +192,9 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg);
-  transition: border-color .18s ease, background .18s ease;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
 }
 
 .accountRow:hover {
@@ -199,8 +203,8 @@
 }
 
 .accountRowActive {
-  border-color: rgba(74, 222, 128, .35);
-  background: rgba(74, 222, 128, .045);
+  border-color: rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.045);
 }
 
 .identity {
@@ -240,7 +244,7 @@
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: -.01em;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -278,20 +282,20 @@
 }
 
 .statusLinked {
-  border-color: rgba(74, 222, 128, .28);
-  background: rgba(74, 222, 128, .08);
+  border-color: rgba(74, 222, 128, 0.28);
+  background: rgba(74, 222, 128, 0.08);
   color: var(--success);
 }
 
 .statusPending {
-  border-color: rgba(212, 163, 115, .3);
-  background: rgba(212, 163, 115, .08);
+  border-color: rgba(212, 163, 115, 0.3);
+  background: rgba(212, 163, 115, 0.08);
   color: #d4a373;
 }
 
 .statusError {
-  border-color: rgba(239, 68, 68, .28);
-  background: rgba(239, 68, 68, .07);
+  border-color: rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.07);
   color: #fca5a5;
 }
 
@@ -312,7 +316,7 @@
   color: var(--text-muted);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
@@ -377,18 +381,21 @@
   font: inherit;
   font-size: 11px;
   cursor: pointer;
-  transition: background .16s ease, color .16s ease, border-color .16s ease;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
 }
 
 .deleteButton:hover:not(:disabled) {
-  border-color: rgba(239, 68, 68, .2);
-  background: rgba(239, 68, 68, .06);
+  border-color: rgba(239, 68, 68, 0.2);
+  background: rgba(239, 68, 68, 0.06);
   color: #fca5a5;
 }
 
 .deleteButton:disabled {
   cursor: not-allowed;
-  opacity: .45;
+  opacity: 0.45;
 }
 
 .pendingNote {
@@ -443,9 +450,9 @@
   gap: 14px;
   margin: 16px 22px 22px;
   padding: 13px 14px;
-  border: 1px solid rgba(239, 68, 68, .24);
+  border: 1px solid rgba(239, 68, 68, 0.24);
   border-radius: 11px;
-  background: rgba(239, 68, 68, .055);
+  background: rgba(239, 68, 68, 0.055);
   color: #fca5a5;
   font-size: 12px;
   line-height: 1.45;
@@ -467,16 +474,22 @@
 }
 
 .spin {
-  animation: threadsSpin .9s linear infinite;
+  animation: threadsSpin 0.9s linear infinite;
 }
 
 @keyframes threadsSkeleton {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
 }
 
 @keyframes threadsSpin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 1180px) {

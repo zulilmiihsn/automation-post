@@ -1,15 +1,15 @@
-export const THEME_STORAGE_KEY = 'autopost_theme';
+export const THEME_STORAGE_KEY = "autopost_theme";
 
 export function getSavedTheme() {
   try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    return localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
   } catch {
-    return 'dark';
+    return "dark";
   }
 }
 
 export function applyTheme(theme) {
-  const safeTheme = theme === 'light' ? 'light' : 'dark';
+  const safeTheme = theme === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = safeTheme;
   document.documentElement.style.colorScheme = safeTheme;
   try {

@@ -1,7 +1,7 @@
-const Logger = require('../utils/logger');
+const Logger = require("../utils/logger");
 
 // Logger methods are instance-based; use a module-scoped instance.
-const logger = new Logger('NOTIFICATION');
+const logger = new Logger("NOTIFICATION");
 
 /**
  * NotificationService - Centralized notification system.
@@ -19,25 +19,29 @@ class NotificationService {
   onNotification(fn) {
     this._listeners.push(fn);
     return () => {
-      this._listeners = this._listeners.filter(l => l !== fn);
+      this._listeners = this._listeners.filter((l) => l !== fn);
     };
   }
 
   /**
    * Create and persist a notification.
    */
-  async notify({ type = 'info', title, message } = {}) {
+  async notify({ type = "info", title = "", message = "" } = {}) {
     const notif = { type, title, message };
 
     try {
-      const DataService = require('../web/services/dataService');
+      const DataService = require("../web/services/dataService");
       const created = DataService.addNotification(notif);
       notif.id = created?.id;
       notif.created_at = new Date().toISOString();
 
       // Push to real-time listeners
       for (const fn of this._listeners) {
-        try { fn(notif); } catch { /* listener error, skip */ }
+        try {
+          fn(notif);
+        } catch {
+          /* listener error, skip */
+        }
       }
 
       return notif;
@@ -52,9 +56,9 @@ class NotificationService {
    */
   async accountRestricted(accountId, details) {
     return this.notify({
-      type: 'warning',
-      title: 'Account Restricted',
-      message: `Account ${accountId} appears to be restricted by Facebook. ${details || ''}`,
+      type: "warning",
+      title: "Account Restricted",
+      message: `Account ${accountId} appears to be restricted by Facebook. ${details || ""}`,
     });
   }
 
@@ -63,7 +67,7 @@ class NotificationService {
    */
   async automationComplete(mode, summary) {
     return this.notify({
-      type: summary.errors > 0 ? 'warning' : 'success',
+      type: summary.errors > 0 ? "warning" : "success",
       title: `Automation Complete (${mode})`,
       message: `Finished ${mode} run: ${summary.success || 0} succeeded, ${summary.errors || 0} errors.`,
     });
@@ -74,8 +78,8 @@ class NotificationService {
    */
   async agentComplete(summary) {
     return this.notify({
-      type: 'success',
-      title: 'AI Agent Complete',
+      type: "success",
+      title: "AI Agent Complete",
       message: `Agent scanned ${summary.posts || 0} posts, liked ${summary.likes || 0}, commented ${summary.comments || 0}.`,
     });
   }
@@ -85,8 +89,8 @@ class NotificationService {
    */
   async healthWarning(message) {
     return this.notify({
-      type: 'warning',
-      title: 'Health Warning',
+      type: "warning",
+      title: "Health Warning",
       message,
     });
   }
@@ -96,8 +100,8 @@ class NotificationService {
    */
   async systemError(message) {
     return this.notify({
-      type: 'error',
-      title: 'System Error',
+      type: "error",
+      title: "System Error",
       message,
     });
   }

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import ConsoleModal from './ConsoleModal';
+import { useEffect, useRef, useState } from "react";
+import ConsoleModal from "./ConsoleModal";
 
-const MODES = ['marketplace', 'viral', 'comment', 'sundul', 'threads', 'chat', 'agent', 'scraper'];
+const MODES = ["marketplace", "viral", "comment", "sundul", "threads", "chat", "agent", "scraper"];
 
 export default function GlobalConsole() {
   const [show, setShow] = useState(false);
@@ -11,29 +11,34 @@ export default function GlobalConsole() {
 
   useEffect(() => {
     const open = () => setShow(true);
-    window.addEventListener('autopost:open-console', open);
-    return () => window.removeEventListener('autopost:open-console', open);
+    window.addEventListener("autopost:open-console", open);
+    return () => window.removeEventListener("autopost:open-console", open);
   }, []);
 
   useEffect(() => {
-    const stream = new EventSource('/api/stream-logs');
+    const stream = new EventSource("/api/stream-logs");
     stream.onmessage = (event) => {
       try {
         const item = JSON.parse(event.data);
         if (item.msg || item.message) {
-          setLogs(prev => [...prev.slice(-300), {
-            ...item,
-            time: item.time || new Date().toLocaleTimeString(),
-          }]);
+          setLogs((prev) => [
+            ...prev.slice(-300),
+            {
+              ...item,
+              time: item.time || new Date().toLocaleTimeString(),
+            },
+          ]);
         }
-        if (item.type === 'status' && item.mode) {
-          setRunning(prev => ({ ...prev, [item.mode]: Boolean(item.isRunning) }));
+        if (item.type === "status" && item.mode) {
+          setRunning((prev) => ({ ...prev, [item.mode]: Boolean(item.isRunning) }));
         }
         if (item.done) {
-          if (item.mode) setRunning(prev => ({ ...prev, [item.mode]: false }));
-          else setRunning(Object.fromEntries(MODES.map(mode => [mode, false])));
+          if (item.mode) setRunning((prev) => ({ ...prev, [item.mode]: false }));
+          else setRunning(Object.fromEntries(MODES.map((mode) => [mode, false])));
         }
-      } catch { /* Ignore malformed stream events. */ }
+      } catch {
+        /* Ignore malformed stream events. */
+      }
     };
     return () => stream.close();
   }, []);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from "react";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function usePager(items, perPage = 24, storageKey = null) {
@@ -19,7 +19,9 @@ export function usePager(items, perPage = 24, storageKey = null) {
     if (!storageKey) return;
     try {
       localStorage.setItem(`${storageKey}:page`, String(currentPage));
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }, [storageKey, currentPage]);
 
   const slice = useMemo(() => {
@@ -37,24 +39,56 @@ export function Pager({ page, pages, total, onPage }) {
   const to = Math.min(pages, from + 4);
   for (let i = from; i <= to; i++) nums.push(i);
   return (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }} role="navigation" aria-label="Halaman produk">
-      <button className="btn btn-outline" disabled={page <= 1} onClick={() => onPage(page - 1)} style={{ fontSize: 12 }}>‹ Prev</button>
+    <div
+      style={{
+        display: "flex",
+        gap: 6,
+        alignItems: "center",
+        justifyContent: "center",
+        marginTop: 16,
+        flexWrap: "wrap",
+      }}
+      role="navigation"
+      aria-label="Halaman produk"
+    >
+      <button
+        className="btn btn-outline"
+        disabled={page <= 1}
+        onClick={() => onPage(page - 1)}
+        style={{ fontSize: 12 }}
+      >
+        ‹ Prev
+      </button>
       {nums.map((n) => (
         <button
           key={n}
           onClick={() => onPage(n)}
-          aria-current={n === page ? 'page' : undefined}
+          aria-current={n === page ? "page" : undefined}
           style={{
-            padding: '6px 12px', fontSize: 12, borderRadius: 8, cursor: 'pointer',
-            border: '1px solid var(--border)', background: n === page ? 'var(--text)' : 'transparent',
-            color: n === page ? 'var(--bg)' : 'var(--text)', fontWeight: n === page ? 700 : 500,
+            padding: "6px 12px",
+            fontSize: 12,
+            borderRadius: 8,
+            cursor: "pointer",
+            border: "1px solid var(--border)",
+            background: n === page ? "var(--text)" : "transparent",
+            color: n === page ? "var(--bg)" : "var(--text)",
+            fontWeight: n === page ? 700 : 500,
           }}
         >
           {n}
         </button>
       ))}
-      <button className="btn btn-outline" disabled={page >= pages} onClick={() => onPage(page + 1)} style={{ fontSize: 12 }}>Next ›</button>
-      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{total} produk • hal {page}/{pages}</span>
+      <button
+        className="btn btn-outline"
+        disabled={page >= pages}
+        onClick={() => onPage(page + 1)}
+        style={{ fontSize: 12 }}
+      >
+        Next ›
+      </button>
+      <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+        {total} produk • hal {page}/{pages}
+      </span>
     </div>
   );
 }

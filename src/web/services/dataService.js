@@ -1,17 +1,50 @@
 const ListingDataService = require("./listingDataService");
+const AccountDataService = require("./accountDataService");
+const AgentDataService = require("./agentDataService");
+const ChatStore = require("./chatStore");
+const NotificationDataService = require("./notificationDataService");
+const OperationDataService = require("./operationDataService");
+const ReportDataService = require("./reportDataService");
+const RuntimeDataService = require("./runtimeDataService");
+const ThreadsStore = require("./threadsStore");
+const ThreadsSearchStore = require("./threadsSearchStore");
+const ThreadsAgentStore = require("./threadsAgentStore");
+const ThreadsScheduleStore = require("./threadsScheduleStore");
+const WorkspaceDataService = require("./workspaceDataService");
 
-// Compatibility facade while callers migrate to domain repositories.
-Object.assign(
-	ListingDataService,
-	require("./accountDataService"),
-	require("./agentDataService"),
-	require("./chatStore"),
-	require("./notificationDataService"),
-	require("./operationDataService"),
-	require("./reportDataService"),
-	require("./runtimeDataService"),
-	require("./threadsStore"),
-	require("./workspaceDataService"),
+/**
+ * Compatibility facade while callers migrate to domain repositories.
+ *
+ * @typedef {typeof ListingDataService &
+ *   typeof AccountDataService &
+ *   typeof AgentDataService &
+ *   typeof ChatStore &
+ *   typeof NotificationDataService &
+ *   typeof OperationDataService &
+ *   typeof ReportDataService &
+ *   typeof RuntimeDataService &
+ *   typeof ThreadsStore &
+ *   typeof ThreadsSearchStore &
+ *   typeof ThreadsAgentStore &
+ *   typeof ThreadsScheduleStore &
+ *   typeof WorkspaceDataService} DataServiceFacade
+ */
+
+/** @type {DataServiceFacade} */
+const DataService = Object.assign(
+  ListingDataService,
+  AccountDataService,
+  AgentDataService,
+  ChatStore,
+  NotificationDataService,
+  OperationDataService,
+  ReportDataService,
+  RuntimeDataService,
+  ThreadsStore,
+  ThreadsSearchStore,
+  ThreadsAgentStore,
+  ThreadsScheduleStore,
+  WorkspaceDataService,
 );
 
-module.exports = ListingDataService;
+module.exports = DataService;

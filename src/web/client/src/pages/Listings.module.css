@@ -232,10 +232,23 @@
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
     gap: 12px;
   }
-  .itemCard { padding: 12px; border-radius: 12px; }
-  .imageWrapper { height: 150px; margin-bottom: 12px; }
-  .bentoEngine { padding: 16px; gap: 16px; }
-  .bentoStatsGroup { border: none; padding: 0; gap: 16px; }
+  .itemCard {
+    padding: 12px;
+    border-radius: 12px;
+  }
+  .imageWrapper {
+    height: 150px;
+    margin-bottom: 12px;
+  }
+  .bentoEngine {
+    padding: 16px;
+    gap: 16px;
+  }
+  .bentoStatsGroup {
+    border: none;
+    padding: 0;
+    gap: 16px;
+  }
   .floatingActionBar {
     bottom: 12px;
     left: 12px;
@@ -355,7 +368,7 @@
   border-radius: 100px;
   background: rgba(245, 158, 11, 0.14);
   border: 1px solid rgba(245, 158, 11, 0.4);
-  color: #FBBF24;
+  color: #fbbf24;
 }
 
 .flagPhoto {
@@ -366,7 +379,7 @@
   border-radius: 100px;
   background: rgba(239, 68, 68, 0.12);
   border: 1px solid rgba(239, 68, 68, 0.4);
-  color: #FCA5A5;
+  color: #fca5a5;
 }
 
 .healthBanner {
@@ -379,7 +392,7 @@
   margin-bottom: 16px;
   background: rgba(239, 68, 68, 0.08);
   border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #FCA5A5;
+  color: #fca5a5;
   font-size: 0.85rem;
 }
 
@@ -393,7 +406,7 @@
   margin-bottom: 16px;
   background: rgba(16, 185, 129, 0.07);
   border: 1px solid rgba(16, 185, 129, 0.25);
-  color: #6EE7B7;
+  color: #6ee7b7;
   font-size: 0.8rem;
 }
 
@@ -476,7 +489,9 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5), 0 0 20px rgba(16, 185, 129, 0.15);
+  box-shadow:
+    0 20px 40px -10px rgba(0, 0, 0, 0.5),
+    0 0 20px rgba(16, 185, 129, 0.15);
   z-index: 100;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);

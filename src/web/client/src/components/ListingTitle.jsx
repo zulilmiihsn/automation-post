@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react";
 
-export default function ListingTitle({ text = '' }) {
+export default function ListingTitle({ text = "" }) {
   const wrapRef = useRef(null);
   const textRef = useRef(null);
   const [shift, setShift] = useState(0);
@@ -15,10 +15,10 @@ export default function ListingTitle({ text = '' }) {
     };
     measure();
     const t = setTimeout(measure, 600);
-    window.addEventListener('resize', measure);
+    window.addEventListener("resize", measure);
     return () => {
       clearTimeout(t);
-      window.removeEventListener('resize', measure);
+      window.removeEventListener("resize", measure);
     };
   }, [text]);
 
@@ -26,10 +26,10 @@ export default function ListingTitle({ text = '' }) {
     <div ref={wrapRef} className="listing-title-marquee" title={text}>
       <span
         ref={textRef}
-        className={shift > 0 ? 'listing-title-text is-overflow' : 'listing-title-text'}
-        style={shift > 0 ? { '--shift': `${shift}px` } : undefined}
+        className={shift > 0 ? "listing-title-text is-overflow" : "listing-title-text"}
+        style={shift > 0 ? { "--shift": `${shift}px` } : undefined}
       >
-        {text || 'Produk Tanpa Judul'}
+        {text || "Produk Tanpa Judul"}
       </span>
     </div>
   );

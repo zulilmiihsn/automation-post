@@ -17,7 +17,7 @@
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: .09em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -25,7 +25,7 @@
   margin: 0;
   font-size: 22px;
   font-weight: 600;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
 .description {
@@ -65,7 +65,10 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background .16s ease, color .16s ease, border-color .16s ease;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
 }
 
 .tab:hover {
@@ -74,13 +77,13 @@
 }
 
 .tabActive {
-  border-color: rgba(16,185,129,.28);
-  background: rgba(16,185,129,.1);
+  border-color: rgba(16, 185, 129, 0.28);
+  background: rgba(16, 185, 129, 0.1);
   color: #34d399;
 }
 
 :global(:root[data-theme="light"]) .tabActive {
-  border-color: rgba(24,119,242,.28);
+  border-color: rgba(24, 119, 242, 0.28);
   background: var(--primary-soft);
   color: var(--primary);
 }
@@ -154,12 +157,14 @@
   color: var(--text);
   font: inherit;
   font-size: 13px;
-  transition: border-color .15s ease, background .15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .control:focus,
 .select:focus {
-  border-color: rgba(16,185,129,.65);
+  border-color: rgba(16, 185, 129, 0.65);
 }
 
 .modelCode {
@@ -185,8 +190,12 @@
   line-height: 1.45;
 }
 
-.aiStatusOk { color: var(--success); }
-.aiStatusMissing { color: var(--danger); }
+.aiStatusOk {
+  color: var(--success);
+}
+.aiStatusMissing {
+  color: var(--danger);
+}
 
 .aiStatusDot {
   width: 7px;
@@ -224,7 +233,9 @@
   cursor: pointer;
 }
 
-.themeChoice:hover { color: var(--text); }
+.themeChoice:hover {
+  color: var(--text);
+}
 
 .themeChoiceActive {
   border-color: var(--border);
@@ -233,7 +244,7 @@
 }
 
 :global(:root[data-theme="light"]) .themeChoiceActive {
-  border-color: rgba(24,119,242,.28);
+  border-color: rgba(24, 119, 242, 0.28);
   background: var(--primary-soft);
   color: var(--primary);
 }
@@ -253,8 +264,8 @@
 }
 
 .toggleOn {
-  border-color: rgba(16,185,129,.35);
-  background: rgba(16,185,129,.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.12);
   color: #34d399;
 }
 
@@ -264,9 +275,9 @@
   align-items: flex-start;
   margin: 0 20px 16px;
   padding: 10px 12px;
-  border: 1px solid rgba(59,130,246,.2);
+  border: 1px solid rgba(59, 130, 246, 0.2);
   border-radius: 9px;
-  background: rgba(59,130,246,.05);
+  background: rgba(59, 130, 246, 0.05);
   color: var(--info-strong);
   font-size: 11px;
   line-height: 1.5;
@@ -347,7 +358,7 @@
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 11px;
-  background: rgba(0,0,0,.12);
+  background: rgba(0, 0, 0, 0.12);
 }
 
 .formField {
@@ -387,9 +398,9 @@
 .error {
   margin: 0 0 14px;
   padding: 10px 12px;
-  border: 1px solid rgba(239,68,68,.25);
+  border: 1px solid rgba(239, 68, 68, 0.25);
   border-radius: 9px;
-  background: rgba(239,68,68,.06);
+  background: rgba(239, 68, 68, 0.06);
   color: #fca5a5;
   font-size: 12px;
 }
@@ -417,7 +428,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(0,0,0,.78);
+  background: rgba(0, 0, 0, 0.78);
   backdrop-filter: blur(5px);
 }
 
@@ -427,16 +438,40 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--card);
-  box-shadow: 0 24px 70px rgba(0,0,0,.4);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.4);
 }
 
 @media (max-width: 680px) {
-  .intro { align-items: flex-start; flex-direction: column; gap: 8px; }
-  .settingRow { grid-template-columns: 1fr; gap: 8px; }
-  .modelCode { justify-self: stretch; text-align: left; }
-  .scheduleRow { grid-template-columns: auto minmax(0, 1fr); }
-  .careRow { grid-template-columns: minmax(0, 1fr) auto; }
-  .scheduleActions { grid-column: 1 / -1; justify-content: flex-end; }
-  .formGrid { grid-template-columns: 1fr; }
-  .panelHeader, .settingsRows, .sectionContent { padding-left: 14px; padding-right: 14px; }
+  .intro {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .settingRow {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .modelCode {
+    justify-self: stretch;
+    text-align: left;
+  }
+  .scheduleRow {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .careRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .scheduleActions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+  .panelHeader,
+  .settingsRows,
+  .sectionContent {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
 }

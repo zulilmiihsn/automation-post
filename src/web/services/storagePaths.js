@@ -11,18 +11,18 @@ const listingsFile = path.join(dataDir, "listings.json");
 const reservedProfileDirs = new Set(["scraper_bot", "threads", "threads_accounts"]);
 
 function isReservedProfile(profilePath = "") {
-	const normalized = profilePath.replace(/\\/g, "/");
-	const dirName = normalized.split("/").filter(Boolean).pop();
-	return reservedProfileDirs.has(dirName);
+  const normalized = profilePath.replace(/\\/g, "/");
+  const dirName = normalized.split("/").filter(Boolean).pop();
+  return reservedProfileDirs.has(dirName);
 }
 
 module.exports = {
-	rootDir,
-	dataDir,
-	profilesDir,
-	threadsProfilesDir,
-	accountsFile,
-	listingsFile,
-	reservedProfileDirs,
-	isReservedProfile,
+  rootDir,
+  dataDir,
+  profilesDir,
+  threadsProfilesDir,
+  accountsFile,
+  listingsFile,
+  reservedProfileDirs,
+  isReservedProfile,
 };

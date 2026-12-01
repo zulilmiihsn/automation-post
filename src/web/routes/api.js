@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const fsPromises = require("node:fs/promises");
@@ -26,62 +26,64 @@ const ASSETS_DIR = path.join(__dirname, "../../../assets");
 fs.ensureDirSync(ASSETS_DIR);
 
 const storage = multer.diskStorage({
-	destination: (_req, _file, cb) => cb(null, ASSETS_DIR),
-	filename: (_req, file, cb) => {
-		cb(null, `${crypto.randomUUID()}${IMAGE_MIME_EXTENSIONS[file.mimetype]}`);
-	},
+  destination: (_req, _file, cb) => cb(null, ASSETS_DIR),
+  filename: (_req, file, cb) => {
+    cb(null, `${crypto.randomUUID()}${IMAGE_MIME_EXTENSIONS[file.mimetype]}`);
+  },
 });
 const upload = multer({
-	storage,
-	limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 10, fieldSize: 64 * 1024 },
-	fileFilter: (_req, file, cb) => {
-		if (IMAGE_MIME_EXTENSIONS[file.mimetype]) {
-			cb(null, true);
-		} else {
-			cb(new Error("Tipe file tidak didukung. Gunakan JPEG, PNG, GIF, atau WebP."));
-		}
-	},
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 10, fieldSize: 64 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (IMAGE_MIME_EXTENSIONS[file.mimetype]) {
+      cb(null, true);
+    } else {
+      cb(new Error("Tipe file tidak didukung. Gunakan JPEG, PNG, GIF, atau WebP."));
+    }
+  },
 });
 
 function receiveImages(req, res, next) {
-	upload.array("photos", 10)(req, res, (error) => {
-		if (!error) return next();
-		const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
-		return res.status(status).json({ error: status === 413 ? "Ukuran setiap foto maksimal 10 MB." : error.message });
-	});
+  upload.array("photos", 10)(req, res, (error) => {
+    if (!error) return next();
+    const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    return res
+      .status(status)
+      .json({ error: status === 413 ? "Ukuran setiap foto maksimal 10 MB." : error.message });
+  });
 }
 
 async function validateImageSignatures(req, res, next) {
-	const files = req.files || [];
-	try {
-		for (const file of files) {
-			const handle = await fsPromises.open(file.path, "r");
-			let buffer;
-			try {
-				buffer = Buffer.alloc(12);
-				const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-				buffer = buffer.subarray(0, bytesRead);
-			} finally {
-				await handle.close();
-			}
-			if (!isValidImageBuffer(buffer, file.mimetype)) {
-				await Promise.all(files.map((item) => fsPromises.unlink(item.path).catch(() => {})));
-				return res.status(400).json({ error: "Isi file tidak cocok dengan format gambar." });
-			}
-		}
-		return next();
-	} catch (_error) {
-		await Promise.all(files.map((item) => fsPromises.unlink(item.path).catch(() => {})));
-		return res.status(400).json({ error: "Gagal memvalidasi file gambar." });
-	}
+  const files = req.files || [];
+  try {
+    for (const file of files) {
+      const handle = await fsPromises.open(file.path, "r");
+      let buffer;
+      try {
+        buffer = Buffer.alloc(12);
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+        buffer = buffer.subarray(0, bytesRead);
+      } finally {
+        await handle.close();
+      }
+      if (!isValidImageBuffer(buffer, file.mimetype)) {
+        await Promise.all(files.map((item) => fsPromises.unlink(item.path).catch(() => {})));
+        return res.status(400).json({ error: "Isi file tidak cocok dengan format gambar." });
+      }
+    }
+    return next();
+  } catch (_error) {
+    await Promise.all(files.map((item) => fsPromises.unlink(item.path).catch(() => {})));
+    return res.status(400).json({ error: "Gagal memvalidasi file gambar." });
+  }
 }
 
 const logStreamLimiter = rateLimit({
-	windowMs: 60 * 1000,
-	max: 30,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { error: "Terlalu banyak koneksi log. Coba lagi sebentar." },
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Terlalu banyak koneksi log. Coba lagi sebentar." },
 });
 
 router.get("/accounts", AccountController.getAccounts);
@@ -124,6 +126,21 @@ router.get("/threads/accounts", ThreadsController.listAccounts);
 router.post("/threads/accounts", ThreadsController.createAccount);
 router.delete("/threads/accounts/:id", ThreadsController.deleteAccount);
 router.post("/threads/accounts/:id/login", ThreadsController.loginAccount);
+router.post("/threads/searches", ThreadsController.startSearch);
+router.get("/threads/interactions", ThreadsController.listInteractions);
+router.post("/threads/interactions/:id/check", ThreadsController.checkInteraction);
+router.get("/threads/searches/latest", ThreadsController.getLatestSearch);
+router.get("/threads/searches/:id", ThreadsController.getSearch);
+router.post("/threads/searches/:id/stop", ThreadsController.stopAgentSearch);
+router.get("/threads/schedules", ThreadsController.listSchedules);
+router.post("/threads/schedules", ThreadsController.createSchedule);
+router.post("/threads/schedules/:id/cancel", ThreadsController.cancelSchedule);
+router.get("/threads/preview", ThreadsController.preview);
+router.get("/threads/posts", ThreadsController.listPosts);
+router.get("/threads/posts/:id/replies", ThreadsController.getReplies);
+router.post("/threads/posts/:id/replies/sync", ThreadsController.syncReplies);
+router.post("/threads/replies/:id/handled", ThreadsController.markReply);
+router.post("/threads/posts/:id/resolve", ThreadsController.resolvePost);
 router.post("/threads/run", AutomationController.runThreads);
 router.post("/threads/login", AutomationController.loginThreads);
 router.get("/stream-logs", logStreamLimiter, LogController.streamLogs);
@@ -148,6 +165,7 @@ router.get("/logs/stats", LogController.getLogStats);
 // Health
 router.get("/health", HealthController.getHealth);
 router.get("/health/action-budget", HealthController.getActionBudget);
+router.get("/health/selectors", HealthController.getSelectorHealth);
 
 // Groups
 router.get("/groups", GroupController.getGroups);

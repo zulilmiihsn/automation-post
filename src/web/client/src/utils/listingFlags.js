@@ -1,5 +1,8 @@
 export function normalizeTitle(s) {
-  return String(s || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .trim();
 }
 
 function titleWords(s) {

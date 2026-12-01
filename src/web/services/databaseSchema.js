@@ -1,5 +1,5 @@
 function ensureSchema(db) {
-	db.exec(`
+  db.exec(`
 		CREATE TABLE IF NOT EXISTS accounts (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL,
 			fbName TEXT, fbPic TEXT, targetGroups TEXT DEFAULT '[]',
@@ -53,6 +53,14 @@ function ensureSchema(db) {
 			mode TEXT DEFAULT 'all', account_id TEXT, enabled INTEGER DEFAULT 1,
 			last_run DATETIME, last_status TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
+		CREATE TABLE IF NOT EXISTS threads_schedules (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+			listing_id INTEGER NOT NULL, topic TEXT NOT NULL DEFAULT '', expected_hash TEXT NOT NULL,
+			scheduled_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'scheduled',
+			attempt_id INTEGER, error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_threads_schedules_due ON threads_schedules(status, scheduled_at);
 		CREATE TABLE IF NOT EXISTS app_groups (
 			id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -78,6 +86,26 @@ function ensureSchema(db) {
 			renewed_at DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (account_id, listing_key)
 		);
 		CREATE INDEX IF NOT EXISTS idx_marketplace_renewals_time ON marketplace_renewals(account_id, renewed_at);
+		CREATE TABLE IF NOT EXISTS viral_master_pending (
+			listing_id INTEGER PRIMARY KEY, account_id TEXT NOT NULL,
+			resolved_url TEXT, started_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS viral_share_attempts (
+			account_id TEXT NOT NULL, post_key TEXT NOT NULL, group_id TEXT NOT NULL,
+			group_name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'unverified',
+			started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (account_id, post_key, group_id)
+		);
+		CREATE TABLE IF NOT EXISTS comment_attempts (
+			target_key TEXT NOT NULL, listing_id INTEGER NOT NULL, account_id TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'unverified', started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (target_key, listing_id)
+		);
+		CREATE TABLE IF NOT EXISTS marketplace_renewal_pending (
+			account_id TEXT NOT NULL, listing_key TEXT NOT NULL, title TEXT NOT NULL,
+			price_text TEXT NOT NULL, started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (account_id, listing_key)
+		);
 		CREATE TABLE IF NOT EXISTS notifications (
 			id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, title TEXT NOT NULL,
 			message TEXT, read INTEGER DEFAULT 0, data TEXT DEFAULT '{}',
@@ -106,6 +134,11 @@ function ensureSchema(db) {
 		CREATE INDEX IF NOT EXISTS idx_automation_events_time ON automation_events(occurred_at);
 		CREATE INDEX IF NOT EXISTS idx_automation_events_action_time ON automation_events(action_type, occurred_at);
 		CREATE INDEX IF NOT EXISTS idx_automation_events_account_time ON automation_events(account_id, occurred_at);
+		CREATE TABLE IF NOT EXISTS chat_reply_attempts (
+			account_id TEXT NOT NULL, thread_url TEXT NOT NULL, incoming_hash TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'unverified', started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (account_id, thread_url, incoming_hash)
+		);
 		CREATE TABLE IF NOT EXISTS chat_threads (
 			key TEXT PRIMARY KEY, account_id TEXT NOT NULL, buyer TEXT NOT NULL,
 			topic TEXT DEFAULT '', href TEXT DEFAULT '', last_message TEXT DEFAULT '',
@@ -150,6 +183,51 @@ function ensureSchema(db) {
 		);
 		CREATE INDEX IF NOT EXISTS idx_threads_posts_account ON threads_posts(account_id, attempted_at);
 		CREATE INDEX IF NOT EXISTS idx_threads_posts_listing ON threads_posts(account_id, listing_id, status);
+		CREATE TABLE IF NOT EXISTS threads_replies (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL,
+			reply_url TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL,
+			published_at TEXT, handled INTEGER NOT NULL DEFAULT 0,
+			first_seen TEXT DEFAULT CURRENT_TIMESTAMP, last_seen TEXT DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(post_id, reply_url), FOREIGN KEY(post_id) REFERENCES threads_posts(id)
+		);
+		CREATE INDEX IF NOT EXISTS idx_threads_replies_post ON threads_replies(post_id, handled);
+		CREATE TABLE IF NOT EXISTS threads_searches (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL, query TEXT NOT NULL,
+			source TEXT NOT NULL DEFAULT 'search', target_type TEXT NOT NULL DEFAULT 'home', target TEXT NOT NULL DEFAULT '', stop_requested INTEGER NOT NULL DEFAULT 0, engine TEXT NOT NULL DEFAULT 'api',
+			status TEXT NOT NULL DEFAULT 'queued', error TEXT, message TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+			finished_at TEXT
+		);
+		CREATE TABLE IF NOT EXISTS threads_search_results (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, search_id INTEGER NOT NULL, post_url TEXT NOT NULL,
+			author TEXT NOT NULL, body TEXT NOT NULL, published_at TEXT NOT NULL,
+			ocr_status TEXT, ocr_text TEXT, kind TEXT, branch_key TEXT, origin_url TEXT, source_step INTEGER, has_image INTEGER,
+			UNIQUE(search_id, post_url), FOREIGN KEY(search_id) REFERENCES threads_searches(id)
+		);
+		CREATE INDEX IF NOT EXISTS idx_threads_search_results_search ON threads_search_results(search_id);
+		CREATE TABLE IF NOT EXISTS threads_interactions (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL, post_url TEXT NOT NULL,
+			action TEXT NOT NULL CHECK(action IN ('like','comment','repost')), comment_text TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL CHECK(status IN ('queued','running','unverified','verified','failed')),
+			error TEXT, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, finished_at DATETIME
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_threads_interactions_pending ON threads_interactions(account_id,post_url,action)
+			WHERE status IN ('queued','running','unverified');
+		CREATE TABLE IF NOT EXISTS threads_agent_steps (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, search_id INTEGER NOT NULL, step_no INTEGER NOT NULL,
+			action TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL,
+			message TEXT, count INTEGER, UNIQUE(search_id, step_no),
+			FOREIGN KEY(search_id) REFERENCES threads_searches(id)
+		);
+		CREATE TABLE IF NOT EXISTS threads_agent_findings (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, search_id INTEGER NOT NULL, post_url TEXT NOT NULL,
+			reason TEXT NOT NULL, UNIQUE(search_id, post_url),
+			FOREIGN KEY(search_id) REFERENCES threads_searches(id)
+		);
+		CREATE TABLE IF NOT EXISTS threads_reply_scans (
+			post_id INTEGER PRIMARY KEY, checked_at TEXT DEFAULT CURRENT_TIMESTAMP,
+			status TEXT NOT NULL, message TEXT,
+			FOREIGN KEY(post_id) REFERENCES threads_posts(id)
+		);
 		CREATE TABLE IF NOT EXISTS automation_runs (
 			run_id TEXT PRIMARY KEY,
 			mode TEXT NOT NULL,
@@ -163,13 +241,96 @@ function ensureSchema(db) {
 		);
 		CREATE INDEX IF NOT EXISTS idx_automation_runs_started ON automation_runs(started_at);
 	`);
-	try {
-		const cols = db.prepare("PRAGMA table_info(chat_messages)").all().map((c) => c.name);
-		if (!cols.includes("sent_at")) db.exec("ALTER TABLE chat_messages ADD COLUMN sent_at TEXT");
-		const tcols = db.prepare("PRAGMA table_info(chat_threads)").all().map((c) => c.name);
-		if (!tcols.includes("followup_count")) db.exec("ALTER TABLE chat_threads ADD COLUMN followup_count INTEGER DEFAULT 0");
-		if (!tcols.includes("followup_at")) db.exec("ALTER TABLE chat_threads ADD COLUMN followup_at TEXT");
-	} catch (_e) {}
+  const interactionColumns = db
+    .prepare("PRAGMA table_info(threads_interactions)")
+    .all()
+    .map((column) => column.name);
+  if (!interactionColumns.includes("reply_url"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN reply_url TEXT");
+  if (!interactionColumns.includes("submitted_at"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN submitted_at TEXT");
+  if (!interactionColumns.includes("account_username"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN account_username TEXT");
+  if (!interactionColumns.includes("reply_baseline"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN reply_baseline TEXT");
+  if (!interactionColumns.includes("check_status"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN check_status TEXT");
+  if (!interactionColumns.includes("check_attempt"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN check_attempt INTEGER NOT NULL DEFAULT 0");
+  if (!interactionColumns.includes("check_message"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN check_message TEXT");
+  if (!interactionColumns.includes("checked_at"))
+    db.exec("ALTER TABLE threads_interactions ADD COLUMN checked_at TEXT");
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_threads_interactions_history ON threads_interactions(account_id,id)",
+  );
+  const stepColumns = db
+    .prepare("PRAGMA table_info(threads_agent_steps)")
+    .all()
+    .map((column) => column.name);
+  if (!stepColumns.includes("interaction_id"))
+    db.exec(
+      "ALTER TABLE threads_agent_steps ADD COLUMN interaction_id INTEGER REFERENCES threads_interactions(id)",
+    );
+  const searchColumns = db
+    .prepare("PRAGMA table_info(threads_searches)")
+    .all()
+    .map((column) => column.name);
+  if (!searchColumns.includes("source"))
+    db.exec("ALTER TABLE threads_searches ADD COLUMN source TEXT NOT NULL DEFAULT 'search'");
+  if (!searchColumns.includes("target_type"))
+    db.exec("ALTER TABLE threads_searches ADD COLUMN target_type TEXT NOT NULL DEFAULT 'home'");
+  if (!searchColumns.includes("target"))
+    db.exec("ALTER TABLE threads_searches ADD COLUMN target TEXT NOT NULL DEFAULT ''");
+  if (!searchColumns.includes("stop_requested"))
+    db.exec("ALTER TABLE threads_searches ADD COLUMN stop_requested INTEGER NOT NULL DEFAULT 0");
+  if (!searchColumns.includes("engine"))
+    db.exec("ALTER TABLE threads_searches ADD COLUMN engine TEXT NOT NULL DEFAULT 'api'");
+  if (!searchColumns.includes("allow_interactions"))
+    db.exec(
+      "ALTER TABLE threads_searches ADD COLUMN allow_interactions INTEGER NOT NULL DEFAULT 0",
+    );
+  if (!searchColumns.includes("account_username"))
+    db.exec("ALTER TABLE threads_searches ADD COLUMN account_username TEXT");
+  const resultColumns = db
+    .prepare("PRAGMA table_info(threads_search_results)")
+    .all()
+    .map((column) => column.name);
+  if (!resultColumns.includes("ocr_status"))
+    db.exec("ALTER TABLE threads_search_results ADD COLUMN ocr_status TEXT");
+  if (!resultColumns.includes("ocr_text"))
+    db.exec("ALTER TABLE threads_search_results ADD COLUMN ocr_text TEXT");
+  if (!resultColumns.includes("kind"))
+    db.exec("ALTER TABLE threads_search_results ADD COLUMN kind TEXT");
+  if (!resultColumns.includes("branch_key"))
+    db.exec("ALTER TABLE threads_search_results ADD COLUMN branch_key TEXT");
+  if (!resultColumns.includes("origin_url"))
+    db.exec("ALTER TABLE threads_search_results ADD COLUMN origin_url TEXT");
+  if (!resultColumns.includes("source_step"))
+    db.exec("ALTER TABLE threads_search_results ADD COLUMN source_step INTEGER");
+  if (!resultColumns.includes("has_image"))
+    db.exec("ALTER TABLE threads_search_results ADD COLUMN has_image INTEGER");
+  const masterColumns = db
+    .prepare("PRAGMA table_info(viral_master_pending)")
+    .all()
+    .map((column) => column.name);
+  if (!masterColumns.includes("resolved_url"))
+    db.exec("ALTER TABLE viral_master_pending ADD COLUMN resolved_url TEXT");
+  try {
+    const cols = db
+      .prepare("PRAGMA table_info(chat_messages)")
+      .all()
+      .map((c) => c.name);
+    if (!cols.includes("sent_at")) db.exec("ALTER TABLE chat_messages ADD COLUMN sent_at TEXT");
+    const tcols = db
+      .prepare("PRAGMA table_info(chat_threads)")
+      .all()
+      .map((c) => c.name);
+    if (!tcols.includes("followup_count"))
+      db.exec("ALTER TABLE chat_threads ADD COLUMN followup_count INTEGER DEFAULT 0");
+    if (!tcols.includes("followup_at"))
+      db.exec("ALTER TABLE chat_threads ADD COLUMN followup_at TEXT");
+  } catch (_e) {}
 }
 
 module.exports = { ensureSchema };
