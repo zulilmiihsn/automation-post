@@ -1,289 +1,238 @@
 const Logger = require("../utils/logger");
-const InteractionEngine = require("../core/interactionEngine");
-const path = require("path");
-const fs = require("fs-extra");
+const { normalizeFacebookUrl } = require("../utils/facebookUrl");
+const { resolveAssetPath } = require("../utils/assetFiles");
+
+const COMMENT_CLOSING =
+  "Lagi cari motor lain juga? Cek pilihan lainnya di https://belimotorsah.vercel.app/cari ya, siapa tahu ada yang cocok 🙌";
 
 class CommentService {
-	constructor(page, accountName = "COMMENT") {
-		this.page = page;
-		this.engine = new InteractionEngine(page, accountName);
-		this.logger = new Logger(accountName);
-		this.lastPostUrl = null;
-	}
+  constructor(page, accountName = "COMMENT") {
+    this.page = page;
+    this.logger = new Logger(accountName);
+  }
 
-	normalizeUrl(urlStr) {
-		try {
-			const url = new URL(urlStr);
-			const commentId = url.searchParams.get("comment_id");
-			const cleanSearch = commentId ? `?comment_id=${commentId}` : "";
-			let host = url.host;
-			if (host === "web.facebook.com" || host === "m.facebook.com") {
-				host = "www.facebook.com";
-			}
-			return `https://${host}${url.pathname.replace(/\/$/, "")}${cleanSearch}`;
-		} catch (e) {
-			return String(urlStr).replace("//web.", "//www.").replace("//m.", "//www.");
-		}
-	}
+  normalizeUrl(urlStr) {
+    const normalized = normalizeFacebookUrl(urlStr);
+    if (!normalized) return null;
+    const url = new URL(normalized);
+    if (["facebook.com", "web.facebook.com", "m.facebook.com"].includes(url.hostname)) {
+      url.hostname = "www.facebook.com";
+    }
+    const params = new URLSearchParams();
+    for (const key of ["story_fbid", "id", "fbid", "v", "set", "comment_id"]) {
+      const value = url.searchParams.get(key);
+      if (value) params.set(key, value);
+    }
+    url.search = params.toString();
+    url.hash = "";
+    url.pathname = url.pathname.replace(/\/$/, "") || "/";
+    return url.href;
+  }
 
-	resolvePhotoPaths(photos = []) {
-		return photos
-			.map((p) => {
-				if (!p) return null;
-				const cleanPath = p.startsWith("/") ? p.substring(1) : p;
-				const fullPath = path.isAbsolute(cleanPath)
-					? cleanPath
-					: path.join(process.cwd(), cleanPath);
-				return fs.existsSync(fullPath) ? fullPath : null;
-			})
-			.filter((p) => p !== null);
-	}
+  /**
+   * Submit listing text and one photo as a comment or a reply to comment_id.
+   * A completed submit is not proof that Facebook published the comment.
+   * @param {string} postUrl Facebook post URL, optionally containing comment_id.
+   * @param {import("../types").Listing & Record<string, any>} listing Listing with description and photos.
+   * @param {{ beforeSubmit?: (targetKey: string) => Promise<boolean>|boolean }} [options]
+   * @returns {Promise<object>} A submitted, blocked, uncertain, or failed result.
+   */
+  async commentOnPost(postUrl, listing, options = {}) {
+    if (normalizeFacebookUrl(postUrl) && new URL(postUrl).searchParams.has("reply_comment_id")) {
+      return { success: false, error: "Target balasan bertingkat belum didukung" };
+    }
+    const startedAt = Date.now();
+    const trace = (step, detail = "") =>
+      this.logger.method(
+        "TRY",
+        `comment.${step}`,
+        `elapsedMs=${Date.now() - startedAt} ${detail}`.trim(),
+      );
+    trace("start", `listingId=${listing.id ?? "unknown"}`);
+    const targetKey = this.normalizeUrl(postUrl);
+    if (!targetKey) return { success: false, error: "URL target Facebook tidak valid" };
+    const isSameUrl = this.normalizeUrl(this.page.url()) === targetKey;
 
-	/**
-	 * Post a comment with listing text and photos on a target post URL.
-	 * @param {string} postUrl
-	 * @param {object} listing - { title, description, photos }
-	 */
-	async commentOnPost(postUrl, listing) {
-		const currentUrl = this.page.url();
-		const isSameUrl = this.lastPostUrl === postUrl || this.normalizeUrl(currentUrl) === this.normalizeUrl(postUrl);
+    if (isSameUrl) {
+      this.logger.info(`Sudah di halaman postingan target. Langsung proses tanpa navigasi ulang.`);
+    } else {
+      this.logger.info(`Navigasi ke postingan: ${postUrl}`);
+      try {
+        await this.page.goto(postUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      } catch (err) {
+        return { success: false, error: `Navigasi gagal: ${err.message}` };
+      }
+    }
 
-		if (isSameUrl) {
-			this.logger.info(`Sudah di halaman postingan target. Langsung proses tanpa navigasi ulang.`);
-		} else {
-			this.logger.info(`Navigasi ke postingan: ${postUrl}`);
-			try {
-				await this.engine.navigateAndStabilize(postUrl);
-				this.lastPostUrl = postUrl;
-			} catch (err) {
-				this.logger.warn(`Navigasi bermasalah: ${err.message}`);
-			}
-		}
+    trace("navigation.ready", `reused=${isSameUrl}`);
+    if (this.normalizeUrl(this.page.url()) !== targetKey) {
+      return { success: false, error: "Halaman tidak cocok dengan target komentar" };
+    }
 
-		// Dismiss semua overlay/dialog setelah navigasi (termasuk "Leave Page" dari Share step)
-		await this.dismissOverlays();
+    try {
+      await this.dismissOverlays();
+      trace("overlays.checked");
+      let commentBox = null;
+      let photoScope = null;
+      let previewScope = null;
+      const commentId = new URL(postUrl).searchParams.get("comment_id");
 
-		try {
-			let commentBox = null;
-			let commentId = null;
-			try {
-				const urlObj = new URL(postUrl);
-				commentId = urlObj.searchParams.get("comment_id");
-			} catch (_e) {}
+      if (commentId) {
+        if (!/^[A-Za-z0-9._-]+$/.test(commentId)) throw new Error("comment_id tidak valid");
+        this.logger.method("TRY", "comment.reply.locate", `comment_id=${commentId}`);
+        const anchors = this.page
+          .locator(`a[href*="comment_id=${commentId}"]:not([href*="reply_comment_id="])`)
+          .filter({ visible: true });
+        await anchors.first().waitFor({ state: "visible", timeout: 30000 });
+        if ((await anchors.count()) !== 1) throw new Error("Target reply tidak unik");
+        const anchor = anchors.first();
+        const actualId = await anchor.evaluate((element) =>
+          new URL(element.href).searchParams.get("comment_id"),
+        );
+        if (actualId !== commentId) throw new Error("Target reply tidak cocok");
+        const article = anchor.locator('xpath=ancestor::div[@role="article"][1]');
+        if ((await article.count()) !== 1) throw new Error("Wadah reply tidak ditemukan");
+        const replyButtons = article
+          .getByRole("button", { name: /^(Reply|Balas)$/i })
+          .filter({ visible: true });
+        if ((await replyButtons.count()) !== 1) throw new Error("Tombol reply tidak unik");
+        await replyButtons.first().click();
+        // Facebook menempatkan form reply sebagai saudara artikel, bukan di dalam artikel.
+        const replyContainer = article.locator(
+          'xpath=ancestor::div[.//form[@role="presentation"]][1]',
+        );
+        const replyBoxes = replyContainer
+          .locator(
+            'div[role="textbox"][contenteditable="true"][aria-label*="reply" i], div[role="textbox"][contenteditable="true"][aria-label*="balas" i]',
+          )
+          .filter({ visible: true });
+        await replyBoxes.first().waitFor({ state: "visible", timeout: 30000 });
+        if (
+          (await replyBoxes.count()) !== 1 ||
+          (await replyContainer
+            .locator('a[href*="/posts/"][href*="comment_id="]:not([href*="reply_comment_id="])')
+            .count()) !== 1
+        ) {
+          throw new Error("Kotak reply atau wadah komentar tidak unik");
+        }
+        commentBox = replyBoxes.first();
+        previewScope = replyContainer;
+        photoScope = commentBox.locator("xpath=ancestor::form[1]");
+        if ((await photoScope.count()) !== 1) throw new Error("Form reply tidak ditemukan");
+        this.logger.method("SUCCESS", "comment.reply.locate", "replyBox=ready");
+      }
 
-			if (commentId) {
-				this.logger.info(`Menargetkan balasan komentar untuk comment_id: ${commentId}`);
-				this.logger.method("TRY", "comment.reply.locate", `comment_id=${commentId}`);
-				
-				const commentAnchor = this.page.locator(`a[href*="comment_id=${commentId}"]`).first();
-				await commentAnchor.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
+      // Komentar utama dan reply memiliki scope berbeda; jangan alihkan target.
+      if (!commentId) {
+        this.logger.method("TRY", "comment.main.locate");
+        const boxes = this.page
+          .locator(
+            'div[role="textbox"][contenteditable="true"][aria-label*="comment" i]:not([aria-label*="reply" i]), div[role="textbox"][contenteditable="true"][aria-label*="komentar" i]:not([aria-label*="balas" i])',
+          )
+          .filter({ visible: true });
+        await boxes.first().waitFor({ state: "visible", timeout: 30000 });
+        if ((await boxes.count()) !== 1) {
+          throw new Error("Kotak komentar tidak unik; submit dibatalkan");
+        }
+        commentBox = boxes.first();
+        this.logger.method("SUCCESS", "comment.main.locate");
+      }
 
-				if (await commentAnchor.isVisible()) {
-					// Cari tombol Balas terdekat di blok komentar
-					const replyClicked = await commentAnchor.evaluate((el) => {
-						const container = el.closest('div[role="article"]') || el.closest('ul') || el.parentElement?.parentElement;
-						if (!container) return false;
-						const replyBtn = Array.from(container.querySelectorAll('div[role="button"], span, a'))
-							.find(item => /^(Reply|Balas)$/i.test(item.innerText || item.textContent || ""));
-						if (replyBtn) {
-							replyBtn.click();
-							return true;
-						}
-						return false;
-					});
+      trace("textbox.ready");
+      if ((await commentBox.innerText()).trim()) {
+        throw new Error("Kotak komentar sudah berisi teks; tidak ditimpa");
+      }
 
-					if (replyClicked) {
-						await this.engine.delay(300, 500);
-						const replyBox = this.page.locator('div[role="textbox"][aria-label*="Komentari" i], div[role="textbox"][aria-label*="Comment" i], div[role="textbox"][aria-label*="balasan" i], div[role="textbox"][aria-label*="reply" i], div[role="textbox"]').first();
-						await replyBox.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
-						if (await replyBox.isVisible()) {
-							commentBox = replyBox;
-							this.logger.method("SUCCESS", "comment.reply.locate", "replyBox=ready");
-						}
-					}
-				}
-			}
+      // Input foto harus milik composer komentar, bukan composer Feed di belakang dialog.
+      if (!Array.isArray(listing.photos) || !listing.photos.length) {
+        throw new Error("Foto komentar tidak tersedia");
+      }
+      const photoPath = resolveAssetPath(String(listing.photos[0]), { mustExist: true });
+      if (!photoPath) throw new Error("Foto pertama komentar tidak ditemukan");
+      const attachmentScope = commentId
+        ? photoScope
+        : this.page.locator('div[role="dialog"]').filter({ visible: true }).last();
+      // Pada reply, preview berada di wadah komentar, di luar form input foto.
+      const photoPreview = (commentId ? previewScope : attachmentScope)
+        .locator('[aria-label="Remove Photo" i], [aria-label="Hapus Foto" i]')
+        .filter({ visible: true });
+      if ((await photoPreview.count()) > 0)
+        throw new Error("Kotak komentar sudah memiliki foto; tidak ditimpa");
+      const fileInput = attachmentScope
+        .locator("li")
+        .filter({
+          has: this.page.locator(
+            '[aria-label*="Attach a photo" i], [aria-label*="Lampirkan foto" i]',
+          ),
+        })
+        .filter({ visible: true })
+        .locator('input[type="file"][accept*="image"]');
+      if ((await fileInput.count()) !== 1) throw new Error("Input foto komentar tidak unik");
+      trace("photo.input", `path=${photoPath}`);
+      await fileInput.setInputFiles(photoPath);
+      await photoPreview.first().waitFor({ state: "visible", timeout: 30000 });
+      trace("photo.preview.ready");
 
-			// Normal post comment box
-			if (!commentBox) {
-				this.logger.method("TRY", "comment.main.locate");
-				
-				const boxSelectors = [
-					'div[role="textbox"][aria-label*="komentar" i]',
-					'div[role="textbox"][aria-label*="comment" i]',
-					'div[role="textbox"][aria-label*="Tulis" i]',
-					'div[role="textbox"][aria-label*="Write" i]',
-					'div[role="textbox"][contenteditable="true"]:not([aria-label*="pikirkan" i]):not([aria-label*="mind" i]):not([aria-label*="buat" i]):not([aria-label*="create" i])',
-					'div[role="textbox"]'
-				];
+      // Isi sekali dan pastikan seluruh teks masuk sebelum submit.
+      const description = listing.description || "";
+      if (!description.trim()) throw new Error("Teks komentar kosong");
+      const textToType = `${description.trim()}\n${COMMENT_CLOSING}`;
+      await commentBox.click();
+      await this.page.keyboard.insertText(textToType);
+      const expected = textToType.replace(/\r\n/g, "\n").trim();
+      const actual = (await commentBox.innerText()).replace(/\r\n/g, "\n").trim();
+      if (actual !== expected) throw new Error("Teks komentar tidak cocok; submit dibatalkan");
+      trace("text.ready", `characters=${textToType.length}`);
 
-				for (const sel of boxSelectors) {
-					const box = this.page.locator(sel).filter({ visible: true }).first();
-					if (await box.isVisible().catch(() => false)) {
-						commentBox = box;
-						break;
-					}
-				}
+      // Reservasi persisten dilakukan sebelum satu-satunya tindakan publik.
+      if (!options.beforeSubmit || !(await options.beforeSubmit(targetKey))) {
+        return {
+          success: false,
+          blocked: true,
+          error: "Percobaan komentar sudah ada atau reservasi tidak tersedia",
+        };
+      }
+      trace("reservation.created");
+      this.logger.info("Mengirimkan komentar sekali...");
+      try {
+        await commentBox.press("Enter");
+        trace("enter.completed");
+        await this.page.waitForFunction(
+          (element) => !(element.innerText || "").trim(),
+          await commentBox.elementHandle(),
+          { timeout: 30000 },
+        );
+      } catch (cause) {
+        this.logger.warn("Hasil submit komentar tidak jelas; tidak diulang.");
+        return { success: false, uncertain: true, targetKey, error: cause.message };
+      }
 
-				if (!commentBox) {
-					const placeholder = this.page.locator('[aria-label*="Tulis komentar" i], [aria-label*="Write a comment" i], div[role="button"][aria-label*="komentar" i], div[role="button"][aria-label*="comment" i]').filter({ visible: true }).first();
-					if (await placeholder.isVisible().catch(() => false)) {
-						await placeholder.click({ force: true }).catch(() => {});
-						await this.engine.delay(500);
-					} else {
-						await this.engine.humanScroll(300);
-						await this.engine.delay(500);
-					}
+      trace("textbox.cleared");
+      this.logger.info("Submit komentar diamati; publikasi belum diverifikasi.");
+      return { success: true, status: "submitted", targetKey };
+    } catch (err) {
+      trace("failed", `error=${err.message}`);
+      this.logger.error("Gagal mengirim komentar", err);
+      return { success: false, error: err.message };
+    }
+  }
 
-					for (const sel of boxSelectors) {
-						const box = this.page.locator(sel).first();
-						if (await box.waitFor({ state: "visible", timeout: 4000 }).then(() => true).catch(() => false)) {
-							commentBox = box;
-							break;
-						}
-					}
-				}
-
-				if (commentBox && await commentBox.isVisible().catch(() => false)) {
-					this.logger.method("SUCCESS", "comment.main.locate");
-				}
-			}
-
-			if (!commentBox) {
-				this.logger.method("FAIL", "comment.main.locate");
-				throw new Error("Comment textbox not found");
-			}
-
-			// Focus kotak komentar
-			await commentBox.focus();
-			await this.engine.delay(100, 200);
-
-			if (isSameUrl) {
-				await commentBox.press("Control+A").catch(() => {});
-				await commentBox.press("Backspace").catch(() => {});
-			}
-
-			// Injeksi Foto (Browser-native file injection Playwright)
-			if (listing.photos && listing.photos.length > 0) {
-				const absolutePaths = this.resolvePhotoPaths(listing.photos);
-				if (absolutePaths.length > 0) {
-					const firstPhotoPath = absolutePaths[0];
-					this.logger.info(`Menyematkan foto: ${path.basename(firstPhotoPath)}`);
-					
-					// 1. Cari input file langsung di halaman
-					const fileInputs = this.page.locator('input[type="file"][accept*="image"], input[type="file"]');
-					const fileInputCount = await fileInputs.count().catch(() => 0);
-
-					let photoDone = false;
-					if (fileInputCount > 0) {
-						await fileInputs.last().setInputFiles(firstPhotoPath).catch(() => {});
-						photoDone = true;
-						this.logger.info("Foto disuntikkan via input file.");
-						await this.engine.delay(800, 1200);
-					}
-
-					// 2. Fallback: Klik tombol kamera / lampirkan foto jika input belum muncul
-					if (!photoDone) {
-						const attachBtn = this.page.locator('div[aria-label*="Lampirkan foto" i], div[aria-label*="Attach a photo" i], div[aria-label*="Attach photo" i]').filter({ visible: true }).last();
-						if (await attachBtn.isVisible().catch(() => false)) {
-							const [fileChooser] = await Promise.all([
-								this.page.waitForEvent('filechooser', { timeout: 2000 }).catch(() => null),
-								attachBtn.click({ force: true }).catch(() => {})
-							]);
-							if (fileChooser) {
-								await fileChooser.setFiles(firstPhotoPath).catch(() => {});
-								photoDone = true;
-								this.logger.info("Foto disuntikkan via file chooser.");
-								await this.engine.delay(800, 1200);
-							}
-						}
-					}
-				}
-			}
-
-			// Masukkan teks komentar (Klik, Focus, Insert, dan Verifikasi Masuk)
-			const textToType = listing.description || "";
-			if (textToType) {
-				this.logger.info("Mengisi deskripsi komentar...");
-				await commentBox.click({ force: true }).catch(() => {});
-				await commentBox.focus().catch(() => {});
-				await this.page.keyboard.insertText(textToType);
-				await this.engine.delay(300, 500);
-
-				// Verifikasi teks benar-benar masuk ke Lexical editor
-				const textVal = await commentBox.innerText().catch(() => "");
-				if (!textVal.trim()) {
-					await commentBox.click({ force: true }).catch(() => {});
-					await this.page.keyboard.type(textToType, { delay: 2 });
-					await this.engine.delay(200);
-				}
-			}
-
-			// Kirim Komentar (Enter + Tombol Kirim + Verifikasi Pengiriman)
-			this.logger.info("Mengirimkan komentar...");
-			await commentBox.click({ force: true }).catch(() => {});
-			await commentBox.focus().catch(() => {});
-
-			// 1. Eksekusi Enter
-			await commentBox.press("Enter").catch(() => {});
-			await this.page.keyboard.press("Enter").catch(() => {});
-
-			// 2. Klik tombol Kirim jika ada
-			const sendBtn = this.page.locator('div[role="button"][aria-label="Kirim" i], div[role="button"][aria-label="Send" i], div[aria-label="Kirim" i], div[aria-label="Send" i], [aria-label*="Kirim komentar" i], [aria-label*="Post comment" i]').filter({ visible: true }).last();
-			if (await sendBtn.isVisible().catch(() => false)) {
-				await sendBtn.click({ force: true }).catch(() => {});
-			}
-
-			// 3. Verifikasi: Tunggu kotak komentar bersih (terkirim)
-			const startWait = Date.now();
-			while (Date.now() - startWait < 5000) {
-				const currentText = await commentBox.innerText().catch(() => "");
-				if (!currentText.trim() || currentText.trim() === "\n") {
-					break;
-				}
-				// Retry submit jika setelah 1.5 detik masih ada teks
-				if (Date.now() - startWait > 1500) {
-					await commentBox.click({ force: true }).catch(() => {});
-					await commentBox.press("Enter").catch(() => {});
-					await this.page.keyboard.press("Enter").catch(() => {});
-					if (await sendBtn.isVisible().catch(() => false)) {
-						await sendBtn.click({ force: true }).catch(() => {});
-					}
-				}
-				await this.engine.delay(300);
-			}
-
-			this.logger.success("Komentar terkirim.");
-			return { success: true };
-		} catch (err) {
-			this.logger.error("Gagal mengirim komentar", err);
-			return { success: false, error: err.message };
-		}
-	}
-
-	/**
-	 * Dismiss HANYA "Leave Page" confirmation dialog dari FB.
-	 * JANGAN tutup dialog yang mengandung konten post/komentar.
-	 */
-	async dismissOverlays() {
-		try {
-			for (let i = 0; i < 3; i++) {
-				// Cari HANYA "Leave Page" / "Leave Site" dialog secara spesifik
-				const stayBtn = this.page.locator('div[role="dialog"] button, div[role="dialog"] [role="button"]')
-					.filter({ hasText: /^(Stay on Page|Tetap di Halaman|Stay|Tetap)$/i })
-					.filter({ visible: true }).first();
-
-				if (await stayBtn.isVisible().catch(() => false)) {
-					this.logger.info('Dismiss "Leave Page" dialog (klik Stay)...');
-					await stayBtn.click({ force: true }).catch(() => {});
-					await this.engine.delay(400, 600);
-				} else {
-					// Tidak ada Leave Page dialog — selesai
-					break;
-				}
-			}
-		} catch (_) {}
-	}
+  /**
+   * Tutup hanya dialog konfirmasi "Leave Page", bukan dialog post atau komentar.
+   */
+  async dismissOverlays() {
+    const buttons = this.page
+      .locator('div[role="dialog"] button, div[role="dialog"] [role="button"]')
+      .filter({ hasText: /^(Stay on Page|Tetap di Halaman|Stay|Tetap)$/i })
+      .filter({ visible: true });
+    const count = await buttons.count();
+    if (count > 1) throw new Error("Tombol dialog Stay tidak unik");
+    if (count === 1) {
+      const button = buttons.first();
+      await button.click();
+      await button.waitFor({ state: "hidden", timeout: 5000 });
+    }
+  }
 }
 
 module.exports = CommentService;

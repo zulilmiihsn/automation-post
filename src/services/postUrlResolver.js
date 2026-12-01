@@ -1,21 +1,22 @@
 const Logger = require("../utils/logger");
 const InteractionEngine = require("../core/interactionEngine");
-const {
-	cleanFacebookPostUrl,
-	isFacebookPostUrl,
-} = require("../utils/facebookPostUrl");
+const { cleanFacebookPostUrl, isFacebookPostUrl } = require("../utils/facebookPostUrl");
+const { readFacebookMasterCandidates, findProvenMaster } = require("./viralMasterProof");
 
 const DEFAULT_TIMEOUT_MS = (() => {
-	const value = Number.parseInt(process.env.FB_POST_URL_TIMEOUT_MS || "", 10);
-	return Number.isFinite(value) && value > 0 ? value : 90000;
+  const value = Number.parseInt(process.env.FB_POST_URL_TIMEOUT_MS || "", 10);
+  return Number.isFinite(value) && value > 0 ? value : 90000;
 })();
 
-const RELOAD_AFTER_MS = 20000;
-const MAX_RELOADS = 2;
 const POLL_INTERVAL_MS = 700;
 
-const SHARE_BUTTON_NAME =
-	/^(Share|Bagikan|Send this to friends.*|Kirim ini ke teman.*|Kirimkan ini ke teman.*|Send|Kirim)$/i;
+function postIdentity(value) {
+  const clean = cleanFacebookPostUrl(value);
+  if (!clean || !isFacebookPostUrl(clean)) return null;
+  const url = new URL(clean);
+  url.hostname = "www.facebook.com";
+  return url.href;
+}
 
 /**
  * Normalisasi teks untuk pencocokan fingerprint.
@@ -26,29 +27,12 @@ const SHARE_BUTTON_NAME =
  * @returns {string}
  */
 function normalizeForMatch(value) {
-	return String(value || "")
-		.normalize("NFKC")
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}\s]/gu, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
-/**
- * Ambil potongan awal teks postingan sebagai fingerprint.
- * Dipotong di batas kata supaya tidak menggantung di tengah kata.
- *
- * @param {string} value
- * @param {number} maxLength
- * @returns {string}
- */
-function buildFingerprint(value, maxLength = 80) {
-	const normalized = normalizeForMatch(value);
-	if (normalized.length <= maxLength) return normalized;
-	let slice = normalized.slice(0, maxLength);
-	const lastSpace = slice.lastIndexOf(" ");
-	if (lastSpace >= 30) slice = slice.slice(0, lastSpace);
-	return slice.trim();
+  return String(value || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -58,365 +42,259 @@ function buildFingerprint(value, maxLength = 80) {
  * - Facebook bisa menaruh postingan pinned atau konten lama di posisi pertama.
  * - Feed bisa belum selesai render saat fungsi ini dipanggil.
  *
- * Strategi:
- * 1. Cocokkan teks postingan yang baru dibuat (fingerprint), bukan urutan artikel.
- * 2. Kalau postingan tanpa teks, pakai link yang belum ada di snapshot + penanda waktu.
- * 3. Tunggu sampai tombol Share/permalink benar-benar dirender, reload terbatas.
- * 4. Fallback terakhir: menu Share -> Salin tautan pada artikel yang cocok.
+ * Kandidat master harus cocok dengan identitas, teks, waktu, foto, dan permalink.
  */
 class PostUrlResolver {
-	constructor(page, accountName = "POST_URL") {
-		this.page = page;
-		this.engine = new InteractionEngine(page, accountName);
-		this.logger = new Logger(accountName);
-	}
+  constructor(page, accountName = "POST_URL") {
+    this.page = page;
+    this.engine = new InteractionEngine(page, accountName);
+    this.logger = new Logger(accountName);
+  }
 
-	/**
-	 * Ambil semua link postingan yang sedang terlihat sebelum publish.
-	 * Dipakai untuk membedakan postingan baru vs postingan lama.
-	 *
-	 * @returns {Promise<string[]>}
-	 */
-	async snapshotPostLinks() {
-		return this.page
-			.evaluate(() => {
-				const isPostHref = (href) => {
-					if (!/^https:\/\/(www|web|m)\.facebook\.com\//i.test(href)) return false;
-					if (/\/(groups|messages|notifications|friends|reels|watch|stories|marketplace|business)\//i.test(href)) {
-						return false;
-					}
-					if (/\/(posts|share\/p)\//i.test(href)) return true;
-					if (/\/photos\//i.test(href)) return true;
-					if (/\/permalink\.php/i.test(href) && /story_fbid=/i.test(href)) return true;
-					if (/\/photo(?:s)?\/?\?/i.test(href) && /fbid=/i.test(href)) return true;
-					return false;
-				};
+  /**
+   * Ambil semua link postingan yang sedang terlihat sebelum publish.
+   * Dipakai untuk membedakan postingan baru vs postingan lama.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async snapshotPostLinks() {
+    return this.page
+      .evaluate(() => {
+        const isPostHref = (href) => {
+          if (!/^https:\/\/(www|web|m)\.facebook\.com\//i.test(href)) return false;
+          if (
+            /\/(groups|messages|notifications|friends|reels|watch|stories|marketplace|business)\//i.test(
+              href,
+            )
+          ) {
+            return false;
+          }
+          if (/\/(posts|share\/p)\//i.test(href)) return true;
+          if (/\/photos\//i.test(href)) return true;
+          if (/\/permalink\.php/i.test(href) && /story_fbid=/i.test(href)) return true;
+          if (/\/photo(?:s)?\/?\?/i.test(href) && /fbid=/i.test(href)) return true;
+          return false;
+        };
 
-				const links = new Set();
-				const articles = Array.from(document.querySelectorAll('div[role="article"]'));
-				for (const article of articles) {
-					for (const anchor of article.querySelectorAll("a[href]")) {
-						if (isPostHref(anchor.href)) links.add(anchor.href);
-					}
-				}
-				return Array.from(links).slice(0, 100);
-			})
-			.catch(() => []);
-	}
+        const links = new Set();
+        const articles = Array.from(document.querySelectorAll('div[role="article"]'));
+        for (const article of articles) {
+          for (const anchor of /** @type {NodeListOf<HTMLAnchorElement>} */ (
+            article.querySelectorAll("a[href]")
+          )) {
+            if (isPostHref(anchor.href)) links.add(anchor.href);
+          }
+        }
+        return Array.from(links).slice(0, 100);
+      })
+      .catch(() => []);
+  }
 
-	/**
-	 * Resolve URL postingan yang baru saja dibuat.
-	 *
-	 * @param {{ text?: string, photosCount?: number, beforeLinks?: string[], timeoutMs?: number }} options
-	 * @returns {Promise<string|null>}
-	 */
-	async resolve(options = {}) {
-		const text = options.text || "";
-		const beforeLinks = new Set(options.beforeLinks || []);
-		const timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
-		const fingerprint = buildFingerprint(text);
-		const startedAt = Date.now();
-		let reloads = 0;
-		let lastLogAt = 0;
-		let lastCopyAttemptAt = 0;
-		let copyAttempts = 0;
+  /**
+   * Resolve URL postingan yang baru saja dibuat.
+   *
+   * @param {{ text?: string, photosCount?: number, beforeLinks?: string[], timeoutMs?: number, expectedActor?: string, publishStartedAt?: number }} options
+   * @returns {Promise<string|null>}
+   */
+  async resolve(options = {}) {
+    const text = options.text || "";
+    if (
+      !normalizeForMatch(text) ||
+      !options.expectedActor ||
+      !Number.isFinite(options.publishStartedAt)
+    ) {
+      this.logger.warn(
+        "Bukti identitas atau waktu publish tidak tersedia; permalink tidak dapat dipastikan.",
+      );
+      return null;
+    }
+    return this._resolveMasterByTimeLink(options);
+  }
 
-		this.logger.info(
-			`Mencari permalink postingan baru (fingerprint ${fingerprint ? `"${fingerprint.slice(0, 40)}..."` : "kosong, mode foto"}).`,
-		);
+  // Pilih satu kandidat unik berdasarkan penulis, awal teks, foto, dan tautan waktu.
+  async _findMasterTimeCandidate({ text, expectedActor, photosCount }) {
+    if (!text || !expectedActor || !Number.isInteger(photosCount) || photosCount < 1) return null;
+    const firstLine = text
+      .split(/\r?\n/)
+      .find((line) => line.trim())
+      ?.trim();
+    if (!firstLine) return null;
+    return this.page.evaluate(
+      ({ firstLine, expectedActor, photosCount }) => {
+        document
+          .querySelectorAll("[data-feed-time-target]")
+          .forEach((node) => node.removeAttribute("data-feed-time-target"));
+        const normalize = (s) => (s || "").replace(/\s+/g, " ").trim();
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const cards = new Set();
+        while (walker.nextNode()) {
+          if (normalize(walker.currentNode.nodeValue) !== normalize(firstLine)) continue;
+          let node = walker.currentNode.parentElement;
+          for (let depth = 0; node && depth < 24; depth++, node = node.parentElement) {
+            const links = /** @type {HTMLAnchorElement[]} */ ([
+              ...node.querySelectorAll("a[href]"),
+            ]);
+            const authors = links.filter(
+              (a) => normalize(a.innerText) === normalize(expectedActor),
+            );
+            const photos = links
+              .map((a) => {
+                try {
+                  const u = new URL(a.href);
+                  return u.pathname.startsWith("/photo") ? u.searchParams.get("fbid") : null;
+                } catch {
+                  return null;
+                }
+              })
+              .filter(Boolean);
+            const times = links.filter((a) => {
+              try {
+                return new URL(a.href).searchParams.get("__tn__") === ",O,P-R";
+              } catch {
+                return false;
+              }
+            });
+            if (
+              authors.length === 1 &&
+              new Set(photos).size === photosCount &&
+              times.length === 1
+            ) {
+              cards.add(node);
+              break;
+            }
+          }
+        }
+        if (cards.size !== 1) return null;
+        const card = [...cards][0];
+        const time = [...card.querySelectorAll("a[href]")].find((a) => {
+          try {
+            return new URL(a.href).searchParams.get("__tn__") === ",O,P-R";
+          } catch {
+            return false;
+          }
+        });
+        if (!time) return null;
+        const ids = [
+          ...new Set(
+            [...card.querySelectorAll("a[href]")]
+              .map((a) => {
+                try {
+                  const u = new URL(a.href);
+                  return u.pathname.startsWith("/photo") ? u.searchParams.get("fbid") : null;
+                } catch {
+                  return null;
+                }
+              })
+              .filter(Boolean),
+          ),
+        ];
+        time.setAttribute("data-feed-time-target", "1");
+        return { photoIds: ids };
+      },
+      { firstLine, expectedActor, photosCount },
+    );
+  }
 
-		await this.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+  // Membuka tautan waktu adalah navigasi read-only; hasil harus cocok dalam dialog yang terbuka.
+  async _openMasterTimeCandidate(options, candidate) {
+    const link = this.page.locator('[data-feed-time-target="1"]');
+    if ((await link.count()) !== 1) return null;
+    await link.scrollIntoViewIfNeeded({ timeout: 5000 });
+    await link.hover({ timeout: 5000 });
+    await link.click({ timeout: 5000 });
+    await this.page.waitForURL((url) => isFacebookPostUrl(url.href), { timeout: 10000 });
+    const postUrl = cleanFacebookPostUrl(this.page.url());
+    const dialog = this.page.getByRole("dialog").filter({ visible: true }).last();
+    await dialog.waitFor({ state: "visible", timeout: 10000 });
+    const normalize = (value) => normalizeForMatch(value);
+    const ready = await this.engine.waitForCondition(
+      async () => {
+        const content = normalize(await dialog.innerText());
+        return (
+          content.includes(normalize(options.expectedActor)) &&
+          content.includes(normalize(options.text))
+        );
+      },
+      15000,
+      200,
+    );
+    if (!ready) return null;
+    const ids = await dialog
+      .locator('a[href*="fbid="]')
+      .evaluateAll((links) => links.map((a) => new URL(a.href).searchParams.get("fbid")));
+    if (!candidate.photoIds.every((id) => ids.includes(id))) return null;
+    return { postUrl };
+  }
 
-		while (Date.now() - startedAt < timeoutMs) {
-			if (this.page.isClosed()) {
-				this.logger.warn("Halaman tertutup saat mencari permalink postingan.");
-				return null;
-			}
+  // JSON timeline dapat memuat creation_time berpresisi detik, tidak seperti tooltip menit.
+  async _readMasterTimelineCandidates() {
+    const scripts = await this.page
+      .locator('script[type="application/json"]')
+      .evaluateAll((nodes) =>
+        nodes
+          .map((node) => node.textContent || "")
+          .filter((text) => text.includes('"creation_time"') && text.includes('"permalink_url"')),
+      );
+    const candidates = [];
+    for (const script of scripts) {
+      try {
+        candidates.push(...readFacebookMasterCandidates(JSON.parse(script)));
+      } catch {
+        // Data yang bukan JSON lengkap tidak bisa menjadi bukti.
+      }
+    }
+    return candidates;
+  }
 
-			const hit = await this._scanForTarget(fingerprint, beforeLinks);
-			if (hit?.url) {
-				const cleaned = cleanFacebookPostUrl(hit.url);
-				if (cleaned) {
-					this.logger.success(`Permalink postingan ditemukan (${Math.round((Date.now() - startedAt) / 1000)}s).`);
-					return cleaned;
-				}
-				this.logger.warn(`Link ditemukan tetapi tidak valid untuk Facebook: ${hit.url}`);
-			}
-
-			// Artikel sudah cocok tetapi link timestamp belum ter-render.
-			// Coba ambil lewat menu Salin Tautan sebelum menunggu reload.
-			// Dibatasi supaya tidak membuka menu berulang-ulang setiap polling.
-			if (
-				hit?.matched &&
-				copyAttempts < 3 &&
-				Date.now() - lastCopyAttemptAt > 5000
-			) {
-				lastCopyAttemptAt = Date.now();
-				copyAttempts += 1;
-				const copied = await this._copyLinkFromMarkedArticle();
-				const cleaned = cleanFacebookPostUrl(copied);
-				if (cleaned) {
-					this.logger.success("Permalink diperoleh dari menu Salin Tautan.");
-					return cleaned;
-				}
-			}
-
-			const elapsed = Date.now() - startedAt;
-			if (elapsed - lastLogAt >= 5000) {
-				lastLogAt = elapsed;
-				this.logger.info(`Menunggu postingan baru ter-render... (${Math.round(elapsed / 1000)}s/${Math.round(timeoutMs / 1000)}s)`);
-			}
-
-			if (reloads < MAX_RELOADS && elapsed > RELOAD_AFTER_MS * (reloads + 1)) {
-				reloads += 1;
-				await this._reloadTimeline();
-				continue;
-			}
-
-			await this.engine.delay(POLL_INTERVAL_MS, POLL_INTERVAL_MS + 250);
-		}
-
-		this.logger.warn(
-			`Permalink postingan tidak ditemukan setelah ${Math.round(timeoutMs / 1000)}s.`,
-		);
-		return null;
-	}
-
-	/**
-	 * Fallback publik: ambil link dari artikel teratas lewat menu Salin Tautan.
-	 *
-	 * @returns {Promise<string|null>}
-	 */
-	async copyLinkFromLatestArticle() {
-		return this._copyLinkFromMarkedArticle(true);
-	}
-
-	/**
-	 * Scan DOM sekali. Fungsi berjalan di browser context.
-	 *
-	 * @param {string} fingerprint
-	 * @param {Set<string>} beforeLinks
-	 * @returns {Promise<{ matched: boolean, url: string|null }|null>}
-	 */
-	async _scanForTarget(fingerprint, beforeLinks) {
-		try {
-			return await this.page.evaluate(
-				({ fp, before, wantPhotos }) => {
-					const normalize = (value) =>
-						String(value || "")
-							.normalize("NFKC")
-							.toLowerCase()
-							.replace(/[^\p{L}\p{N}\s]/gu, " ")
-							.replace(/\s+/g, " ")
-							.trim();
-
-					const isPostHref = (href) => {
-						if (!/^https:\/\/(www|web|m)\.facebook\.com\//i.test(href)) return false;
-						if (/\/(groups|messages|notifications|friends|reels|watch|stories|marketplace|business)\//i.test(href)) {
-							return false;
-						}
-						if (/\/(posts|share\/p)\//i.test(href)) return true;
-						if (/\/photos\//i.test(href)) return true;
-						if (/\/permalink\.php/i.test(href) && /story_fbid=/i.test(href)) return true;
-						if (/\/photo(?:s)?\/?\?/i.test(href) && /fbid=/i.test(href)) return true;
-						return false;
-					};
-
-					const extractPostUrl = (article) => {
-						const scored = [];
-						for (const anchor of article.querySelectorAll("a[href]")) {
-							const href = anchor.href;
-							if (!isPostHref(href)) continue;
-							const label = (anchor.getAttribute("aria-label") || "").trim();
-							const text = (anchor.innerText || "").trim();
-							const isTime =
-								/^(just now|baru saja|\d+\s*(s|m|h|d|mnt|menit|jam|hari|dtk|detik))$/i.test(text) ||
-								/^(just now|baru saja)/i.test(label);
-							scored.push({ href, score: isTime ? 2 : 1 });
-						}
-						scored.sort((a, b) => b.score - a.score);
-						return scored[0]?.href || null;
-					};
-
-					const isFreshPost = (article) => {
-						for (const anchor of article.querySelectorAll("a[href]")) {
-							if (!isPostHref(anchor.href)) continue;
-							const text = (anchor.innerText || "").trim();
-							if (/^(just now|baru saja)\b/i.test(text)) return true;
-							if (/^\d+\s*(s|m|mnt|menit|dtk|detik)\b/i.test(text)) return true;
-						}
-						return false;
-					};
-
-					const articles = Array.from(document.querySelectorAll('div[role="article"]')).filter(
-						(article) => article.getClientRects().length > 0,
-					);
-
-					document
-						.querySelectorAll("[data-post-url-target]")
-						.forEach((element) => element.removeAttribute("data-post-url-target"));
-
-					if (fp) {
-						const matches = [];
-						for (const article of articles) {
-							const articleText = normalize(article.innerText || "");
-							if (!articleText.includes(fp)) continue;
-							const url = extractPostUrl(article);
-							// Lewati postingan lama yang teksnya kebetulan sama.
-							if (url && before.includes(url)) continue;
-							matches.push({
-								article,
-								url,
-								fresh: isFreshPost(article),
-							});
-						}
-						const selected = matches.find((item) => item.fresh) || matches[0] || null;
-						if (selected) {
-							selected.article.setAttribute("data-post-url-target", "1");
-							return { matched: true, url: selected.url };
-						}
-					}
-
-					if (wantPhotos) {
-						const freshArticles = [];
-						for (const article of articles.slice(0, 5)) {
-							const url = extractPostUrl(article);
-							if (!url || before.includes(url)) continue;
-							freshArticles.push({ article, url, isFresh: isFreshPost(article) });
-						}
-						const selected = freshArticles.find((item) => item.isFresh) || freshArticles[0] || null;
-						if (selected) {
-							selected.article.setAttribute("data-post-url-target", "1");
-							return { matched: true, url: selected.url };
-						}
-					}
-
-					return { matched: false, url: null };
-				},
-				{ fp: fingerprint, before: Array.from(beforeLinks), wantPhotos: !fingerprint },
-			);
-		} catch (error) {
-			// Biasanya terjadi saat halaman sedang navigasi/reload; polling berikutnya
-			// akan mencoba lagi. Jangan spam log tiap 700ms.
-			if (process.env.DEBUG === "true") {
-				this.logger.warn(`Gagal scan DOM postingan: ${error.message}`);
-			}
-			return null;
-		}
-	}
-
-	/**
-	 * Ambil link dari menu Share artikel yang sudah ditandai.
-	 * Scope ke artikel target supaya tidak salah mengambil postingan lain.
-	 *
-	 * @param {boolean} latestFallback
-	 * @returns {Promise<string|null>}
-	 */
-	async _copyLinkFromMarkedArticle(latestFallback = false) {
-		try {
-			let article = this.page.locator('[data-post-url-target="1"]').first();
-			if (!(await article.count().catch(() => 0))) {
-				if (!latestFallback) return null;
-				article = this.page.getByRole("article").filter({ visible: true }).first();
-			}
-			if (!(await article.count().catch(() => 0))) return null;
-
-			let shareButton = article
-				.getByRole("button", { name: SHARE_BUTTON_NAME })
-				.filter({ visible: true })
-				.first();
-
-			if (!(await shareButton.count().catch(() => 0)) || !(await shareButton.isVisible().catch(() => false))) {
-				shareButton = this.page
-					.getByRole("button", { name: SHARE_BUTTON_NAME })
-					.filter({ visible: true })
-					.first();
-			}
-
-			const shareReady = await shareButton
-				.waitFor({ state: "visible", timeout: 5000 })
-				.then(() => true)
-				.catch(() => false);
-			if (!shareReady) return null;
-
-			await this.engine.humanHover(shareButton);
-			await shareButton.click({ timeout: 3000 }).catch(async () => {
-				await shareButton.click({ force: true, timeout: 3000 }).catch(() => {});
-			});
-
-			const menu = this.page
-				.locator('div[role="dialog"], div[role="menu"]')
-				.filter({ visible: true })
-				.filter({ hasText: /copy link|salin tautan|salin link|share to a group|bagikan ke grup/i })
-				.last();
-
-			const menuReady = await menu
-				.waitFor({ state: "visible", timeout: 8000 })
-				.then(() => true)
-				.catch(() => false);
-			if (!menuReady) {
-				await this.page.keyboard.press("Escape").catch(() => {});
-				return null;
-			}
-
-			const copyButton = menu
-				.locator('[role="menuitem"], [role="button"], [role="listitem"]')
-				.filter({ hasText: /copy link|salin tautan|salin link/i })
-				.first();
-
-			const copyReady = await copyButton
-				.waitFor({ state: "visible", timeout: 8000 })
-				.then(() => true)
-				.catch(() => false);
-			if (!copyReady) {
-				await this.page.keyboard.press("Escape").catch(() => {});
-				return null;
-			}
-
-			await copyButton.click({ timeout: 3000 }).catch(async () => {
-				await copyButton.click({ force: true, timeout: 3000 }).catch(() => {});
-			});
-			await this.engine.delay(500, 900);
-
-			const copied = await this._readClipboard();
-			await this.page.keyboard.press("Escape").catch(() => {});
-			if (copied && isFacebookPostUrl(copied)) return copied;
-			return null;
-		} catch (error) {
-			this.logger.warn(`Gagal mengambil link lewat Salin Tautan: ${error.message}`);
-			await this.page.keyboard.press("Escape").catch(() => {});
-			return null;
-		}
-	}
-
-	async _readClipboard() {
-		try {
-			await this.page.bringToFront().catch(() => {});
-			return await this.page.evaluate(async () => {
-				try {
-					return await navigator.clipboard.readText();
-				} catch {
-					return null;
-				}
-			});
-		} catch {
-			return null;
-		}
-	}
-
-	async _reloadTimeline() {
-		this.logger.warn("Postingan baru belum muncul. Reload timeline (dibatasi, bukan spam refresh)...");
-		await this.page
-			.reload({ waitUntil: "domcontentloaded", timeout: 30000 })
-			.catch(() => {});
-		await this.page
-			.waitForSelector('div[role="main"]', { timeout: 15000, state: "visible" })
-			.catch(() => {});
-		await this.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-		await this.engine.delay(1200, 2000);
-	}
+  async _resolveMasterByTimeLink(options) {
+    try {
+      const timeout = options.timeoutMs || DEFAULT_TIMEOUT_MS;
+      const end = Date.now() + timeout;
+      // Composer tertutup tidak selalu memperbarui timeline; reload ini hanya membaca profil.
+      await this.page.reload({ waitUntil: "domcontentloaded" });
+      while (Date.now() < end && !this.page.isClosed()) {
+        const candidate = await this._findMasterTimeCandidate(options);
+        if (candidate) {
+          // Facebook dapat membuang spasi tepi; isi selain whitespace tepi tetap harus sama.
+          const expectedText = options.text.trim();
+          const records = (await this._readMasterTimelineCandidates())
+            .filter(
+              (record) =>
+                record.actor === options.expectedActor &&
+                typeof record.text === "string" &&
+                record.text.trim() === expectedText,
+            )
+            .map((record) => ({ ...record, text: record.text.trim() }));
+          const unique = new Map();
+          for (const record of records) {
+            const key = JSON.stringify(record);
+            unique.set(key, record);
+          }
+          const proof = findProvenMaster([...unique.values()], {
+            actor: options.expectedActor,
+            text: expectedText,
+            publishStartedAt: options.publishStartedAt,
+            observedAt: Date.now(),
+            beforePostIds: [],
+          });
+          const result = await this._openMasterTimeCandidate(options, candidate);
+          if (!result?.postUrl) return null;
+          const alreadyPresent = (options.beforeLinks || []).some(
+            (url) => postIdentity(url) === postIdentity(result.postUrl),
+          );
+          if (alreadyPresent) return null;
+          if (proof && postIdentity(proof.postUrl) === postIdentity(result.postUrl)) {
+            return result.postUrl;
+          }
+          return null;
+        }
+        await this.engine.delay(POLL_INTERVAL_MS);
+      }
+    } catch (error) {
+      this.logger.warn(`Tidak dapat memastikan permalink master: ${error.message}`);
+    }
+    return null;
+  }
 }
 
-module.exports = PostUrlResolver;
-module.exports.normalizeForMatch = normalizeForMatch;
-module.exports.buildFingerprint = buildFingerprint;
+module.exports = Object.assign(PostUrlResolver, { normalizeForMatch });

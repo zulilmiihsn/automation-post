@@ -1,8 +1,8 @@
-const cron = require('node-cron');
-const Logger = require('../utils/logger');
+const cron = require("node-cron");
+const Logger = require("../utils/logger");
 
 // Logger methods are instance-based; use a module-scoped instance.
-const logger = new Logger('SCHEDULER');
+const logger = new Logger("SCHEDULER");
 
 /**
  * SchedulerService - Cron-based automation scheduler.
@@ -23,14 +23,14 @@ class SchedulerService {
     this._started = true;
 
     try {
-      const DataService = require('../web/services/dataService');
+      const DataService = require("../web/services/dataService");
       const schedules = DataService.getSchedules();
       for (const sched of schedules) {
         if (sched.enabled) {
           this._registerJob(sched);
         }
       }
-      logger.info(`Started with ${schedules.filter(s => s.enabled).length} active schedule(s)`);
+      logger.info(`Started with ${schedules.filter((s) => s.enabled).length} active schedule(s)`);
     } catch (err) {
       logger.error(`Failed to start: ${err.message}`);
     }
@@ -49,12 +49,15 @@ class SchedulerService {
       return;
     }
 
-    const task = cron.schedule(sched.cron_expr, () => {
-      this._executeSchedule(sched);
-    }, {
-      scheduled: true,
-      timezone: 'Asia/Jakarta',
-    });
+    const task = cron.schedule(
+      sched.cron_expr,
+      () => {
+        this._executeSchedule(sched);
+      },
+      {
+        timezone: "Asia/Jakarta",
+      },
+    );
 
     this._jobs.set(sched.id, task);
     logger.info(`Registered schedule ${sched.id}: "${sched.name}" [${sched.cron_expr}]`);
@@ -67,44 +70,46 @@ class SchedulerService {
     logger.info(`Executing schedule ${sched.id}: "${sched.name}" (mode: ${sched.mode})`);
 
     try {
-      const DataService = require('../web/services/dataService');
-      const QueueService = require('../web/services/queueService');
+      const ds = require("../web/services/dataService");
+      const QueueService = require("../web/services/queueService");
 
       // Notify before execution
       try {
-        DataService.addNotification({
-          type: 'info',
-          title: 'Scheduled Automation Starting',
+        ds.addNotification({
+          type: "info",
+          title: "Scheduled Automation Starting",
           message: `Running "${sched.name}" (${sched.mode}) as scheduled.`,
         });
-      } catch { /* non-critical */ }
+      } catch {
+        /* non-critical */
+      }
 
       // Trigger automation
-      const queue = QueueService.getQueue(sched.mode === 'full' ? 'all' : sched.mode);
+      const queue = QueueService.getQueue(sched.mode === "full" ? "all" : sched.mode);
       let started;
-      if (sched.mode === 'sundul') {
-        let accountName = 'Semua Akun Aktif';
+      if (sched.mode === "sundul") {
+        let accountName = "Semua Akun Aktif";
         let profileDir = null;
         if (sched.account_id) {
-          const path = require('node:path');
-          const accounts = await DataService.getAccounts();
-          const account = accounts.find(item => item.id === sched.account_id);
+          const path = require("node:path");
+          const accounts = await ds.getAccounts();
+          const account = accounts.find((item) => item.id === sched.account_id);
           if (!account || !account.isActive || !account.linked) {
             throw new Error(`Akun sundul ${sched.account_id} tidak aktif atau belum tertaut`);
           }
           accountName = account.fbName || account.name;
-          profileDir = path.join(__dirname, '../..', account.profile);
+          profileDir = path.join(__dirname, "../..", account.profile);
         }
-        started = queue.startSundul('auto', accountName, profileDir, sched.account_id || null);
+        started = queue.startSundul("auto", accountName, profileDir, sched.account_id || null);
       } else {
         started = queue.startFullAutomation(sched.mode, sched.account_id || null);
       }
 
       if (!started) {
         logger.warn(`Could not start schedule ${sched.id} - another process is running`);
-        DataService.addNotification({
-          type: 'warning',
-          title: 'Schedule Skipped',
+        ds.addNotification({
+          type: "warning",
+          title: "Schedule Skipped",
           message: `"${sched.name}" was skipped because another automation is running.`,
         });
         return;
@@ -112,30 +117,34 @@ class SchedulerService {
 
       // Listen for completion. Queue emits the child outcome so schedules
       // are not marked successful when the child exits non-zero or is stopped.
-      queue.once('done', (outcome) => {
+      queue.once("done", (outcome) => {
         try {
           const ok = Boolean(outcome && outcome.success);
-          DataService.markScheduleRun(sched.id, ok ? 'success' : 'failed');
-          DataService.addNotification({
-            type: ok ? 'success' : 'error',
-            title: ok ? 'Scheduled Automation Complete' : 'Scheduled Automation Failed',
+          ds.markScheduleRun(sched.id, ok ? "success" : "failed");
+          ds.addNotification({
+            type: ok ? "success" : "error",
+            title: ok ? "Scheduled Automation Complete" : "Scheduled Automation Failed",
             message: ok
               ? `"${sched.name}" finished successfully.`
-              : `"${sched.name}" failed (exit: ${outcome?.code ?? 'unknown'}).`,
+              : `"${sched.name}" failed (exit: ${outcome?.code ?? "unknown"}).`,
           });
-        } catch { /* non-critical */ }
+        } catch {
+          /* non-critical */
+        }
       });
     } catch (err) {
       logger.error(`Error executing schedule ${sched.id}: ${err.message}`);
       try {
-        const DataService = require('../web/services/dataService');
-        DataService.markScheduleRun(sched.id, 'failed');
-        DataService.addNotification({
-          type: 'error',
-          title: 'Schedule Failed',
+        const dataService = require("../web/services/dataService");
+        dataService.markScheduleRun(sched.id, "failed");
+        dataService.addNotification({
+          type: "error",
+          title: "Schedule Failed",
           message: `"${sched.name}" failed: ${err.message}`,
         });
-      } catch { /* non-critical */ }
+      } catch {
+        /* non-critical */
+      }
     }
   }
 
@@ -166,12 +175,12 @@ class SchedulerService {
    * Stop all scheduled jobs.
    */
   stop() {
-    for (const [id, job] of this._jobs) {
+    for (const job of this._jobs.values()) {
       job.stop();
     }
     this._jobs.clear();
     this._started = false;
-    logger.info('Stopped all schedules');
+    logger.info("Stopped all schedules");
   }
 
   /**

@@ -1,0 +1,98 @@
+const MarketplaceService = require("../src/services/marketplace");
+
+function setup({ groupVisible = true } = {}) {
+  const next = { click: jest.fn().mockResolvedValue() };
+  const publish = {
+    waitFor: jest.fn().mockResolvedValue(),
+    isDisabled: jest.fn().mockResolvedValue(false),
+    click: jest.fn().mockResolvedValue(),
+  };
+  const checkbox = { waitFor: jest.fn() };
+  if (groupVisible) checkbox.waitFor.mockResolvedValue();
+  else checkbox.waitFor.mockRejectedValue(new Error("timeout"));
+  const page = {
+    url: jest.fn().mockReturnValue("https://facebook.com/create"),
+    waitForFunction: jest.fn().mockResolvedValue(),
+    locator: jest.fn((selector) =>
+      selector.includes("checkbox")
+        ? { first: () => checkbox }
+        : { filter: ({ hasText }) => ({ first: () => (hasText.test("Next") ? next : publish) }) },
+    ),
+  };
+  const service = new MarketplaceService(page);
+  service.logger = { info: jest.fn(), warn: jest.fn(), method: jest.fn() };
+  service.checkLimit = jest.fn().mockResolvedValue();
+  service.engine.delay = jest.fn().mockResolvedValue();
+  service.selectGroups = jest.fn().mockRejectedValue(new Error("STOP_BEFORE_PUBLISH"));
+  return { service, page, next, publish, checkbox };
+}
+
+test("waits for publish and group controls before selecting groups", async () => {
+  const { service, next, publish, checkbox } = setup();
+  await expect(service.finalize("berau", 20)).rejects.toThrow("STOP_BEFORE_PUBLISH");
+  expect(next.click).toHaveBeenCalledWith({ timeout: 5000 });
+  expect(publish.waitFor).toHaveBeenCalledWith({ state: "visible", timeout: 10000 });
+  expect(checkbox.waitFor).toHaveBeenCalledWith({ state: "visible", timeout: 5000 });
+  expect(checkbox.waitFor.mock.invocationCallOrder[0]).toBeLessThan(
+    service.selectGroups.mock.invocationCallOrder[0],
+  );
+});
+
+test("stops before publishing when group controls do not appear", async () => {
+  const { service, publish } = setup({ groupVisible: false });
+  await expect(service.finalize("berau", 20)).rejects.toThrow("timeout");
+  expect(service.selectGroups).not.toHaveBeenCalled();
+  expect(publish.click).not.toHaveBeenCalled();
+});
+
+test("does not retry Publish through Enter or DOM when the click fails", async () => {
+  const { service, page, publish } = setup();
+  page.keyboard = { press: jest.fn() };
+  publish.evaluate = jest.fn();
+  publish.click.mockRejectedValue(new Error("timeout"));
+  await expect(service.finalize()).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
+  expect(publish.click).toHaveBeenCalledTimes(1);
+  expect(page.keyboard.press).not.toHaveBeenCalled();
+  expect(publish.evaluate).not.toHaveBeenCalled();
+});
+
+test("waits for a Facebook response after clicking and checks limits without a fixed delay", async () => {
+  const { service, page, publish } = setup();
+  await service.finalize();
+  expect(publish.click).toHaveBeenCalledTimes(1);
+  expect(page.waitForFunction).toHaveBeenCalledWith(
+    expect.any(Function),
+    "https://facebook.com/create",
+    { timeout: 30000 },
+  );
+  expect(service.publishResponseUnverified).toBe(false);
+  expect(service.checkLimit).toHaveBeenCalledWith({ wait: false });
+  expect(service.engine.delay).not.toHaveBeenCalled();
+});
+
+test("marks response unverified if Facebook does not respond, without clicking again", async () => {
+  const { service, page, publish } = setup();
+  page.waitForFunction.mockRejectedValue(new Error("timeout"));
+  await service.finalize();
+  expect(service.publishResponseUnverified).toBe(true);
+  expect(service.logger.warn).toHaveBeenCalledWith(
+    expect.stringContaining("antrean akun akan dihentikan"),
+  );
+  expect(publish.click).toHaveBeenCalledTimes(1);
+  expect(service.checkLimit).toHaveBeenCalledWith({ wait: false });
+});
+
+test("stops without retry if the limit check fails after Publish", async () => {
+  const { service, publish } = setup();
+  service.checkLimit.mockRejectedValue(new Error("execution context was destroyed"));
+  await expect(service.finalize()).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
+  expect(publish.click).toHaveBeenCalledTimes(1);
+  expect(service.checkLimit).toHaveBeenCalledTimes(1);
+});
+
+test("does not click a disabled Publish button", async () => {
+  const { service, publish } = setup();
+  publish.isDisabled.mockResolvedValue(true);
+  await expect(service.finalize()).rejects.toThrow("Tombol Terbitkan nonaktif");
+  expect(publish.click).not.toHaveBeenCalled();
+});
