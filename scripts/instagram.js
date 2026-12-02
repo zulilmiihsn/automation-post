@@ -87,9 +87,10 @@ async function main() {
     return;
   }
 
+  const accounts = DataService.listInstagramAccounts();
   const account = args.accountId
     ? DataService.getInstagramAccount(args.accountId)
-    : DataService.listInstagramAccounts().find((item) => item.linked);
+    : accounts.find((item) => item.linked) || (args.dryRun ? accounts[0] : null);
   if (args.accountId && !account)
     throw new Error(`Akun Instagram ${args.accountId} tidak ditemukan.`);
   if (!account) throw new Error("Belum ada akun Instagram. Tambah akun di dashboard Instagram.");
@@ -97,7 +98,7 @@ async function main() {
 
   if (args.login) {
     try {
-      const result = await loginInstagram({ profileDir });
+      const result = await loginInstagram({ profileDir, log: logger });
       DataService.markInstagramAccountLogin(account.id, { username: result.username });
       logger.success(
         `Akun ${account.name} tersimpan${result.username ? ` (@${result.username})` : ""}.`,
@@ -109,7 +110,8 @@ async function main() {
     return;
   }
 
-  if (!account.linked) throw new Error(`Akun ${account.name} belum login. Login dulu.`);
+  if (!args.dryRun && !account.linked)
+    throw new Error(`Akun ${account.name} belum login. Login dulu.`);
 
   const listings = await DataService.getListings();
   const selected = selectListingsForInstagram(listings, {

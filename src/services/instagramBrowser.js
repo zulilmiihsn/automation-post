@@ -79,10 +79,18 @@ function normalizeInstagramThreadUrl(raw) {
   }
 }
 
-async function isInstagramLoggedIn(page) {
+/**
+ * @param {any} page
+ * @param {(probe: {status: number, finalUrl: string, pageUrl: string}) => void} [onProbe]
+ */
+async function isInstagramLoggedIn(page, onProbe = null) {
   const response = await page.context().request.get("https://www.instagram.com/accounts/edit/");
-  if (!response || response.status() !== 200) return false;
-  return !isInstagramLoginUrl(response.url());
+  const status = response ? response.status() : 0;
+  const finalUrl = response ? response.url() : "";
+  const pageUrl = typeof page.url === "function" ? page.url() : "";
+  const loggedIn = status === 200 && !isInstagramLoginUrl(finalUrl);
+  if (typeof onProbe === "function") onProbe({ status, finalUrl, pageUrl });
+  return loggedIn;
 }
 
 async function getInstagramUsername(page) {
@@ -100,17 +108,30 @@ async function getInstagramUsername(page) {
   return String(username);
 }
 
-async function waitForInstagramLogin(page, { timeoutMs = LOGIN_TIMEOUT_MS } = {}) {
+/**
+ * @param {any} page
+ * @param {{timeoutMs?: number, log?: any}} options
+ */
+async function waitForInstagramLogin(page, { timeoutMs = LOGIN_TIMEOUT_MS, log = null } = {}) {
   const deadline = Date.now() + Math.max(1000, timeoutMs);
+  let checks = 0;
   while (Date.now() < deadline) {
-    if (await isInstagramLoggedIn(page)) return getInstagramUsername(page);
+    const probe =
+      log && checks % 5 === 0
+        ? (info) =>
+            log.info(
+              `Cek login #${checks}: HTTP ${info.status}, redirect=${info.finalUrl || "-"}, halaman=${info.pageUrl || "-"}`,
+            )
+        : null;
+    if (await isInstagramLoggedIn(page, probe)) return getInstagramUsername(page);
+    checks += 1;
     await page.waitForTimeout(2000);
   }
   throw new Error("Login Instagram tidak terdeteksi dalam batas waktu.");
 }
 
-/** @param {{profileDir?: string, timeoutMs?: number}} options */
-async function loginInstagram({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS } = {}) {
+/** @param {{profileDir?: string, timeoutMs?: number, log?: any}} options */
+async function loginInstagram({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS, log = null } = {}) {
   if (!profileDir) throw new Error("Profile directory Instagram wajib diisi.");
   const browser = new BrowserManager({
     accountName: "INSTAGRAM",
@@ -120,7 +141,7 @@ async function loginInstagram({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS } = {})
   try {
     page = await browser.init({ headless: false });
     await page.goto(INSTAGRAM_URL, { waitUntil: "domcontentloaded" });
-    const username = await waitForInstagramLogin(page, { timeoutMs });
+    const username = await waitForInstagramLogin(page, { timeoutMs, log });
     return { success: true, username };
   } finally {
     if (browser) await browser.close().catch(() => {});
