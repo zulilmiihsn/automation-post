@@ -10,6 +10,8 @@ const ThreadsStore = require("./threadsStore");
 const ThreadsSearchStore = require("./threadsSearchStore");
 const ThreadsAgentStore = require("./threadsAgentStore");
 const ThreadsScheduleStore = require("./threadsScheduleStore");
+const InstagramStore = require("./instagramStore");
+const InstagramScheduleStore = require("./instagramScheduleStore");
 const WorkspaceDataService = require("./workspaceDataService");
 
 /**
@@ -27,6 +29,8 @@ const WorkspaceDataService = require("./workspaceDataService");
  *   typeof ThreadsSearchStore &
  *   typeof ThreadsAgentStore &
  *   typeof ThreadsScheduleStore &
+ *   typeof InstagramStore &
+ *   typeof InstagramScheduleStore &
  *   typeof WorkspaceDataService} DataServiceFacade
  */
 
@@ -44,6 +48,8 @@ const DataService = Object.assign(
   ThreadsSearchStore,
   ThreadsAgentStore,
   ThreadsScheduleStore,
+  InstagramStore,
+  InstagramScheduleStore,
   WorkspaceDataService,
 );
 

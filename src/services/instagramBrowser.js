@@ -1,0 +1,283 @@
+const path = require("node:path");
+const BrowserManager = require("../core/browserManager");
+
+const INSTAGRAM_URL = "https://www.instagram.com/";
+const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
+const PROFILE_TIMEOUT_MS = 30_000;
+
+const SELECTORS = {
+  create: [
+    'a[aria-label="Create"]',
+    'a[aria-label="New post"]',
+    'div[role="button"]:has-text("Create")',
+  ],
+  fileInput: 'input[type="file"][accept*="image"]',
+  next: [
+    'button:has-text("Next")',
+    'button:has-text("Lanjut")',
+    'div[role="button"]:has-text("Next")',
+  ],
+  caption: [
+    'textarea[aria-label*="caption" i]',
+    'textarea[aria-label*="description" i]',
+    'textarea[placeholder*="caption" i]',
+  ],
+  share: [
+    'button:has-text("Share")',
+    'button:has-text("Bagikan")',
+    'div[role="button"]:has-text("Share")',
+  ],
+  postLink: 'a[href^="/p/"], a[href^="/reel/"]',
+  threadRow: 'a[href^="/direct/t/"]',
+  composer: ['textarea[aria-label*="message" i]', 'div[contenteditable="true"][role="textbox"]'],
+};
+
+function isInstagramUrl(raw) {
+  try {
+    const url = new URL(String(raw || ""));
+    if (url.protocol !== "https:") return false;
+    return /(^|\.)instagram\.com$/i.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isInstagramLoginUrl(raw) {
+  try {
+    const url = new URL(String(raw || ""));
+    return (
+      /(^|\.)instagram\.com$/i.test(url.hostname) &&
+      /(?:^|\/)(?:login|accounts\/login|challenge)(?:\/|$)/i.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function normalizeInstagramPostUrl(raw, username = "") {
+  try {
+    const url = new URL(String(raw || ""), INSTAGRAM_URL);
+    if (!isInstagramUrl(url.toString())) return null;
+    const match = url.pathname.match(/^\/(?:p|reel)\/([A-Za-z0-9_-]+)/);
+    if (!match) return null;
+    const owner = username ? `/${String(username).replace(/[^a-z0-9._]/gi, "")}` : "";
+    return `https://www.instagram.com${owner}/${url.pathname.startsWith("/reel/") ? "reel" : "p"}/${match[1]}/`;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeInstagramThreadUrl(raw) {
+  try {
+    const url = new URL(String(raw || ""), INSTAGRAM_URL);
+    if (!isInstagramUrl(url.toString())) return null;
+    const match = url.pathname.match(/^\/direct\/t\/([A-Za-z0-9_-]+)/);
+    if (!match) return null;
+    return `https://www.instagram.com/direct/t/${match[1]}/`;
+  } catch {
+    return null;
+  }
+}
+
+async function isInstagramLoggedIn(page) {
+  const response = await page.context().request.get("https://www.instagram.com/accounts/edit/");
+  if (!response || response.status() !== 200) return false;
+  return !isInstagramLoginUrl(response.url());
+}
+
+async function getInstagramUsername(page) {
+  const username = await page.evaluate(() => {
+    const link = Array.from(document.querySelectorAll("a[href]")).find((node) => {
+      const label =
+        `${node.getAttribute("aria-label") || ""} ${node.textContent || ""}`.toLowerCase();
+      const href = node.getAttribute("href") || "";
+      return label.includes("profile") && /^\/[a-z0-9._]{1,30}\/?$/.test(href);
+    });
+    return link ? link.getAttribute("href").replace(/^\/|\/$/g, "") : null;
+  });
+  if (!username || !/^[a-z0-9._]{1,30}$/i.test(String(username)))
+    throw new Error("Username Instagram tidak ditemukan atau tidak unik.");
+  return String(username);
+}
+
+async function waitForInstagramLogin(page, { timeoutMs = LOGIN_TIMEOUT_MS } = {}) {
+  const deadline = Date.now() + Math.max(1000, timeoutMs);
+  while (Date.now() < deadline) {
+    if (await isInstagramLoggedIn(page)) return getInstagramUsername(page);
+    await page.waitForTimeout(2000);
+  }
+  throw new Error("Login Instagram tidak terdeteksi dalam batas waktu.");
+}
+
+/** @param {{profileDir?: string, timeoutMs?: number}} options */
+async function loginInstagram({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS } = {}) {
+  if (!profileDir) throw new Error("Profile directory Instagram wajib diisi.");
+  const browser = new BrowserManager({
+    accountName: "INSTAGRAM",
+    userDataDir: path.resolve(String(profileDir)),
+  });
+  let page;
+  try {
+    page = await browser.init({ headless: false });
+    await page.goto(INSTAGRAM_URL, { waitUntil: "domcontentloaded" });
+    const username = await waitForInstagramLogin(page, { timeoutMs });
+    return { success: true, username };
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
+/** @param {{profileDir?: string, headless?: boolean, accountName?: string}} options */
+async function openInstagramSession({
+  profileDir,
+  headless = false,
+  accountName = "Instagram",
+} = {}) {
+  if (!profileDir) throw new Error("Profile directory Instagram wajib diisi.");
+  const browser = new BrowserManager({
+    accountName: String(accountName),
+    userDataDir: path.resolve(String(profileDir)),
+  });
+  const page = await browser.init({ headless });
+  try {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: "https://www.instagram.com",
+    });
+  } catch {}
+  return { browser, page };
+}
+
+async function clickFirst(page, selectors) {
+  for (const selector of selectors) {
+    const locator = page.locator(selector).first();
+    if (locator && (await locator.count()) > 0) {
+      await locator.click();
+      return selector;
+    }
+  }
+  throw new Error(`Elemen Instagram tidak ditemukan: ${selectors.join(" | ")}`);
+}
+
+async function collectProfilePostLinks(page, username, { timeoutMs = PROFILE_TIMEOUT_MS } = {}) {
+  const profileUrl = `https://www.instagram.com/${username}/`;
+  await page.goto(profileUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+  await page.waitForTimeout(1200);
+  const hrefs = await page
+    .locator(SELECTORS.postLink)
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")).filter(Boolean));
+  return hrefs.map((href) => normalizeInstagramPostUrl(href, username)).filter(Boolean);
+}
+
+/**
+ * @param {any} page
+ * @param {{caption?: string, imagePath?: string, username?: string, log?: any}} options
+ */
+async function publishInstagramPost(page, { caption, imagePath, username, log = null } = {}) {
+  if (!(await isInstagramLoggedIn(page))) throw new Error("Sesi Instagram tidak valid.");
+  if (!imagePath) throw new Error("Instagram feed memerlukan gambar.");
+  const text = String(caption || "").trim();
+  if (!text || text.length > 2200) throw new Error("Caption Instagram tidak valid.");
+
+  const baseline = username ? await collectProfilePostLinks(page, username).catch(() => []) : [];
+
+  await page.goto(INSTAGRAM_URL, { waitUntil: "domcontentloaded" });
+  await clickFirst(page, SELECTORS.create);
+  const fileInput = page.locator(SELECTORS.fileInput).first();
+  if ((await fileInput.count()) === 0) throw new Error("Input gambar Instagram tidak ditemukan.");
+  await fileInput.setInputFiles(path.resolve(String(imagePath)));
+  await page.waitForTimeout(1500);
+
+  // Instagram menampilkan 1-2 layar pratinjau sebelum caption.
+  for (let step = 0; step < 3; step += 1) {
+    const captionBox = page.locator(SELECTORS.caption.join(", ")).first();
+    if ((await captionBox.count()) > 0) break;
+    try {
+      await clickFirst(page, SELECTORS.next);
+      await page.waitForTimeout(700);
+    } catch {
+      break;
+    }
+  }
+
+  const captionBox = page.locator(SELECTORS.caption.join(", ")).first();
+  if ((await captionBox.count()) === 0) throw new Error("Kolom caption Instagram tidak ditemukan.");
+  await captionBox.click();
+  await page.keyboard.insertText(text);
+  const currentValue = await captionBox.inputValue();
+  if (String(currentValue || "").trim() !== text)
+    throw new Error("Caption tidak sesuai setelah diketik; submit dibatalkan.");
+
+  await clickFirst(page, SELECTORS.share);
+  if (log && typeof log.info === "function") log.info("Share Instagram diklik; menunggu bukti.");
+
+  if (!username) {
+    return { status: "unverified", reason: "Username sesi tidak tersedia untuk verifikasi." };
+  }
+  const deadline = Date.now() + PROFILE_TIMEOUT_MS;
+  let postUrl = null;
+  while (Date.now() < deadline && !postUrl) {
+    await page.waitForTimeout(3000);
+    const links = await collectProfilePostLinks(page, username).catch(() => []);
+    postUrl = links.find((link) => !baseline.includes(link)) || null;
+  }
+  if (!postUrl) {
+    return {
+      status: "unverified",
+      reason: "Share diklik tetapi permalink baru tidak ditemukan di profil.",
+    };
+  }
+  return { status: "published", postUrl };
+}
+
+function parseCount(text) {
+  const raw = String(text || "").toLowerCase();
+  const value = raw.replace(/[^\d.,]/g, "");
+  if (!value) return null;
+  let normalized = value;
+  if (/^\d{1,3}(\.\d{3})+$/.test(value)) normalized = value.replace(/\./g, "");
+  else if (value.includes(",")) normalized = value.replace(/\./g, "").replace(",", ".");
+  const number = Number(normalized);
+  if (!Number.isFinite(number)) return null;
+  const multiplier = /(?:rb|ribu|k)\b/.test(raw) ? 1000 : 1;
+  return Math.round(number * multiplier);
+}
+
+async function readInstagramMetrics(page, postUrl) {
+  const url = normalizeInstagramPostUrl(postUrl);
+  if (!url) throw new Error("URL postingan Instagram tidak valid.");
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  const counts = await page.evaluate(() => {
+    const buttons = Array.from(document.querySelectorAll("button"));
+    const find = (word) => {
+      const node = buttons.find((item) =>
+        `${item.getAttribute("aria-label") || ""}`.toLowerCase().includes(word),
+      );
+      return node ? node.textContent || "" : "";
+    };
+    return { likes: find("like"), comments: find("comment") };
+  });
+  const likes = parseCount(counts.likes);
+  const comments = parseCount(counts.comments);
+  if (likes === null || comments === null)
+    throw new Error("Jumlah like/komentar tidak terbaca dengan pasti.");
+  return { likes, comments };
+}
+
+module.exports = {
+  INSTAGRAM_URL,
+  SELECTORS,
+  clickFirst,
+  collectProfilePostLinks,
+  getInstagramUsername,
+  isInstagramLoggedIn,
+  isInstagramLoginUrl,
+  isInstagramUrl,
+  loginInstagram,
+  normalizeInstagramPostUrl,
+  normalizeInstagramThreadUrl,
+  openInstagramSession,
+  parseCount,
+  publishInstagramPost,
+  readInstagramMetrics,
+  waitForInstagramLogin,
+};

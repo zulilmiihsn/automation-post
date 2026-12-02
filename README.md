@@ -18,7 +18,7 @@ An autonomous social commerce & growth orchestration engine built with **Playwri
 
 ## Overview
 
-**Automation Post** is a fullstack automation platform designed to manage high-volume multi-account Facebook Marketplace listings, automated group broadcasting, auto-bumping (_sundul_), Messenger chat reply/follow-up, Threads publishing/engagement, and AI-generated dynamic copywriting with anti-bot stealth protection and fail-closed safety guards.
+**Automation Post** is a fullstack automation platform designed to manage high-volume multi-account Facebook Marketplace listings, automated group broadcasting, auto-bumping (_sundul_), Messenger chat reply/follow-up, Threads and Instagram publishing/engagement, and AI-generated dynamic copywriting with anti-bot stealth protection and fail-closed safety guards.
 
 ## Quick start
 
@@ -41,6 +41,7 @@ Run all checks with `pnpm run check`. CI runs the same command on pushes to `mai
 - **Multi-Provider AI Agent**: Contextual copywriting, listing classification, reply drafting, and agent planning via Groq API or NVIDIA NIM (`AI_PROVIDER=groq|nvidia`).
 - **Modular Orchestrator**: Separated per-mode runners (`src/core/orchestrator/`) covering Marketplace, Viral Share, Comment Attack, and Chat polling with resumable checkpoints and circuit-breaker health monitoring.
 - **Threads Publisher & Agent**: Local Threads browser automation plus a standalone Cloudflare Workers (`workers/threads-publisher`) publisher backed by D1, R2, and Cron.
+- **Instagram Browser Channel**: Playwright-based posting, one-shot scheduling, DM reply/follow-up, and public insight capture for personal and business accounts (`docs/instagram-browser.md`).
 - **Intelligent Sundul & Scheduler**: Configurable cron-based auto-bump engine with per-account daily budgets and quiet hours.
 - **React 19 Operator Dashboard**: Live execution console, analytics charts, dynamic attribute editor, chat inbox, Threads manager, and media gallery.
 - **Comprehensive Test & Quality Suite**: Jest + Supertest end-to-end coverage, ESLint, Prettier, and TypeScript `checkJs` static type-checking.

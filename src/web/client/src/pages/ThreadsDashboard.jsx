@@ -13,6 +13,7 @@ const modeLabels = {
   comment: "komentar Facebook",
   sundul: "sundul",
   threads: "Threads",
+  instagram: "Instagram",
   chat: "chat",
   agent: "agent Facebook",
   scraper: "scraper",

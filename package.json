@@ -21,7 +21,9 @@
     "agent:groq": "node scripts/groqFbAgent.js",
     "harness:project": "node scripts/project-harness.js",
     "threads:login": "node scripts/threads.js --login",
-    "threads:post": "node scripts/threads.js"
+    "threads:post": "node scripts/threads.js",
+    "instagram:login": "node scripts/instagram.js --login",
+    "instagram:post": "node scripts/instagram.js"
   },
   "keywords": [],
   "author": "",

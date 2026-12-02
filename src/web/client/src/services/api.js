@@ -1,3 +1,17 @@
+async function instagramRequest(path, options = {}) {
+  const res = await fetch(`/api/instagram${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const failure = new Error(err.error || "Instagram request failed");
+    failure.code = err.code;
+    throw failure;
+  }
+  return res.json();
+}
+
 export const api = {
   getAutomationStatus: async (signal) => {
     const response = await fetch("/api/automation-status", { signal });
@@ -9,6 +23,7 @@ export const api = {
       "isRunningComment",
       "isRunningSundul",
       "isRunningThreads",
+      "isRunningInstagram",
       "isRunningChat",
       "isRunningAgent",
       "isRunningScraper",
@@ -445,6 +460,56 @@ export const api = {
     }
     return res.json();
   },
+
+  // --- Instagram channel ---
+  getInstagramAccounts: () => instagramRequest("/accounts"),
+  createInstagramAccount: (data) =>
+    instagramRequest("/accounts", { method: "POST", body: JSON.stringify(data) }),
+  deleteInstagramAccount: (id) =>
+    instagramRequest(`/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  loginInstagramAccount: (accountId) =>
+    fetch("/api/instagram/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(accountId ? { accountId } : {}),
+    }).then(async (res) => {
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Login gagal");
+      return res.json();
+    }),
+  runInstagram: (data = {}) =>
+    fetch("/api/instagram/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }).then(async (res) => {
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Run gagal");
+      return res.json();
+    }),
+  getInstagramPreview: (listingId) =>
+    instagramRequest(`/preview?listingId=${encodeURIComponent(listingId)}`),
+  getInstagramPosts: (accountId) =>
+    instagramRequest(accountId ? `/posts?accountId=${encodeURIComponent(accountId)}` : "/posts"),
+  getInstagramSchedules: (accountId) =>
+    instagramRequest(`/schedules?accountId=${encodeURIComponent(accountId)}`),
+  createInstagramSchedule: (data) =>
+    instagramRequest("/schedules", { method: "POST", body: JSON.stringify(data) }),
+  cancelInstagramSchedule: (id) =>
+    instagramRequest(`/schedules/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  getInstagramAnalytics: (accountId) =>
+    instagramRequest(
+      accountId ? `/analytics?accountId=${encodeURIComponent(accountId)}` : "/analytics",
+    ),
+  captureInstagramMetrics: (data) =>
+    instagramRequest("/metrics/capture", { method: "POST", body: JSON.stringify(data) }),
+  getInstagramThreads: (accountId) =>
+    instagramRequest(
+      accountId ? `/threads?accountId=${encodeURIComponent(accountId)}` : "/threads",
+    ),
+  getInstagramMessages: (key) => instagramRequest(`/threads/${encodeURIComponent(key)}/messages`),
+  syncInstagramThreads: () => instagramRequest("/threads/sync", { method: "POST" }),
+  sendInstagramMessage: (data) =>
+    instagramRequest("/send", { method: "POST", body: JSON.stringify(data) }),
+  runInstagramFollowup: () => instagramRequest("/followup", { method: "POST" }),
 
   // --- Persistent Logs ---
   getLogs: async (params = {}) => {

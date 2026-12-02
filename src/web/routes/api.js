@@ -20,6 +20,7 @@ const ScheduleController = require("../controllers/ScheduleController");
 const AnalyticsController = require("../controllers/AnalyticsController");
 const ChatController = require("../controllers/ChatController");
 const ThreadsController = require("../controllers/ThreadsController");
+const InstagramController = require("../controllers/InstagramController");
 const CatalogController = require("../controllers/CatalogController");
 
 const ASSETS_DIR = path.join(__dirname, "../../../assets");
@@ -143,6 +144,25 @@ router.post("/threads/replies/:id/handled", ThreadsController.markReply);
 router.post("/threads/posts/:id/resolve", ThreadsController.resolvePost);
 router.post("/threads/run", AutomationController.runThreads);
 router.post("/threads/login", AutomationController.loginThreads);
+
+// Instagram channel (Playwright browser, API-free)
+router.get("/instagram/accounts", InstagramController.listAccounts);
+router.post("/instagram/accounts", InstagramController.createAccount);
+router.delete("/instagram/accounts/:id", InstagramController.deleteAccount);
+router.post("/instagram/login", AutomationController.loginInstagram);
+router.post("/instagram/run", AutomationController.runInstagram);
+router.get("/instagram/preview", InstagramController.preview);
+router.get("/instagram/posts", InstagramController.listPosts);
+router.get("/instagram/schedules", InstagramController.listSchedules);
+router.post("/instagram/schedules", InstagramController.createSchedule);
+router.post("/instagram/schedules/:id/cancel", InstagramController.cancelSchedule);
+router.get("/instagram/analytics", InstagramController.analytics);
+router.post("/instagram/metrics/capture", InstagramController.captureMetrics);
+router.get("/instagram/threads", InstagramController.listThreads);
+router.get("/instagram/threads/:key/messages", InstagramController.getThreadMessages);
+router.post("/instagram/threads/sync", InstagramController.syncThreads);
+router.post("/instagram/send", InstagramController.sendMessage);
+router.post("/instagram/followup", InstagramController.runFollowup);
 router.get("/stream-logs", logStreamLimiter, LogController.streamLogs);
 router.post("/scrape", AutomationController.runScraper);
 

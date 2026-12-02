@@ -32,6 +32,15 @@ describe("database schema and versioned migrations", () => {
           .pragma("table_info(automation_schedules)")
           .some((column) => column.name === "last_status"),
       ).toBe(true);
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE name = ?").get("instagram_accounts"),
+      ).toBeDefined();
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE name = ?").get("instagram_posts"),
+      ).toBeDefined();
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE name = ?").get("instagram_dm_attempts"),
+      ).toBeDefined();
       expect(db.pragma("foreign_key_check")).toEqual([]);
     } finally {
       db.close();

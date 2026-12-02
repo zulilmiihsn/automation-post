@@ -1,0 +1,106 @@
+jest.mock("../src/web/services/dataService", () => ({
+  listInstagramAccounts: jest.fn(),
+  getInstagramAccount: jest.fn(),
+  addInstagramAccount: jest.fn(),
+  deleteInstagramAccount: jest.fn(),
+  getInstagramSchedule: jest.fn(),
+  listInstagramPosts: jest.fn(),
+  listInstagramSchedules: jest.fn(),
+  getInstagramAnalytics: jest.fn(),
+  getInstagramMessages: jest.fn(),
+  listInstagramThreads: jest.fn(),
+  getListings: jest.fn(),
+  reserveInstagramDm: jest.fn(),
+  updateInstagramDmAttempt: jest.fn(),
+  upsertInstagramThread: jest.fn(),
+  addInstagramMessage: jest.fn(),
+}));
+jest.mock("../src/web/services/queueService", () => ({
+  isAnyRunning: jest.fn(() => false),
+}));
+jest.mock("../src/services/instagramBrowser", () => ({
+  openInstagramSession: jest.fn(),
+  isInstagramLoggedIn: jest.fn(async () => true),
+  getInstagramUsername: jest.fn(async () => "shop"),
+  readInstagramMetrics: jest.fn(),
+  normalizeInstagramThreadUrl: jest.fn((value) => {
+    try {
+      const url = new URL(value);
+      return url.hostname === "www.instagram.com" && /^\/direct\/t\/[^/]+\/?$/.test(url.pathname)
+        ? `https://www.instagram.com/direct/t/${url.pathname.split("/")[3]}/`
+        : null;
+    } catch {
+      return null;
+    }
+  }),
+}));
+jest.mock("../src/services/instagramDm", () => ({
+  readInstagramInbox: jest.fn(),
+  readInstagramThread: jest.fn(),
+  sendInstagramText: jest.fn(),
+}));
+jest.mock("../src/services/chatReplyService", () => ({
+  generateReply: jest.fn(),
+}));
+
+const data = require("../src/web/services/dataService");
+const browser = require("../src/services/instagramBrowser");
+const dm = require("../src/services/instagramDm");
+const Controller = require("../src/web/controllers/InstagramController");
+
+function response() {
+  return {
+    status: jest.fn().mockReturnThis(),
+    json: jest.fn().mockReturnThis(),
+  };
+}
+
+describe("Instagram controller", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test("lists accounts and validates new account names", async () => {
+    data.listInstagramAccounts.mockReturnValue([{ id: "instagram_1", name: "IG" }]);
+    const listRes = response();
+    await Controller.listAccounts({}, listRes);
+    expect(listRes.json).toHaveBeenCalledWith([{ id: "instagram_1", name: "IG" }]);
+
+    const badRes = response();
+    await Controller.createAccount({ body: { name: "" } }, badRes);
+    expect(badRes.status).toHaveBeenCalledWith(400);
+
+    data.addInstagramAccount.mockReturnValue({ id: "instagram_2", name: "Alun" });
+    const okRes = response();
+    await Controller.createAccount({ body: { name: "Alun", accountType: "business" } }, okRes);
+    expect(data.addInstagramAccount).toHaveBeenCalledWith("Alun", "business");
+  });
+
+  test("refuses a DM when the last message is not a verified buyer message", async () => {
+    data.getInstagramAccount.mockReturnValue({
+      id: "instagram_1",
+      name: "IG",
+      profile: "profiles/instagram_accounts/instagram_1",
+      linked: true,
+    });
+    browser.openInstagramSession.mockResolvedValue({
+      page: {},
+      browser: { close: jest.fn() },
+    });
+    dm.readInstagramThread.mockResolvedValue([
+      { messageId: "m1", text: "Halo", isOutgoing: true, directionVerified: true },
+    ]);
+
+    const res = response();
+    await Controller.sendMessage(
+      {
+        body: {
+          accountId: "instagram_1",
+          threadUrl: "https://www.instagram.com/direct/t/42/",
+          text: "Halo kak",
+        },
+      },
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(dm.sendInstagramText).not.toHaveBeenCalled();
+  });
+});

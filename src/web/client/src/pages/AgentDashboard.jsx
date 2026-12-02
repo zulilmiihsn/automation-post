@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAutomationStatus } from "../hooks/useAutomationStatus";
 import ThreadsDashboard from "./ThreadsDashboard";
+import InstagramDashboard from "./InstagramDashboard";
 import FacebookAgentPanel from "./FacebookAgentPanel";
 import styles from "./ThreadsDashboard.module.css";
 
@@ -29,6 +30,13 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
           </button>
           <button
             type="button"
+            aria-pressed={platform === "instagram"}
+            onClick={() => setPlatform("instagram")}
+          >
+            Instagram
+          </button>
+          <button
+            type="button"
             aria-pressed={platform === "facebook"}
             onClick={() => selectPlatform("facebook")}
           >
@@ -42,6 +50,9 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
           onManageAccounts={onManageAccounts}
           onManageProducts={onManageProducts}
         />
+      </div>
+      <div className={styles.platformPane} hidden={platform !== "instagram"}>
+        <InstagramDashboard automation={automation} />
       </div>
       {facebookOpened && (
         <div className={styles.platformPane} hidden={platform !== "facebook"}>

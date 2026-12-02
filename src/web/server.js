@@ -49,6 +49,7 @@ server.listen(PORT, HOST, () => {
     const scheduler = require("../services/schedulerService");
     scheduler.start();
     require("../services/threadsScheduler").start();
+    require("../services/instagramScheduler").start();
   } catch (err) {
     console.error("[Scheduler] Failed to start:", err.message);
   }

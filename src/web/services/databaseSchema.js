@@ -228,6 +228,55 @@ function ensureSchema(db) {
 			status TEXT NOT NULL, message TEXT,
 			FOREIGN KEY(post_id) REFERENCES threads_posts(id)
 		);
+		CREATE TABLE IF NOT EXISTS instagram_accounts (
+			id TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL,
+			account_type TEXT NOT NULL DEFAULT 'personal' CHECK (account_type IN ('personal','business')),
+			username TEXT, linked INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1,
+			last_login_at DATETIME, last_error TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS instagram_posts (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+			listing_id INTEGER, caption TEXT NOT NULL, image_path TEXT,
+			status TEXT NOT NULL DEFAULT 'posting', post_url TEXT, error TEXT,
+			attempted_at DATETIME DEFAULT CURRENT_TIMESTAMP, posted_at DATETIME
+		);
+		CREATE INDEX IF NOT EXISTS idx_instagram_posts_account ON instagram_posts(account_id, attempted_at);
+		CREATE INDEX IF NOT EXISTS idx_instagram_posts_listing ON instagram_posts(account_id, listing_id, status);
+		CREATE TABLE IF NOT EXISTS instagram_schedules (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+			listing_id INTEGER NOT NULL, caption TEXT NOT NULL, expected_hash TEXT NOT NULL,
+			scheduled_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'scheduled',
+			post_id INTEGER, error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_instagram_schedules_due ON instagram_schedules(status, scheduled_at);
+		CREATE TABLE IF NOT EXISTS instagram_dm_attempts (
+			account_id TEXT NOT NULL, thread_url TEXT NOT NULL, incoming_hash TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'unverified', started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (account_id, thread_url, incoming_hash)
+		);
+		CREATE TABLE IF NOT EXISTS instagram_threads (
+			key TEXT PRIMARY KEY, account_id TEXT NOT NULL, buyer TEXT NOT NULL,
+			topic TEXT DEFAULT '', href TEXT DEFAULT '', last_message TEXT DEFAULT '',
+			followup_count INTEGER DEFAULT 0, followup_at DATETIME,
+			unread INTEGER DEFAULT 0, status TEXT DEFAULT 'open',
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_instagram_threads_account ON instagram_threads(account_id, updated_at);
+		CREATE TABLE IF NOT EXISTS instagram_messages (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, thread_key TEXT NOT NULL,
+			sender TEXT NOT NULL, text TEXT NOT NULL, message_id TEXT,
+			direction_verified INTEGER DEFAULT 0, sent_at TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_instagram_messages_thread ON instagram_messages(thread_key, id);
+		CREATE TABLE IF NOT EXISTS instagram_metrics (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+			post_id INTEGER, likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0,
+			captured_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_instagram_metrics_account ON instagram_metrics(account_id, captured_at);
 		CREATE TABLE IF NOT EXISTS automation_runs (
 			run_id TEXT PRIMARY KEY,
 			mode TEXT NOT NULL,

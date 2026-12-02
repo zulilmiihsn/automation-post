@@ -29,7 +29,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
   }, [activeTab]);
 
   const steps = [
-    { id: "accounts", label: "Akun", icon: Users, hint: "Facebook & Threads" },
+    { id: "accounts", label: "Akun", icon: Users, hint: "Facebook, Threads & Instagram" },
     { id: "workspace", label: "Produk", icon: Layers, hint: "Kelola dagangan" },
     { id: "analytics", label: "Hasil", icon: BarChart3, hint: "Lihat laku" },
   ];
