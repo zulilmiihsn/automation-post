@@ -256,7 +256,7 @@ export default function ThreadsAgentPanel({ automation, busy = false, onManageAc
       ? "Menunggu langkah selesai"
       : running
         ? job.status === "queued"
-          ? "Menunggu worker"
+          ? "Menunggu proses otomasi"
           : "Agent sedang bekerja"
         : reviewCount
           ? "Perlu diperiksa"
@@ -461,7 +461,7 @@ export default function ThreadsAgentPanel({ automation, busy = false, onManageAc
               ringkasan. Teks analisis dibatasi 550 karakter per posting dan OCR 400 karakter.
               Konten tersembunyi, video, dan gambar tanpa OCR tidak terbaca. React berarti like,
               bukan emoji Facebook. Penilaian AI/OCR bisa salah. Menutup halaman tidak menghentikan
-              worker.
+              proses otomasi.
             </p>
           </details>
           {error && (
@@ -534,8 +534,8 @@ export default function ThreadsAgentPanel({ automation, busy = false, onManageAc
                   : "Hentikan setelah langkah ini"}
               </button>
               <p className={styles.muted}>
-                Worker menyelesaikan langkah saat ini sebelum berhenti. Tidak membatalkan aksi yang
-                sudah terkirim.
+                Proses otomasi menyelesaikan langkah saat ini sebelum berhenti. Tidak membatalkan
+                aksi yang sudah terkirim.
               </p>
             </div>
           ) : (
@@ -563,7 +563,7 @@ export default function ThreadsAgentPanel({ automation, busy = false, onManageAc
               <dd>
                 {job?.account_username
                   ? `@${job.account_username}`
-                  : "Diverifikasi saat worker mulai"}
+                  : "Diverifikasi saat proses dimulai"}
               </dd>
             </div>
             <div>
@@ -578,7 +578,7 @@ export default function ThreadsAgentPanel({ automation, busy = false, onManageAc
                 {lastStep
                   ? labels[lastStep.action] || lastStep.action
                   : running
-                    ? "Menunggu worker"
+                    ? "Menunggu proses otomasi"
                     : "—"}
               </dd>
             </div>

@@ -292,15 +292,19 @@ function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelet
           disabled={anyLoginRunning}
           title={
             isLoggingIn
-              ? "Selesaikan login di Chrome"
+              ? "Selesaikan login di browser lokal"
               : acc.linked
-                ? "Buka browser untuk login ulang Threads"
-                : "Buka browser login Threads"
+                ? "Buka browser lokal untuk login ulang Threads"
+                : "Buka browser lokal untuk login Threads"
           }
         >
           {isLoggingIn ? <Loader2 size={14} className={styles.spin} /> : <ExternalLink size={14} />}
           <span>
-            {isLoggingIn ? "Menunggu login..." : acc.linked ? "Login ulang" : "Login Threads"}
+            {isLoggingIn
+              ? "Menunggu login..."
+              : acc.linked
+                ? "Login ulang browser"
+                : "Login browser lokal"}
           </span>
         </button>
         <button
@@ -316,7 +320,7 @@ function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelet
       {isLoggingIn ? (
         <div className={styles.pendingNote} role="status">
           <Loader2 size={13} className={styles.spin} />
-          Login manual di Chrome. Jangan tutup browser sampai halaman Threads terbuka.
+          Login manual di browser lokal. Jangan tutup browser sampai halaman Threads terbuka.
         </div>
       ) : null}
       {hasError && !isLoggingIn ? (

@@ -340,7 +340,7 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
               <div className={styles.settingsRows}>
                 {renderConfigRow("Mode browser", "headless_mode", {
                   type: "toggle",
-                  help: "Headless menjalankan browser di latar. Matikan untuk melihat proses browser.",
+                  help: "Hanya untuk browser lokal (Playwright). Headless menjalankannya di latar; matikan untuk melihat prosesnya. Tidak memengaruhi Cloudflare Worker.",
                 })}
                 {renderConfigRow("Maksimal sundul per run", "sundul_max_actions", {
                   type: "number",

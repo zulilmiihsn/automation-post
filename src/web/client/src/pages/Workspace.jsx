@@ -738,7 +738,7 @@ export default function Workspace({
                         <div>
                           <div style={{ fontWeight: 500 }}>Post ke Threads</div>
                           <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                            Posting 1 listing lewat browser Threads
+                            Posting 1 listing via browser lokal (Playwright)
                           </div>
                         </div>
                       </div>

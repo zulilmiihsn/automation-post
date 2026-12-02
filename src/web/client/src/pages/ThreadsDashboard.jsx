@@ -52,6 +52,25 @@ export default function ThreadsDashboard({ automation, onManageAccounts, onManag
           )}
         </div>
       </header>
+      <div className={styles.pathGuide} aria-label="Jalur publish Threads">
+        <div className={styles.pathCard}>
+          <span className={styles.pathTag}>Dipakai dashboard ini</span>
+          <strong>Browser lokal · Playwright</strong>
+          <p>
+            Login akun, agent, baca feed, dan “Post ke Threads” lewat Chrome di komputer ini. PC
+            harus menyala dan profil browser tersedia.
+          </p>
+        </div>
+        <div className={styles.pathCard}>
+          <span className={styles.pathTag}>Terpisah · API resmi</span>
+          <strong>Cloudflare Worker</strong>
+          <p>
+            Antrean posting lewat <code>scripts/push-threads.js</code>. Token OAuth di D1, cron tiap
+            15 menit, batas 250 post/24 jam. Diatur dari <code>.env</code> dan{" "}
+            <code>wrangler secret put</code>, bukan dari dashboard.
+          </p>
+        </div>
+      </div>
       <div
         className={styles.queueBar}
         data-state={
