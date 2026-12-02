@@ -1,4 +1,5 @@
 const {
+  getInstagramUsername,
   isInstagramLoginUrl,
   isInstagramUrl,
   normalizeInstagramPostUrl,
@@ -27,6 +28,21 @@ describe("Instagram browser helpers", () => {
     expect(normalizeInstagramThreadUrl("https://www.instagram.com/direct/t/42/?x=1")).toBe(
       "https://www.instagram.com/direct/t/42/",
     );
+  });
+
+  test("reads username from the settings sidebar without feed candidates", async () => {
+    const page = {
+      goto: async () => {},
+      waitForTimeout: async () => {},
+      evaluate: async () => [
+        "/reels/",
+        "/explore/",
+        "/accounts/edit/",
+        "/larisbanar/",
+        "/larisbanar/",
+      ],
+    };
+    await expect(getInstagramUsername(page)).resolves.toBe("larisbanar");
   });
 
   test("parses counts with Indonesian separators", () => {

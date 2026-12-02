@@ -93,19 +93,47 @@ async function isInstagramLoggedIn(page, onProbe = null) {
   return loggedIn;
 }
 
+const RESERVED_INSTAGRAM_PATHS = new Set([
+  "accounts",
+  "direct",
+  "explore",
+  "popular",
+  "reels",
+  "settings",
+  "stories",
+  "tv",
+]);
+
+/** @param {any} page */
 async function getInstagramUsername(page) {
-  const username = await page.evaluate(() => {
-    const link = Array.from(document.querySelectorAll("a[href]")).find((node) => {
-      const label =
-        `${node.getAttribute("aria-label") || ""} ${node.textContent || ""}`.toLowerCase();
-      const href = node.getAttribute("href") || "";
-      return label.includes("profile") && /^\/[a-z0-9._]{1,30}\/?$/.test(href);
-    });
-    return link ? link.getAttribute("href").replace(/^\/|\/$/g, "") : null;
-  });
-  if (!username || !/^[a-z0-9._]{1,30}$/i.test(String(username)))
-    throw new Error("Username Instagram tidak ditemukan atau tidak unik.");
-  return String(username);
+  // Settings page shows the signed-in profile link in the sidebar and no feed
+  // links, so identity can be resolved without guessing from home feed posts.
+  await page.goto("https://www.instagram.com/accounts/edit/", { waitUntil: "domcontentloaded" });
+  let candidates = [];
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const hrefs = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("a[href]")).map(
+        (node) => node.getAttribute("href") || "",
+      ),
+    );
+    candidates = [
+      ...new Set(
+        hrefs
+          .map((href) => {
+            const match = String(href).match(/^\/([a-z0-9._]{1,30})\/?$/i);
+            return match ? match[1] : null;
+          })
+          .filter((name) => name && !RESERVED_INSTAGRAM_PATHS.has(name.toLowerCase())),
+      ),
+    ];
+    if (candidates.length === 1) break;
+    await page.waitForTimeout(1000);
+  }
+  if (candidates.length !== 1)
+    throw new Error(
+      `Username Instagram tidak ditemukan atau tidak unik: ${candidates.join(", ") || "-"}`,
+    );
+  return candidates[0];
 }
 
 /**
