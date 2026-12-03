@@ -46,6 +46,14 @@ function normalizeSchedulesDate(time) {
   return new Date(time).toISOString().replace("T", " ").slice(0, 19);
 }
 
+function findInstagramThreadByUrl(accountId, threadUrl) {
+  return (
+    DataService.listInstagramThreads({ accountId, limit: 200 }).find(
+      (thread) => thread.href === threadUrl,
+    ) || null
+  );
+}
+
 async function withSession(account, fn) {
   if (!account || !account.linked) throw new Error("Akun Instagram belum login.");
   const session = await openInstagramSession({
@@ -192,7 +200,7 @@ class InstagramController {
             });
             const rows = await readInstagramThread(page, { threadUrl: row.href, username });
             for (const item of rows) {
-              DataService.addInstagramMessage(
+              const saved = DataService.addInstagramMessage(
                 DataService.threadKey(account.id, row.buyer || row.href, ""),
                 item.isOutgoing ? "bot" : "human",
                 item.text,
@@ -201,7 +209,7 @@ class InstagramController {
                   directionVerified: item.directionVerified,
                 },
               );
-              messages += 1;
+              if (saved) messages += 1;
             }
             threads += 1;
           }
@@ -230,10 +238,11 @@ class InstagramController {
         if (!last || !last.directionVerified || !last.messageId || last.isOutgoing)
           return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
         const incomingHash = hashText(last.text);
-        const threadName = new URL(threadUrl).pathname.split("/").filter(Boolean).pop();
+        const threadId = new URL(threadUrl).pathname.split("/").filter(Boolean).pop();
+        const existing = findInstagramThreadByUrl(account.id, threadUrl);
         const key = DataService.upsertInstagramThread({
           accountId: account.id,
-          buyer: threadName,
+          buyer: existing?.buyer || threadId,
           href: threadUrl,
           lastMessage: last.text,
         });

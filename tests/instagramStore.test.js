@@ -78,6 +78,12 @@ describe("Instagram store", () => {
       directionVerified: true,
     });
     DataService.addInstagramMessage(key, "bot", "Halo kak", { directionVerified: false });
+    expect(
+      DataService.addInstagramMessage(key, "human", "Halo", {
+        messageId: "m1",
+        directionVerified: true,
+      }),
+    ).toBeNull();
     const messages = DataService.getInstagramMessages(key);
     expect(messages).toHaveLength(2);
     expect(messages[0]).toMatchObject({ sender: "human", direction_verified: true });

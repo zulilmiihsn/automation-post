@@ -98,13 +98,6 @@ describe("Instagram browser helpers", () => {
         },
       },
       locator: (selector) => {
-        if (
-          selector.includes('aria-label="Create"') ||
-          selector.includes('role="button"') ||
-          selector.includes("New post")
-        ) {
-          return asLocator({ count: async () => 1, click: async () => {} });
-        }
         if (selector.includes('type="file"')) return asLocator(fileInput);
         if (selector.includes("textarea")) return asLocator(captionBox);
         if (selector.includes("Share") || selector.includes("Bagikan")) return asLocator(share);

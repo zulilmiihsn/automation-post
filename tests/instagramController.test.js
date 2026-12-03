@@ -74,6 +74,47 @@ describe("Instagram controller", () => {
     expect(data.addInstagramAccount).toHaveBeenCalledWith("Alun", "business");
   });
 
+  test("sends a reply under the existing thread identity", async () => {
+    data.getInstagramAccount.mockReturnValue({
+      id: "instagram_1",
+      name: "IG",
+      profile: "profiles/instagram_accounts/instagram_1",
+      linked: true,
+    });
+    browser.openInstagramSession.mockResolvedValue({
+      page: {},
+      browser: { close: jest.fn(async () => {}) },
+    });
+    dm.readInstagramThread.mockResolvedValue([
+      { messageId: "m2", text: "Masih ada?", isOutgoing: false, directionVerified: true },
+    ]);
+    dm.sendInstagramText.mockResolvedValue({ status: "submitted", deliveryVerified: false });
+    data.listInstagramThreads.mockReturnValue([
+      { buyer: "buyer_1", href: "https://www.instagram.com/direct/t/42/" },
+    ]);
+    data.reserveInstagramDm.mockReturnValue(true);
+    data.updateInstagramDmAttempt.mockReturnValue(true);
+    data.upsertInstagramThread.mockReturnValue("instagram_1::buyer_1::");
+
+    const res = response();
+    await Controller.sendMessage(
+      {
+        body: {
+          accountId: "instagram_1",
+          threadUrl: "https://www.instagram.com/direct/t/42/",
+          text: "Masih ada kak",
+        },
+      },
+      res,
+    );
+    expect(data.upsertInstagramThread).toHaveBeenCalledWith(
+      expect.objectContaining({ buyer: "buyer_1", href: "https://www.instagram.com/direct/t/42/" }),
+    );
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "submitted", deliveryVerified: false }),
+    );
+  });
+
   test("refuses a DM when the last message is not a verified buyer message", async () => {
     data.getInstagramAccount.mockReturnValue({
       id: "instagram_1",
@@ -83,7 +124,7 @@ describe("Instagram controller", () => {
     });
     browser.openInstagramSession.mockResolvedValue({
       page: {},
-      browser: { close: jest.fn() },
+      browser: { close: jest.fn(async () => {}) },
     });
     dm.readInstagramThread.mockResolvedValue([
       { messageId: "m1", text: "Halo", isOutgoing: true, directionVerified: true },

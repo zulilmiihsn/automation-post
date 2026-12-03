@@ -284,20 +284,29 @@ function addInstagramMessage(
   { messageId = null, directionVerified = false, sentAt = null } = {},
 ) {
   if (!text || !String(text).trim()) return null;
+  const id = messageId ? String(messageId).slice(0, 200) : null;
+  // Sync can replay the same thread; keep one row per Instagram message id.
   const result = db
     .prepare(
       `INSERT INTO instagram_messages
        (thread_key, sender, text, message_id, direction_verified, sent_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+       SELECT ?, ?, ?, ?, ?, ?
+       WHERE ? IS NULL OR NOT EXISTS (
+         SELECT 1 FROM instagram_messages WHERE thread_key = ? AND message_id = ?
+       )`,
     )
     .run(
       key,
       sender,
       String(text).slice(0, 2000),
-      messageId ? String(messageId).slice(0, 200) : null,
+      id,
       directionVerified ? 1 : 0,
       sentAt ? String(sentAt).slice(0, 60) : null,
+      id,
+      key,
+      id,
     );
+  if (!result.changes) return null;
   db.prepare(
     "UPDATE instagram_threads SET last_message = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?",
   ).run(String(text).slice(0, 500), key);

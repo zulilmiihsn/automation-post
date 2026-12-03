@@ -6,15 +6,6 @@ const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 const PROFILE_TIMEOUT_MS = 30_000;
 
 const SELECTORS = {
-  create: [
-    'a:has(svg[aria-label="New post"])',
-    'a:has-text("New post")',
-    'a[aria-label="Create"]',
-    'a[aria-label="New post"]',
-    'div[role="button"]:has-text("Create")',
-    'svg[aria-label="New post"]',
-  ],
-  postMenu: ['a[role="link"]:text-is("Post")', 'a:has-text("Post")'],
   fileInput: 'input[type="file"][accept*="image"]',
   next: [
     'button:has-text("Next")',
