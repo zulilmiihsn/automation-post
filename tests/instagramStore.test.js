@@ -53,8 +53,10 @@ describe("Instagram store", () => {
     expect(DataService.claimInstagramAttempt(attempt, { force: true })).toBeNull();
 
     DataService.markInstagramPost(id, { status: "unverified", error: "no permalink" });
+    expect(DataService.getInstagramPost(id).posted_at).not.toBeNull();
     expect(DataService.claimInstagramAttempt(attempt)).toBeNull();
     DataService.markInstagramPost(id, { status: "failed" });
+    expect(DataService.getInstagramPost(id).posted_at).toBeNull();
     expect(DataService.claimInstagramAttempt(attempt)).toBeTruthy();
   });
 
@@ -65,6 +67,29 @@ describe("Instagram store", () => {
     expect(DataService.reserveInstagramDm(accountId, url, hash)).toBe(false);
     expect(DataService.updateInstagramDmAttempt(accountId, url, hash, "submitted")).toBe(true);
     expect(DataService.updateInstagramDmAttempt(accountId, url, hash, "submitted")).toBe(false);
+  });
+
+  test("reuses a thread by URL and separates duplicate display names", () => {
+    const first = DataService.upsertInstagramThread({
+      accountId,
+      buyer: "Instagram User",
+      href: "https://www.instagram.com/direct/t/501/",
+    });
+    const same = DataService.upsertInstagramThread({
+      accountId,
+      buyer: "501",
+      href: "https://www.instagram.com/direct/t/501/",
+    });
+    expect(same).toBe(first);
+
+    const second = DataService.upsertInstagramThread({
+      accountId,
+      buyer: "Instagram User",
+      href: "https://www.instagram.com/direct/t/502/",
+    });
+    expect(second).not.toBe(first);
+    const keys = DataService.listInstagramThreads({ accountId }).map((row) => row.key);
+    expect(keys).toEqual(expect.arrayContaining([first, second]));
   });
 
   test("stores thread messages and metrics for analytics", () => {

@@ -48,12 +48,20 @@ setelah submit. Kalau tidak ada bukti, status menjadi `unverified`, batch
 dihentikan, dan tidak ada retry otomatis. Jangan menganggap `submitted` sebagai
 pengiriman/terbit yang terverifikasi.
 
+`posted_at` hanya diisi untuk hasil `published` atau `unverified`. Kegagalan
+sebelum Share berstatus `failed` dengan `posted_at` kosong; waktunya tercatat di
+`attempted_at`.
+
 ## DM
 
 Tab **DM** menyediakan:
 
-- **Sinkron DM**: membaca thread yang terlihat, menyimpan pesan dengan arah dan
-  message ID bila keduanya dapat diverifikasi.
+- **Sinkron DM**: membuka baris inbox satu per satu (baris inbox bukan link),
+  lalu menyimpan pesan. Arah pesan diambil dari label aksi per pesan
+  (`... from <username>`), jadi hanya terverifikasi kalau username pengirim
+  terbaca persis. Posisi bubble hanya cadangan tanpa status terverifikasi.
+- **Message ID** disusun dari hash thread, arah, teks, dan urutan kemunculan.
+  ID ini dipakai untuk dedupe antar-sync, bukan ID internal Instagram.
 - **Kirim balasan**: hanya mengirim bila pesan terakhir adalah pembeli yang
   terverifikasi. Reservasi dibuat sebelum mengetik; satu Enter; hasil
   `submitted` tidak membuktikan pengiriman.

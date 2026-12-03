@@ -74,6 +74,39 @@ describe("Instagram controller", () => {
     expect(data.addInstagramAccount).toHaveBeenCalledWith("Alun", "business");
   });
 
+  test("syncs duplicate display names into separate thread keys", async () => {
+    data.listInstagramAccounts.mockReturnValue([
+      {
+        id: "instagram_1",
+        name: "IG",
+        profile: "profiles/instagram_accounts/instagram_1",
+        linked: true,
+      },
+    ]);
+    browser.openInstagramSession.mockResolvedValue({
+      page: {},
+      browser: { close: jest.fn(async () => {}) },
+    });
+    dm.readInstagramInbox.mockResolvedValue([
+      { buyer: "Instagram User", href: "https://www.instagram.com/direct/t/1/" },
+      { buyer: "Instagram User", href: "https://www.instagram.com/direct/t/2/" },
+    ]);
+    dm.readInstagramThread.mockResolvedValue([
+      { messageId: "m1", text: "Halo", isOutgoing: false, directionVerified: true },
+    ]);
+    data.upsertInstagramThread.mockImplementation(({ href }) => `key:${href}`);
+    data.addInstagramMessage.mockReturnValue(1);
+
+    const res = response();
+    await Controller.syncThreads({}, res);
+    expect(res.json).toHaveBeenCalledWith({ success: true, threads: 2, messages: 2 });
+    const keys = data.addInstagramMessage.mock.calls.map((call) => call[0]);
+    expect(keys).toEqual([
+      "key:https://www.instagram.com/direct/t/1/",
+      "key:https://www.instagram.com/direct/t/2/",
+    ]);
+  });
+
   test("sends a reply under the existing thread identity", async () => {
     data.getInstagramAccount.mockReturnValue({
       id: "instagram_1",
@@ -108,7 +141,13 @@ describe("Instagram controller", () => {
       res,
     );
     expect(data.upsertInstagramThread).toHaveBeenCalledWith(
-      expect.objectContaining({ buyer: "buyer_1", href: "https://www.instagram.com/direct/t/42/" }),
+      expect.objectContaining({ buyer: "42", href: "https://www.instagram.com/direct/t/42/" }),
+    );
+    expect(data.addInstagramMessage).toHaveBeenCalledWith(
+      "instagram_1::buyer_1::",
+      "bot",
+      "Masih ada kak",
+      expect.anything(),
     );
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({ status: "submitted", deliveryVerified: false }),

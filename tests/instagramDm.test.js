@@ -1,4 +1,8 @@
-const { sendInstagramText } = require("../src/services/instagramDm");
+const {
+  classifyInstagramMessage,
+  inboxBuyer,
+  sendInstagramText,
+} = require("../src/services/instagramDm");
 
 function makePage({ message = "Halo kak", reserved = true } = {}) {
   let typed = "";
@@ -6,7 +10,7 @@ function makePage({ message = "Halo kak", reserved = true } = {}) {
   const composer = {
     count: async () => 1,
     click: async () => {},
-    inputValue: async () => typed,
+    evaluate: async (fn) => fn({ value: "", innerText: typed }),
     first: () => composer,
   };
   return {
@@ -36,6 +40,35 @@ const options = (overrides = {}) => ({
 });
 
 describe("Instagram DM guarded submit", () => {
+  test("classifies direction only from an exact sender label", () => {
+    expect(classifyInstagramMessage({ sender: "shop" }, "shop")).toEqual({
+      isOutgoing: true,
+      directionVerified: true,
+    });
+    expect(classifyInstagramMessage({ sender: "buyer_1" }, "shop")).toEqual({
+      isOutgoing: false,
+      directionVerified: true,
+    });
+    expect(classifyInstagramMessage({ sender: "shopping" }, "shop")).toEqual({
+      isOutgoing: false,
+      directionVerified: true,
+    });
+    expect(classifyInstagramMessage({ side: "in" }, "shop")).toEqual({
+      isOutgoing: false,
+      directionVerified: false,
+    });
+    expect(classifyInstagramMessage({}, "shop")).toEqual({
+      isOutgoing: false,
+      directionVerified: false,
+    });
+  });
+
+  test("parses a thread row from inbox preview text", () => {
+    expect(inboxBuyer("Instagram User\nYou: halo permisi\n·\n10w")).toBe("Instagram User");
+    expect(inboxBuyer("Requests\nGeneral")).toBeNull();
+    expect(inboxBuyer("")).toBeNull();
+  });
+
   test("reserves before typing and presses Enter exactly once", async () => {
     const page = makePage();
     const events = [];

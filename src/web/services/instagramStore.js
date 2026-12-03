@@ -175,14 +175,18 @@ function claimInstagramAttempt(attempt, { force = false } = {}) {
 
 function markInstagramPost(id, { status = "published", postUrl = null, error = null } = {}) {
   const safeStatus = POST_STATUSES.has(status) ? status : "failed";
+  // posted_at is a submit outcome timestamp: a pre-submit failure is finished
+  // but was never posted, so it stays null and only attempted_at records it.
   db.prepare(
     `UPDATE instagram_posts
-     SET status = ?, post_url = ?, error = ?, posted_at = CURRENT_TIMESTAMP
+     SET status = ?, post_url = ?, error = ?,
+         posted_at = CASE WHEN ? = 'failed' THEN NULL ELSE CURRENT_TIMESTAMP END
      WHERE id = ?`,
   ).run(
     safeStatus,
     postUrl ? String(postUrl).slice(0, 1000) : null,
     error ? String(error).slice(0, 1000) : null,
+    safeStatus,
     Number(id),
   );
   return true;
@@ -243,7 +247,39 @@ function updateInstagramDmAttempt(accountId, threadUrl, incomingHash, status) {
 }
 
 function upsertInstagramThread({ accountId, buyer, topic = "", href = "", lastMessage = "" }) {
-  const key = threadKey(accountId, buyer, topic);
+  const account = String(accountId);
+  const url = String(href || "");
+  const message = String(lastMessage || "").slice(0, 500);
+  if (url) {
+    // Reuse the identity already attached to this URL so replies do not create
+    // a second thread when the caller only knows the numeric thread id.
+    const existing = db
+      .prepare("SELECT key FROM instagram_threads WHERE account_id = ? AND href = ? LIMIT 1")
+      .get(account, url);
+    if (existing) {
+      if (message)
+        db.prepare(
+          `UPDATE instagram_threads
+           SET last_message = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+        ).run(message, existing.key);
+      else
+        db.prepare("UPDATE instagram_threads SET updated_at = CURRENT_TIMESTAMP WHERE key = ?").run(
+          existing.key,
+        );
+      return existing.key;
+    }
+  }
+  let name = String(buyer || "");
+  let key = threadKey(account, name, topic);
+  if (url) {
+    const conflict = db.prepare("SELECT href FROM instagram_threads WHERE key = ?").get(key);
+    if (conflict && conflict.href && conflict.href !== url) {
+      // Same display name on different conversations: keep both keyed by thread id.
+      const threadId = (url.match(/\/direct\/t\/([^/]+)/) || [])[1] || "";
+      name = `${name} (${threadId})`;
+      key = threadKey(account, name, topic);
+    }
+  }
   const result = db
     .prepare(
       `INSERT INTO instagram_threads (key, account_id, buyer, topic, href, last_message, updated_at)
@@ -255,7 +291,7 @@ function upsertInstagramThread({ accountId, buyer, topic = "", href = "", lastMe
        WHERE excluded.href = '' OR COALESCE(instagram_threads.href, '') = ''
          OR instagram_threads.href = excluded.href`,
     )
-    .run(key, accountId, buyer, topic, href, String(lastMessage || "").slice(0, 500));
+    .run(key, account, name, topic, url, message);
   if (!result.changes)
     throw new Error(
       "Konflik identitas thread Instagram: nama dan topik sama memiliki URL berbeda.",
