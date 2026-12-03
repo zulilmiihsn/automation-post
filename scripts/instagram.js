@@ -193,6 +193,11 @@ async function main() {
         imagePath: item.imagePath,
         username,
         log: logger,
+      }).catch((error) => {
+        // publishInstagramPost hanya melempar error sebelum Share diklik, jadi
+        // hasilnya pasti belum terkirim. Tandai failed agar tidak tertahan "posting".
+        DataService.markInstagramPostFailed(attemptId, error.message || String(error));
+        throw error;
       });
       if (result.status === "published") {
         DataService.markInstagramPost(attemptId, {

@@ -7,10 +7,14 @@ const PROFILE_TIMEOUT_MS = 30_000;
 
 const SELECTORS = {
   create: [
+    'a:has(svg[aria-label="New post"])',
+    'a:has-text("New post")',
     'a[aria-label="Create"]',
     'a[aria-label="New post"]',
     'div[role="button"]:has-text("Create")',
+    'svg[aria-label="New post"]',
   ],
+  postMenu: ['a[role="link"]:text-is("Post")', 'a:has-text("Post")'],
   fileInput: 'input[type="file"][accept*="image"]',
   next: [
     'button:has-text("Next")',
@@ -27,7 +31,7 @@ const SELECTORS = {
     'button:has-text("Bagikan")',
     'div[role="button"]:has-text("Share")',
   ],
-  postLink: 'a[href^="/p/"], a[href^="/reel/"]',
+  postLink: 'a[href*="/p/"], a[href*="/reel/"]',
   threadRow: 'a[href^="/direct/t/"]',
   composer: ['textarea[aria-label*="message" i]', 'div[contenteditable="true"][role="textbox"]'],
 };
@@ -58,10 +62,10 @@ function normalizeInstagramPostUrl(raw, username = "") {
   try {
     const url = new URL(String(raw || ""), INSTAGRAM_URL);
     if (!isInstagramUrl(url.toString())) return null;
-    const match = url.pathname.match(/^\/(?:p|reel)\/([A-Za-z0-9_-]+)/);
+    const match = url.pathname.match(/^\/(?:[A-Za-z0-9._]+\/)?(p|reel)\/([A-Za-z0-9_-]+)/);
     if (!match) return null;
     const owner = username ? `/${String(username).replace(/[^a-z0-9._]/gi, "")}` : "";
-    return `https://www.instagram.com${owner}/${url.pathname.startsWith("/reel/") ? "reel" : "p"}/${match[1]}/`;
+    return `https://www.instagram.com${owner}/${match[1]}/${match[2]}/`;
   } catch {
     return null;
   }
@@ -229,26 +233,32 @@ async function publishInstagramPost(page, { caption, imagePath, username, log = 
 
   const baseline = username ? await collectProfilePostLinks(page, username).catch(() => []) : [];
 
-  await page.goto(INSTAGRAM_URL, { waitUntil: "domcontentloaded" });
-  await clickFirst(page, SELECTORS.create);
-  const fileInput = page.locator(SELECTORS.fileInput).first();
+  // Direct composer URL is stable across the Create-menu variants.
+  await page.goto("https://www.instagram.com/create/select/", { waitUntil: "domcontentloaded" });
+  let fileInput = page.locator(SELECTORS.fileInput).first();
+  for (let attempt = 0; attempt < 10 && (await fileInput.count()) === 0; attempt += 1) {
+    await page.waitForTimeout(1000);
+    fileInput = page.locator(SELECTORS.fileInput).first();
+  }
   if ((await fileInput.count()) === 0) throw new Error("Input gambar Instagram tidak ditemukan.");
   await fileInput.setInputFiles(path.resolve(String(imagePath)));
   await page.waitForTimeout(1500);
 
   // Instagram menampilkan 1-2 layar pratinjau sebelum caption.
-  for (let step = 0; step < 3; step += 1) {
-    const captionBox = page.locator(SELECTORS.caption.join(", ")).first();
-    if ((await captionBox.count()) > 0) break;
+  let captionBox = page.locator(SELECTORS.caption.join(", ")).first();
+  for (let step = 0; step < 4 && (await captionBox.count()) === 0; step += 1) {
     try {
       await clickFirst(page, SELECTORS.next);
-      await page.waitForTimeout(700);
     } catch {
       break;
     }
+    // The details screen loads after navigation; wait for the caption box to
+    // appear instead of checking once and clicking Next again too early.
+    for (let wait = 0; wait < 15 && (await captionBox.count()) === 0; wait += 1) {
+      await page.waitForTimeout(1000);
+      captionBox = page.locator(SELECTORS.caption.join(", ")).first();
+    }
   }
-
-  const captionBox = page.locator(SELECTORS.caption.join(", ")).first();
   if ((await captionBox.count()) === 0) throw new Error("Kolom caption Instagram tidak ditemukan.");
   await captionBox.click();
   await page.keyboard.insertText(text);

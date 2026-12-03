@@ -21,8 +21,14 @@ describe("Instagram browser helpers", () => {
     expect(normalizeInstagramPostUrl("/p/ABC/?utm=x", "shop")).toBe(
       "https://www.instagram.com/shop/p/ABC/",
     );
+    expect(normalizeInstagramPostUrl("/shop/p/ABC/", "shop")).toBe(
+      "https://www.instagram.com/shop/p/ABC/",
+    );
     expect(normalizeInstagramPostUrl("https://www.instagram.com/reel/XYZ/")).toBe(
       "https://www.instagram.com/reel/XYZ/",
+    );
+    expect(normalizeInstagramPostUrl("https://www.instagram.com/shop/reel/XYZ/", "shop")).toBe(
+      "https://www.instagram.com/shop/reel/XYZ/",
     );
     expect(normalizeInstagramPostUrl("https://facebook.com/p/ABC")).toBeNull();
     expect(normalizeInstagramThreadUrl("https://www.instagram.com/direct/t/42/?x=1")).toBe(
@@ -92,14 +98,18 @@ describe("Instagram browser helpers", () => {
         },
       },
       locator: (selector) => {
-        if (selector.includes('aria-label="Create"') || selector.includes('role="button"')) {
+        if (
+          selector.includes('aria-label="Create"') ||
+          selector.includes('role="button"') ||
+          selector.includes("New post")
+        ) {
           return asLocator({ count: async () => 1, click: async () => {} });
         }
         if (selector.includes('type="file"')) return asLocator(fileInput);
         if (selector.includes("textarea")) return asLocator(captionBox);
         if (selector.includes("Share") || selector.includes("Bagikan")) return asLocator(share);
         if (selector.includes("/p/")) return asLocator(postLinks);
-        return { count: async () => 0 };
+        return asLocator({ count: async () => 0 });
       },
     };
 
