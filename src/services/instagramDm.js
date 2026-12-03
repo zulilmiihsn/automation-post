@@ -7,6 +7,14 @@ const {
 
 const MAX_MESSAGE_CHARS = 1000;
 const INBOX_MAX_THREADS = 10;
+
+function logInfo(log, message) {
+  if (log && typeof log.info === "function") log.info(message);
+}
+
+function logFallback(log, message) {
+  if (log && typeof log.warn === "function") log.warn(`[FALLBACK] ${message}`);
+}
 const THREAD_MESSAGES_JS = `
   (() => {
     const nodes = Array.from(
@@ -126,8 +134,9 @@ function inboxBuyer(innerText) {
   return lines[0].slice(0, 100);
 }
 
-async function readInstagramInbox(page) {
+async function readInstagramInbox(page, { log = null } = {}) {
   const inboxUrl = "https://www.instagram.com/direct/inbox/";
+  logInfo(log, "[FLOW] inbox: buka daftar DM");
   await page.goto(inboxUrl, { waitUntil: "domcontentloaded" });
   if (isInstagramLoginUrl(page.url())) throw new Error("INSTAGRAM_ACCOUNT_BLOCKED");
   const threads = [];
@@ -136,6 +145,7 @@ async function readInstagramInbox(page) {
   // Inbox is a client-rendered list; give React time to paint the rows.
   await page.waitForTimeout(4000);
   const total = await rows.count();
+  logInfo(log, `[FLOW] inbox: ${total} tombol, memindai maksimal ${INBOX_MAX_THREADS} thread`);
   for (let index = 0; index < total && threads.length < INBOX_MAX_THREADS; index += 1) {
     const buyer = inboxBuyer(
       await rows
@@ -151,18 +161,24 @@ async function readInstagramInbox(page) {
       await page.waitForTimeout(400);
       href = normalizeInstagramThreadUrl(page.url());
     }
-    if (href && !threads.some((thread) => thread.href === href)) threads.push({ href, buyer });
+    if (href && !threads.some((thread) => thread.href === href)) {
+      threads.push({ href, buyer });
+      logInfo(log, `[FLOW] inbox: "${buyer}" -> ${href}`);
+    } else if (!href) {
+      logInfo(log, `[FLOW] inbox: "${buyer}" tidak menghasilkan URL thread`);
+    }
     await page.goto(inboxUrl, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2000);
   }
   // Rows that look like conversations must resolve to a thread URL; otherwise
   // the DOM changed and the sync should fail instead of reporting a silent 0.
   if (parsed > 0 && threads.length === 0) throw new Error("INSTAGRAM_INBOX_UNRESOLVED");
+  logInfo(log, `[FLOW] inbox: ${parsed} baris dikenali, ${threads.length} thread unik`);
   return threads;
 }
 
-/** @param {any} page @param {{threadUrl?: string, username?: string}} options */
-async function readInstagramThread(page, { threadUrl, username = "" } = {}) {
+/** @param {any} page @param {{threadUrl?: string, username?: string, log?: any}} options */
+async function readInstagramThread(page, { threadUrl, username = "", log = null } = {}) {
   const normalized = normalizeInstagramThreadUrl(threadUrl);
   if (!normalized) throw new Error("INSTAGRAM_THREAD_URL_INVALID");
   await page.goto(normalized, { waitUntil: "domcontentloaded" });
@@ -172,10 +188,23 @@ async function readInstagramThread(page, { threadUrl, username = "" } = {}) {
     .first()
     .waitFor({ state: "attached", timeout: 15000 })
     .catch(() => {});
+  // Action labels (which carry the sender username) paint a few seconds after
+  // the bubbles. Wait for them so direction does not fall back to bubble sides.
+  await page
+    .locator('[aria-label*="message from"], [aria-label*="message dari"]')
+    .first()
+    .waitFor({ state: "attached", timeout: 6000 })
+    .catch(() => {});
   const rows = await page.evaluate(THREAD_MESSAGES_JS);
   const occurrences = new Map();
-  return rows.map((row) => {
+  let senderVerified = 0;
+  let geometryFallback = 0;
+  let unknown = 0;
+  const messages = rows.map((row) => {
     const { isOutgoing, directionVerified } = classifyInstagramMessage(row, username);
+    if (directionVerified) senderVerified += 1;
+    else if (row.side === "out" || row.side === "in") geometryFallback += 1;
+    else unknown += 1;
     const base = `${isOutgoing ? "out" : "in"}\0${row.text}`;
     const occurrence = occurrences.get(base) || 0;
     occurrences.set(base, occurrence + 1);
@@ -186,19 +215,29 @@ async function readInstagramThread(page, { threadUrl, username = "" } = {}) {
       directionVerified,
     };
   });
+  logInfo(
+    log,
+    `[FLOW] thread ${normalized}: ${rows.length} pesan, arah terverifikasi=${senderVerified}, fallback posisi=${geometryFallback}, tidak dikenal=${unknown}`,
+  );
+  if (geometryFallback > 0)
+    logFallback(
+      log,
+      `thread ${normalized}: ${geometryFallback} pesan memakai posisi bubble, tidak boleh memicu balasan otomatis`,
+    );
+  return messages;
 }
 
 /**
  * @param {any} page
  * @param {string} engine
  * @param {string} text
- * @param {{threadUrl?: string, beforeSubmit?: any, onSubmitted?: any}} options
+ * @param {{threadUrl?: string, beforeSubmit?: any, onSubmitted?: any, log?: any}} options
  */
 async function sendInstagramText(
   page,
   engine,
   text,
-  { threadUrl, beforeSubmit, onSubmitted } = {},
+  { threadUrl, beforeSubmit, onSubmitted, log = null } = {},
 ) {
   requireFunctions(beforeSubmit, onSubmitted);
   const message = String(text || "").trim();
@@ -212,6 +251,7 @@ async function sendInstagramText(
 
   const reserved = await beforeSubmit();
   if (!reserved) throw new Error("INSTAGRAM_ATTEMPT_BLOCKED");
+  logInfo(log, "[FLOW] DM: reservasi attempt diterima");
 
   try {
     await assertInstagramThreadReady(page, normalized);
@@ -221,7 +261,9 @@ async function sendInstagramText(
     await page.keyboard.insertText(message);
     const typed = await composerText(composer);
     if (typed.trim() !== message) throw new Error("INSTAGRAM_COMPOSER_TEXT_MISMATCH");
+    logInfo(log, `[FLOW] DM: ${message.length} char terverifikasi di composer`);
     await page.keyboard.press("Enter");
+    logInfo(log, "[FLOW] DM: Enter dikirim, menunggu composer kosong");
     await page.waitForFunction(() => {
       const node = document.querySelector(
         'textarea[aria-label*="message" i], div[contenteditable="true"][role="textbox"]',
@@ -233,6 +275,7 @@ async function sendInstagramText(
     await assertInstagramThreadReady(page, normalized);
     const saved = await onSubmitted();
     if (!saved) throw new Error("INSTAGRAM_SUBMIT_UNCERTAIN");
+    logInfo(log, "[FLOW] DM: submit dicatat, delivery belum terverifikasi");
     return { status: "submitted", deliveryVerified: false };
   } catch (error) {
     if (error && error.code === "INSTAGRAM_SUBMIT_UNCERTAIN") throw error;

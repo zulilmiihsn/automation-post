@@ -20,7 +20,9 @@ const {
   sendInstagramText,
 } = require("../../services/instagramDm");
 const { generateReply } = require("../../services/chatReplyService");
+const Logger = require("../../utils/logger");
 
+const logger = new Logger("INSTAGRAM-WEB");
 const hashText = (text) => crypto.createHash("sha256").update(String(text), "utf8").digest("hex");
 
 function badRequest(res, error) {
@@ -54,7 +56,7 @@ async function withSession(account, fn) {
   });
   try {
     if (!(await isInstagramLoggedIn(session.page))) throw new Error("Sesi Instagram tidak valid.");
-    return await fn(session.page, await getInstagramUsername(session.page));
+    return await fn(session.page, await getInstagramUsername(session.page, logger));
   } finally {
     if (session.browser) await session.browser.close().catch(() => {});
   }
@@ -156,7 +158,7 @@ class InstagramController {
       return badRequest(res, "Postingan dengan permalink tidak ditemukan.");
     try {
       const metrics = await withSession(account, (page) =>
-        readInstagramMetrics(page, post.post_url),
+        readInstagramMetrics(page, post.post_url, { log: logger }),
       );
       DataService.saveInstagramMetrics(account.id, post.id, metrics);
       return res.json({ success: true, metrics });
@@ -183,14 +185,18 @@ class InstagramController {
     try {
       for (const account of accounts) {
         await withSession(account, async (page, username) => {
-          const inbox = await readInstagramInbox(page);
+          const inbox = await readInstagramInbox(page, { log: logger });
           for (const row of inbox.slice(0, 10)) {
             const key = DataService.upsertInstagramThread({
               accountId: account.id,
               buyer: row.buyer || row.href,
               href: row.href,
             });
-            const rows = await readInstagramThread(page, { threadUrl: row.href, username });
+            const rows = await readInstagramThread(page, {
+              threadUrl: row.href,
+              username,
+              log: logger,
+            });
             for (const item of rows) {
               const saved = DataService.addInstagramMessage(
                 key,
@@ -225,7 +231,7 @@ class InstagramController {
 
     try {
       const result = await withSession(account, async (page, username) => {
-        const before = await readInstagramThread(page, { threadUrl, username });
+        const before = await readInstagramThread(page, { threadUrl, username, log: logger });
         const last = before[before.length - 1];
         if (!last || !last.directionVerified || !last.messageId || last.isOutgoing)
           return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
@@ -240,7 +246,7 @@ class InstagramController {
         const outcome = await sendInstagramText(page, "api", text, {
           threadUrl,
           beforeSubmit: async () => {
-            const current = await readInstagramThread(page, { threadUrl, username });
+            const current = await readInstagramThread(page, { threadUrl, username, log: logger });
             const latest = current[current.length - 1];
             if (!latest || latest.messageId !== last.messageId || latest.text !== last.text)
               return false;
@@ -248,6 +254,7 @@ class InstagramController {
           },
           onSubmitted: () =>
             DataService.updateInstagramDmAttempt(account.id, threadUrl, incomingHash, "submitted"),
+          log: logger,
         });
         DataService.addInstagramMessage(key, "bot", text, { directionVerified: false });
         return outcome;
@@ -284,7 +291,11 @@ class InstagramController {
         const threadUrl = normalizeInstagramThreadUrl(thread.href);
         if (!threadUrl) continue;
         const username = await getInstagramUsername(session.page);
-        const rows = await readInstagramThread(session.page, { threadUrl, username });
+        const rows = await readInstagramThread(session.page, {
+          threadUrl,
+          username,
+          log: logger,
+        });
         const last = rows[rows.length - 1];
         if (!last || !last.directionVerified || !last.isOutgoing || !last.messageId) continue;
         const previousHash = hashText(`followup\0${last.text}`);
@@ -299,13 +310,18 @@ class InstagramController {
         await sendInstagramText(session.page, draft.engine || "api", text, {
           threadUrl,
           beforeSubmit: async () => {
-            const current = await readInstagramThread(session.page, { threadUrl, username });
+            const current = await readInstagramThread(session.page, {
+              threadUrl,
+              username,
+              log: logger,
+            });
             const latest = current[current.length - 1];
             if (!latest || latest.messageId !== last.messageId) return false;
             return DataService.reserveInstagramDm(account.id, threadUrl, previousHash);
           },
           onSubmitted: () =>
             DataService.updateInstagramDmAttempt(account.id, threadUrl, previousHash, "submitted"),
+          log: logger,
         });
         DataService.addInstagramMessage(thread.key, "bot", text, { directionVerified: false });
         DataService.bumpInstagramFollowup(thread.key);

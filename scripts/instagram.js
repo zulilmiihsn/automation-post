@@ -169,7 +169,7 @@ async function main() {
       accountName: account.name,
     });
     if (!(await isInstagramLoggedIn(session.page))) throw new Error("Sesi Instagram tidak valid.");
-    const username = await getInstagramUsername(session.page);
+    const username = await getInstagramUsername(session.page, logger);
     if (!/^[a-z0-9._]{1,30}$/i.test(username)) throw new Error("Username Instagram tidak valid.");
     DataService.markInstagramAccountLogin(account.id, { username });
 

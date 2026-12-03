@@ -6,6 +6,7 @@ const {
   normalizeInstagramThreadUrl,
   parseCount,
   publishInstagramPost,
+  readInstagramMetrics,
 } = require("../src/services/instagramBrowser");
 
 describe("Instagram browser helpers", () => {
@@ -108,6 +109,18 @@ describe("Instagram browser helpers", () => {
     await expect(
       publishInstagramPost(page, { caption: "Jual motor", imagePath: "assets/motor.jpg" }),
     ).rejects.toThrow("Username Instagram wajib ada sebelum submit.");
+  });
+
+  test("reports an unavailable post instead of parsing empty counts", async () => {
+    const page = {
+      goto: async () => {},
+      waitForTimeout: async () => {},
+      waitForFunction: async () => {},
+      evaluate: async () => true,
+    };
+    await expect(readInstagramMetrics(page, "https://www.instagram.com/p/ABC/")).rejects.toThrow(
+      "tidak tersedia atau sudah dihapus",
+    );
   });
 
   test("parses counts with Indonesian separators", () => {
