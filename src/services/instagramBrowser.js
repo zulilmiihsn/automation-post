@@ -183,11 +183,6 @@ async function openInstagramSession({
     userDataDir: path.resolve(String(profileDir)),
   });
   const page = await browser.init({ headless });
-  try {
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
-      origin: "https://www.instagram.com",
-    });
-  } catch {}
   return { browser, page };
 }
 
@@ -219,10 +214,13 @@ async function collectProfilePostLinks(page, username, { timeoutMs = PROFILE_TIM
 async function publishInstagramPost(page, { caption, imagePath, username, log = null } = {}) {
   if (!(await isInstagramLoggedIn(page))) throw new Error("Sesi Instagram tidak valid.");
   if (!imagePath) throw new Error("Instagram feed memerlukan gambar.");
+  if (!username) throw new Error("Username Instagram wajib ada sebelum submit.");
   const text = String(caption || "").trim();
   if (!text || text.length > 2200) throw new Error("Caption Instagram tidak valid.");
 
-  const baseline = username ? await collectProfilePostLinks(page, username).catch(() => []) : [];
+  // Baseline wajib terbaca; baseline kosong palsu bisa membuat post lama
+  // dianggap sebagai bukti publish baru.
+  const baseline = await collectProfilePostLinks(page, username);
 
   // Direct composer URL is stable across the Create-menu variants.
   await page.goto("https://www.instagram.com/create/select/", { waitUntil: "domcontentloaded" });
@@ -260,13 +258,11 @@ async function publishInstagramPost(page, { caption, imagePath, username, log = 
   await clickFirst(page, SELECTORS.share);
   if (log && typeof log.info === "function") log.info("Share Instagram diklik; menunggu bukti.");
 
-  if (!username) {
-    return { status: "unverified", reason: "Username sesi tidak tersedia untuk verifikasi." };
-  }
   const deadline = Date.now() + PROFILE_TIMEOUT_MS;
   let postUrl = null;
   while (Date.now() < deadline && !postUrl) {
     await page.waitForTimeout(3000);
+    // A failed read only retries; it can never prove a new permalink.
     const links = await collectProfilePostLinks(page, username).catch(() => []);
     postUrl = links.find((link) => !baseline.includes(link)) || null;
   }

@@ -51,6 +51,65 @@ describe("Instagram browser helpers", () => {
     await expect(getInstagramUsername(page)).resolves.toBe("larisbanar");
   });
 
+  test("aborts before Share when the baseline profile cannot be read", async () => {
+    let shareClicked = false;
+    const page = {
+      context: () => ({
+        request: {
+          get: async () => ({
+            status: () => 200,
+            url: () => "https://www.instagram.com/accounts/edit/",
+          }),
+        },
+      }),
+      goto: async () => {},
+      waitForTimeout: async () => {},
+      locator: (selector) => {
+        if (selector.includes("/p/"))
+          return {
+            evaluateAll: async () => {
+              throw new Error("profile baseline gagal");
+            },
+          };
+        if (selector.includes("Share"))
+          return {
+            first: () => ({
+              count: async () => 1,
+              click: async () => {
+                shareClicked = true;
+              },
+            }),
+          };
+        return { first: () => ({ count: async () => 0 }) };
+      },
+    };
+
+    await expect(
+      publishInstagramPost(page, {
+        caption: "Jual motor bekas",
+        imagePath: "assets/motor.jpg",
+        username: "shop",
+      }),
+    ).rejects.toThrow("profile baseline gagal");
+    expect(shareClicked).toBe(false);
+  });
+
+  test("requires a username before any submit", async () => {
+    const page = {
+      context: () => ({
+        request: {
+          get: async () => ({
+            status: () => 200,
+            url: () => "https://www.instagram.com/accounts/edit/",
+          }),
+        },
+      }),
+    };
+    await expect(
+      publishInstagramPost(page, { caption: "Jual motor", imagePath: "assets/motor.jpg" }),
+    ).rejects.toThrow("Username Instagram wajib ada sebelum submit.");
+  });
+
   test("parses counts with Indonesian separators", () => {
     expect(parseCount("1.234 likes")).toBe(1234);
     expect(parseCount("2,5 rb")).toBe(2500);

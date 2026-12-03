@@ -48,6 +48,9 @@ setelah submit. Kalau tidak ada bukti, status menjadi `unverified`, batch
 dihentikan, dan tidak ada retry otomatis. Jangan menganggap `submitted` sebagai
 pengiriman/terbit yang terverifikasi.
 
+Daftar permalink awal wajib terbaca sebelum Share. Kalau profil gagal dibaca,
+posting dibatalkan sebelum submit; baseline kosong tidak dipakai sebagai tebakan.
+
 `posted_at` hanya diisi untuk hasil `published` atau `unverified`. Kegagalan
 sebelum Share berstatus `failed` dengan `posted_at` kosong; waktunya tercatat di
 `attempted_at`.

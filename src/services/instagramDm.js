@@ -131,6 +131,7 @@ async function readInstagramInbox(page) {
   await page.goto(inboxUrl, { waitUntil: "domcontentloaded" });
   if (isInstagramLoginUrl(page.url())) throw new Error("INSTAGRAM_ACCOUNT_BLOCKED");
   const threads = [];
+  let parsed = 0;
   const rows = page.locator('div[role="button"]');
   // Inbox is a client-rendered list; give React time to paint the rows.
   await page.waitForTimeout(4000);
@@ -143,6 +144,7 @@ async function readInstagramInbox(page) {
         .catch(() => ""),
     );
     if (!buyer) continue;
+    parsed += 1;
     await rows.nth(index).click();
     let href = null;
     for (let wait = 0; wait < 10 && !href; wait += 1) {
@@ -153,6 +155,9 @@ async function readInstagramInbox(page) {
     await page.goto(inboxUrl, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2000);
   }
+  // Rows that look like conversations must resolve to a thread URL; otherwise
+  // the DOM changed and the sync should fail instead of reporting a silent 0.
+  if (parsed > 0 && threads.length === 0) throw new Error("INSTAGRAM_INBOX_UNRESOLVED");
   return threads;
 }
 
@@ -221,8 +226,9 @@ async function sendInstagramText(
       const node = document.querySelector(
         'textarea[aria-label*="message" i], div[contenteditable="true"][role="textbox"]',
       );
+      if (!node) return false;
       const box = /** @type {any} */ (node);
-      return !box || !String(box.value || box.textContent || "").trim();
+      return !String(box.value || box.textContent || "").trim();
     });
     await assertInstagramThreadReady(page, normalized);
     const saved = await onSubmitted();
