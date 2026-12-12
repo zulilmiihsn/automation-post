@@ -1,7 +1,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
-const BrowserManager = require("./src/core/browserManager");
-const Logger = require("./src/utils/logger");
+const BrowserManager = require("../src/core/browserManager");
+const Logger = require("../src/utils/logger");
 
 const logger = new Logger("REPLAY");
 
@@ -38,7 +38,7 @@ const {
   filterByFeature,
   toListingVars,
   missingVars,
-} = require("./src/services/recipeAdapter");
+} = require("../src/services/recipeAdapter");
 
 function toLocators(page, cands) {
   const out = [];
@@ -81,7 +81,7 @@ async function run() {
   const args = parseArgs(process.argv);
   if (!args.file) {
     console.log(
-      `Pakai: node replay_recording.js <resep.json> [--account=akun_1] [--headless] [--dry] [--var=k=v]`,
+      `Pakai: node scripts/replay-recording.js <resep.json> [--account=akun_1] [--headless] [--dry] [--var=k=v]`,
     );
     process.exit(1);
   }
@@ -110,7 +110,7 @@ async function run() {
     return;
   }
   const account = args.account || recipe.account || "akun_1";
-  const profilePath = path.join(__dirname, "profiles", account);
+  const profilePath = path.join(__dirname, "..", "profiles", account);
   const browser = new BrowserManager({
     accountName: `Replay-${account}`,
     userDataDir: profilePath,

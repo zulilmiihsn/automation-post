@@ -1,7 +1,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
-const BrowserManager = require("./src/core/browserManager");
-const Logger = require("./src/utils/logger");
+const BrowserManager = require("../src/core/browserManager");
+const Logger = require("../src/utils/logger");
 
 const logger = new Logger("RECORDER");
 
@@ -52,7 +52,7 @@ async function askFeatureInteractive() {
 
 function pickHdUrl(src, srcset) {
   try {
-    return require("./src/utils/hdImage").pickHdUrl(src, srcset);
+    return require("../src/utils/hdImage").pickHdUrl(src, srcset);
   } catch (_e) {
     return src || "";
   }
@@ -61,7 +61,7 @@ function pickHdUrl(src, srcset) {
 function printHelp() {
   console.log(`Unified Recorder — 1 script rekam automation anti-rapuh
 Pakai:
-  node custom_recorder.js [akun_1] [--feature=marketplace] [--ask] [--auto] [--out=path] [--help]
+  node scripts/custom-recorder.js [akun_1] [--feature=marketplace] [--ask] [--auto] [--out=path] [--help]
 Fitur: ${FEATURES.join(", ")}
 Mode:
   default      : tahan ALT + klik/seret untuk rekam; isi/ketik/pilih/upload/gulir terekam otomatis
@@ -72,9 +72,9 @@ Seret: tahan-klik geser >12px = seret dx/dy; gulir roda = gulir dx/dy; bingkai i
 Output: assets/recordings/rec_<feature>_<timestamp>.json + rec_latest.json
 Aturan locator: role/aria/testid/teks/placeholder dulu. Class x... tidak pernah disimpan.
 Contoh:
-  node custom_recorder.js akun_1 --feature=marketplace
-  node custom_recorder.js akun_1 --ask
-  node custom_recorder.js akun_1 --feature=feed --auto`);
+  node scripts/custom-recorder.js akun_1 --feature=marketplace
+  node scripts/custom-recorder.js akun_1 --ask
+  node scripts/custom-recorder.js akun_1 --feature=feed --auto`);
 }
 
 function toPlaywrightCode(step) {
@@ -89,7 +89,7 @@ function toPlaywrightCode(step) {
     return `// RAHASIA dimask. Isi via env/secret saat replay, jangan hardcode.`;
   }
   if (step.aksi === "seret") {
-    return `await page.mouse.move(0,0); // seret dx=${step.dx || 0} dy=${step.dy || 0} — replay presisi via replay_recording.js`;
+    return `await page.mouse.move(0,0); // seret dx=${step.dx || 0} dy=${step.dy || 0} — replay presisi via scripts/replay-recording.js`;
   }
   if (step.aksi === "gulir") {
     return `await page.mouse.wheel(${step.dx || 0}, ${step.dy || 0});`;
@@ -560,8 +560,8 @@ async function main() {
       args.feature = await askFeatureInteractive();
     }
   }
-  const profilePath = path.join(__dirname, "profiles", args.account);
-  const outDir = path.join(__dirname, "assets/recordings");
+  const profilePath = path.join(__dirname, "..", "profiles", args.account);
+  const outDir = path.join(__dirname, "..", "assets/recordings");
   fs.mkdirSync(outDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const outFile = args.outFile || path.join(outDir, `rec_${args.feature}_${stamp}.json`);
