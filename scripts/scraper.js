@@ -44,21 +44,20 @@ async function scrapeSinglePost() {
     logger.info(`Membuka link Facebook...`);
     const result = await scraper.scrapeListing(url);
 
-    if (result) {
-      const groupId = process.env.SCRAPER_GROUP_ID
-        ? parseInt(process.env.SCRAPER_GROUP_ID, 10)
-        : null;
-      await DataService.addListing(
-        {
-          ...result,
-          isActive: true,
-        },
-        groupId,
-      );
-      logger.success("Berhasil! Data sudah masuk ke Database.");
-    }
+    const groupId = process.env.SCRAPER_GROUP_ID
+      ? parseInt(process.env.SCRAPER_GROUP_ID, 10)
+      : null;
+    await DataService.addListing(
+      {
+        ...result,
+        isActive: true,
+      },
+      groupId,
+    );
+    logger.success("Berhasil! Data sudah masuk ke Database.");
   } catch (err) {
     logger.error("Gagal mengambil data", err);
+    process.exitCode = 1;
   } finally {
     await browser.close();
   }

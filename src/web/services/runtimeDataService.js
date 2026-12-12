@@ -15,14 +15,11 @@ module.exports = {
   },
 
   setQueueState(mode, state) {
-    try {
-      db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run(
-        `queue_${mode}`,
-        JSON.stringify(state || { running: false }),
-      );
-    } catch {
-      // Queue persistence is best-effort; runtime queue remains authoritative.
-    }
+    // Queue persistence is best-effort; runtime queue remains authoritative.
+    db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run(
+      `queue_${mode}`,
+      JSON.stringify(state),
+    );
     return true;
   },
 

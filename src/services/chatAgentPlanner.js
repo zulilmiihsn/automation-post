@@ -61,19 +61,7 @@ function parseJsonText(value) {
   try {
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
-  } catch (_err) {
-    // Fall back to the first complete object below.
-  }
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start >= 0 && end > start) {
-    try {
-      const parsed = JSON.parse(text.slice(start, end + 1));
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
-    } catch (_err) {
-      // Invalid planner JSON.
-    }
-  }
+  } catch (_err) {}
   throw createError("Planner tidak mengembalikan JSON yang valid.", "INVALID_PLAN");
 }
 

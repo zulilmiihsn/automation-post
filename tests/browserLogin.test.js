@@ -49,4 +49,66 @@ describe("Facebook login verification", () => {
     const browser = browserFor(url, cookies, fields);
     expect((await browser.waitForLogin(5)).success).toBe(false);
   });
+
+  test("getProfileInfo reads CurrentUserInitialData and /me avatar without fallback", async () => {
+    const browser = new BrowserManager();
+    const originalDocument = global.document;
+    global.document = {
+      title: "(12) Facebook",
+      querySelector: jest.fn((selector) => {
+        if (selector.includes("Tindakan foto profil")) {
+          return {
+            href: { baseVal: "https://scontent.fbpn2-1.fna.fbcdn.net/avatar.jpg" },
+          };
+        }
+        return null;
+      }),
+      querySelectorAll: jest.fn((selector) => {
+        if (selector === "script:not([src])") {
+          return [
+            {
+              textContent:
+                '"CurrentUserInitialData",[],{"ACCOUNT_ID":"61593170133746","NAME":"Vardhana Kusuma"}',
+            },
+          ];
+        }
+        return [];
+      }),
+    };
+    browser.page = {
+      url: () => "https://www.facebook.com/profile.php?id=61593170133746",
+      locator: () => ({ first: () => ({ waitFor: async () => {} }) }),
+      evaluate: jest.fn((fn, arg) => fn(arg)),
+    };
+
+    try {
+      await expect(browser.getProfileInfo()).resolves.toEqual({
+        name: "Vardhana Kusuma",
+        pic: "https://scontent.fbpn2-1.fna.fbcdn.net/avatar.jpg",
+      });
+    } finally {
+      global.document = originalDocument;
+    }
+  });
+
+  test("getProfileInfo returns null when CurrentUserInitialData is absent (no title/H1 fallback)", async () => {
+    const browser = new BrowserManager();
+    const originalDocument = global.document;
+    global.document = {
+      title: "Fallback Title | Facebook",
+      querySelector: jest.fn(() => ({ innerText: "Fallback H1 Name" })),
+      querySelectorAll: jest.fn().mockReturnValue([]),
+    };
+    browser.page = {
+      url: () => "https://www.facebook.com/me",
+      locator: () => ({ first: () => ({ waitFor: async () => {} }) }),
+      evaluate: jest.fn((fn, arg) => fn(arg)),
+    };
+
+    try {
+      await expect(browser.getProfileInfo()).resolves.toBeNull();
+    } finally {
+      global.document = originalDocument;
+    }
+  });
 });

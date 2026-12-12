@@ -17,17 +17,16 @@ async function main() {
   if (!post || post.status !== "published" || !normalizeThreadsPostUrl(post.post_url))
     throw new Error("Posting terverifikasi tidak ditemukan.");
   const account = DataService.getThreadsAccount(post.account_id);
-  const legacy = post.account_id === "threads" && !account;
-  if (!legacy && (!account || !account.linked || !account.is_active))
+  if (!account || !account.linked || !account.is_active)
     throw new Error("Akun Threads tidak aktif atau belum login.");
-  const profile = legacy ? "profiles/threads" : account.profile;
+  const profile = account.profile;
   const root = path.resolve(__dirname, "..");
   const profileDir = path.isAbsolute(profile) ? profile : path.join(root, profile);
   let session;
   try {
     session = await openThreadsSession({
       profileDir,
-      accountName: account?.name || "Threads",
+      accountName: account.name,
       retryLogin: false,
     });
     const username = await getThreadsReplyAccountUsername(session.page);

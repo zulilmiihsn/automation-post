@@ -127,17 +127,9 @@ describe("AI agent output validation", () => {
     expect(parseTags(JSON.stringify({ tags }))).toBe(twentyTags);
   });
 
-  test("fills a short tag list with safe product-derived terms", () => {
+  test("rejects a short tag list", () => {
     const nineteenTags = Array.from({ length: 19 }, (_, index) => `tag${index + 1}`).join(",");
-    const tags = parseTags(JSON.stringify({ tags: nineteenTags }), {
-      title: "Honda Beat 2020",
-      location: "Berau",
-      category: "Kendaraan",
-      condition: "Bekas - Baik",
-    });
-
-    expect(tags.split(",")).toHaveLength(20);
-    expect(tags).toContain("Honda Beat 2020 Berau");
+    expect(() => parseTags(JSON.stringify({ tags: nineteenTags }))).toThrow("20 required");
   });
 
   test("validates ordered price ranges and normalizes rupiah strings", () => {

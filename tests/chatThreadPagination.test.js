@@ -61,7 +61,7 @@ describe("chat inbox pagination", () => {
     expect(result).toHaveLength(10);
   });
 
-  test("falls back to mouse wheel when the thread container cannot scroll", async () => {
+  test("does not fall back to mouse wheel when the thread container cannot scroll", async () => {
     const first = Array.from({ length: 10 }, (_, index) => row(index));
     const second = Array.from({ length: 10 }, (_, index) => row(index + 10));
     const page = pageWithBatches([first, second], [{ scrolled: false }, { scrolled: true }]);
@@ -69,6 +69,33 @@ describe("chat inbox pagination", () => {
     const rows = await collectThreadRows(page, 20, { waitMs: 0 });
 
     expect(rows).toHaveLength(20);
-    expect(page.mouse.wheel).toHaveBeenCalled();
+    expect(page.mouse.wheel).not.toHaveBeenCalled();
+  });
+
+  test("THREAD_ROW_JS strips Unread/Belum dibaca badge, accepts non-year titles, and scopes to [role=main]", () => {
+    const originalDocument = global.document;
+    const makeEl = (text) => ({
+      tagName: "DIV",
+      innerText: text,
+      getAttribute: () => null,
+    });
+    const main = {
+      querySelectorAll: () => [
+        makeEl("Belum dibaca\nAfrizal\n \n · 2019 Yamaha NMax\nDi teluk kah\n4 Des"),
+        makeEl("Unread\nBudi\n · Honda Scoopy Mulus\nReady?\n1m"),
+      ],
+    };
+    global.document = {
+      querySelector: (selector) => (selector === '[role="main"]' ? main : null),
+      querySelectorAll: () => [makeEl("Samarinda\n · Dalam 65 km")],
+    };
+    try {
+      const rows = THREAD_ROW_JS({ max: 10 });
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({ buyer: "Afrizal", topic: "2019 Yamaha NMax" });
+      expect(rows[1]).toMatchObject({ buyer: "Budi", topic: "Honda Scoopy Mulus" });
+    } finally {
+      global.document = originalDocument;
+    }
   });
 });

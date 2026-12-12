@@ -98,6 +98,25 @@ class JobQueue extends EventEmitter {
     return busy ? busy[0] : null;
   }
 
+  _persistQueueState(mode, state) {
+    try {
+      require("./dataService").setQueueState(mode, state);
+    } catch (error) {
+      this.addLog(`[ERROR] Gagal menyimpan status antrean ${mode}: ${error.message}`);
+    }
+  }
+
+  _readLaunchConfig() {
+    try {
+      const config = require("./dataService").getAppConfig();
+      const headless = ["0", "false", false].includes(config.headless_mode) ? "false" : "true";
+      return { config, headless };
+    } catch (error) {
+      this.addLog(`[ERROR] Otomasi tidak dimulai: konfigurasi tidak bisa dibaca: ${error.message}`);
+      return null;
+    }
+  }
+
   /**
    * Satu-satunya pintu keluar proses child: lepas lock, simpan state, emit status.
    * @param {import("node:child_process").ChildProcess} proc
@@ -129,13 +148,10 @@ class JobQueue extends EventEmitter {
     this.currentProcess = null;
     this._unwireLogPersist();
 
-    try {
-      const DataService = require("./dataService");
-      DataService.setQueueState(mode, {
-        running: false,
-        endedAt: new Date().toISOString(),
-      });
-    } catch (_e) {}
+    this._persistQueueState(mode, {
+      running: false,
+      endedAt: new Date().toISOString(),
+    });
 
     this.emit("status", this.getStatus());
     this.emit("done", {
@@ -191,25 +207,21 @@ class JobQueue extends EventEmitter {
       this.addLog(`[ERROR] Gagal memulai ${label}: ${error.message}`);
       this.isRunning = false;
       this._unwireLogPersist();
-      try {
-        require("./dataService").setQueueState(mode, {
-          running: false,
-          endedAt: new Date().toISOString(),
-        });
-      } catch (_e) {}
+      this._persistQueueState(mode, {
+        running: false,
+        endedAt: new Date().toISOString(),
+      });
       this.emit("status", this.getStatus());
       return false;
     }
 
     this.currentProcess = child;
 
-    try {
-      require("./dataService").setQueueState(mode, {
-        running: true,
-        pid: child.pid || null,
-        startedAt: new Date().toISOString(),
-      });
-    } catch (_e) {}
+    this._persistQueueState(mode, {
+      running: true,
+      pid: child.pid || null,
+      startedAt: new Date().toISOString(),
+    });
 
     child.stdout.on("data", (data) => {
       data
@@ -246,18 +258,11 @@ class JobQueue extends EventEmitter {
     if (commentTargetUrl) args.push(`--commentTargetUrl=${commentTargetUrl}`);
 
     // Plumb toggle headless dari config (headless_mode: '1' = headless, '0' = headful)
-    let headless = "false";
-    try {
-      const DataService = require("./dataService");
-      const configVal = DataService.getAppConfig().headless_mode;
-      headless =
-        configVal === "0" || configVal === "false" || configVal === false ? "false" : "true";
-    } catch (e) {
-      /* default headful jika config belum siap */
-    }
+    const launch = this._readLaunchConfig();
+    if (!launch) return false;
 
     return this._spawnProcess("main.js", args, mode, `Otomasi ${mode.toUpperCase()}`, {
-      envOverrides: { HEADLESS: headless },
+      envOverrides: { HEADLESS: launch.headless },
       stderrFilter: (line) => (line.includes("[ERROR]") ? "ERROR" : "ERROR"),
     });
   }
@@ -268,20 +273,15 @@ class JobQueue extends EventEmitter {
     if (limit) args.push(`--limit=${limit}`);
     if (targetUrl) args.push(`--url=${targetUrl}`);
 
-    let headless = "false";
-    try {
-      const DataService = require("./dataService");
-      const configVal = DataService.getAppConfig().headless_mode;
-      headless =
-        configVal === "0" || configVal === "false" || configVal === false ? "false" : "true";
-    } catch (e) {}
+    const launch = this._readLaunchConfig();
+    if (!launch) return false;
 
     return this._spawnProcess(
       path.join(__dirname, "../../../scripts/groqFbAgent.js"),
       args,
       "agent",
       "AI Agent",
-      { envOverrides: { HEADLESS: headless } },
+      { envOverrides: { HEADLESS: launch.headless } },
     );
   }
 
@@ -289,18 +289,13 @@ class JobQueue extends EventEmitter {
     const args = [];
     if (url) args.push(url);
 
-    let headless = "false";
-    try {
-      const DataService = require("./dataService");
-      const configVal = DataService.getAppConfig().headless_mode;
-      headless =
-        configVal === "0" || configVal === "false" || configVal === false ? "false" : "true";
-    } catch (e) {}
+    const launch = this._readLaunchConfig();
+    if (!launch) return false;
 
     const envOverrides = {};
     if (profileDir) envOverrides.SCRAPER_PROFILE_DIR = profileDir;
     if (groupId) envOverrides.SCRAPER_GROUP_ID = String(groupId);
-    envOverrides.HEADLESS = headless;
+    envOverrides.HEADLESS = launch.headless;
 
     return this._spawnProcess(
       path.join(__dirname, "../../../scripts/scraper.js"),
@@ -324,13 +319,11 @@ class JobQueue extends EventEmitter {
     dryRun = false,
     force = false,
     topic = "",
-    legacy = false,
     scheduleId = null,
   } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 1, 10));
     const args = [`--limit=${safeLimit}`];
     if (accountId) args.push(`--account-id=${accountId}`);
-    if (legacy) args.push("--account=threads");
     if (scheduleId) args.push(`--schedule-id=${scheduleId}`);
     const ids = (Array.isArray(listingIds) ? listingIds : [])
       .map((id) => Number(id))
@@ -455,6 +448,8 @@ class JobQueue extends EventEmitter {
   }
 
   startSundul(titlesOrAuto, accountName = "", profileDir = null, accountId = null) {
+    const launch = this._readLaunchConfig();
+    if (!launch) return false;
     let titlesFile = null;
     let args;
     if (Array.isArray(titlesOrAuto)) {
@@ -464,22 +459,12 @@ class JobQueue extends EventEmitter {
       args = ["--auto"];
     }
 
-    let headless = "false";
-    let maxActions = 20;
-    try {
-      const DataService = require("./dataService");
-      const config = DataService.getAppConfig();
-      const configVal = config.headless_mode;
-      headless =
-        configVal === "0" || configVal === "false" || configVal === false ? "false" : "true";
-      const configuredMax = Number(config.sundul_max_actions);
-      if (Number.isInteger(configuredMax) && configuredMax > 0) {
-        maxActions = Math.min(configuredMax, 100);
-      }
-    } catch (e) {}
+    const configuredMax = Number(launch.config.sundul_max_actions);
+    const maxActions =
+      Number.isInteger(configuredMax) && configuredMax > 0 ? Math.min(configuredMax, 100) : 20;
     args.push(`--max=${maxActions}`);
 
-    const envOverrides = { HEADLESS: headless };
+    const envOverrides = { HEADLESS: launch.headless };
     if (profileDir) {
       envOverrides.SUNDUL_PROFILE_DIR = profileDir;
       envOverrides.SUNDUL_ACCOUNT_NAME = accountName;

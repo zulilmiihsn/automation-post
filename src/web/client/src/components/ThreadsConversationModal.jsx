@@ -56,7 +56,7 @@ export default function ThreadsConversationModal({
       .getThreadsAccounts()
       .then((items) => {
         if (!live) return;
-        const valid = items.filter((a) => (a.linked || a.legacy) && a.is_active);
+        const valid = items.filter((a) => a.linked && a.is_active);
         setAccounts(valid);
         const selected = initialAccountId
           ? valid.some((a) => a.id === initialAccountId)

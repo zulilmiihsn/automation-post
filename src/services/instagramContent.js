@@ -13,9 +13,11 @@ function normalizeText(value) {
 
 function buildInstagramCaption(listing, { maxLength = MAX_CAPTION_LENGTH } = {}) {
   const price = Number(String(listing?.price || "0").replace(/[^0-9]/g, "")) || 0;
-  const priceText = price > 0 ? `Rp${price.toLocaleString("id-ID")}` : "Tanya harga";
+  const title = normalizeText(listing?.title);
+  if (!title) throw new Error("Judul listing Instagram wajib diisi.");
+  const priceText = price > 0 ? ` — Rp${price.toLocaleString("id-ID")}` : "";
   const location = normalizeText(listing?.location);
-  const base = `${normalizeText(listing?.title) || "Untitled"} — ${priceText}${location ? ` | ${location}` : ""}`;
+  const base = `${title}${priceText}${location ? ` | ${location}` : ""}`;
   const description = normalizeText(listing?.description).slice(0, 900);
   const hashtags = ["#jualan", "#motor", "#bekas"]
     .concat(
@@ -36,11 +38,7 @@ function buildInstagramCaption(listing, { maxLength = MAX_CAPTION_LENGTH } = {})
 
 function resolveInstagramImage(listing) {
   const photos = Array.isArray(listing?.photos) ? listing.photos : [];
-  for (const photo of photos) {
-    const resolved = resolveAssetPath(String(photo), { mustExist: true });
-    if (resolved) return resolved;
-  }
-  return null;
+  return typeof photos[0] === "string" ? resolveAssetPath(photos[0], { mustExist: true }) : null;
 }
 
 function getInstagramContentFingerprint(listing) {

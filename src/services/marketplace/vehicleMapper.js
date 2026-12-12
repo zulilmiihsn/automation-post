@@ -23,64 +23,88 @@ const DUPLICATE_ALIASES = new Set([
   "Fuel type",
   "Transmission",
   "Vehicle type",
+  "Warna dalam",
 ]);
+
+const LEGACY_LISTING_FIELDS = {
+  Tahun: "year",
+  Merek: "make",
+  Model: "model",
+  "Jarak Tempuh": "mileage",
+  Warna: "color",
+  "Warna eksterior": "color",
+  "Jenis bahan bakar": "fuel",
+  Transmisi: "transmission",
+};
+
+const ATTRIBUTE_ALIASES = {
+  "Jenis kendaraan": ["Vehicle type"],
+  Tahun: ["Year"],
+  Merek: ["Make"],
+  "Jarak Tempuh": ["Mileage"],
+  "Warna eksterior": ["Warna Eksterior", "Exterior colour"],
+  "Warna interior": ["Warna dalam"],
+  "Jenis bahan bakar": ["Fuel type"],
+  Transmisi: ["Transmission"],
+};
 
 function getCategoryForMap(category, attributes = {}) {
   if (category === "Kendaraan") {
-    const jenis = attributes["Jenis kendaraan"] || attributes["Vehicle type"];
-    if (jenis && FIELD_MAP[jenis]) return jenis;
+    const jenis = normalizeFieldValue("Jenis kendaraan", {}, attributes);
+    const vehicleCategory = resolveValueAliases("Jenis kendaraan", jenis).find((alias) =>
+      Object.hasOwn(FIELD_MAP, alias),
+    );
+    if (vehicleCategory) return vehicleCategory;
   }
   return category;
 }
 
 function mapConditionToVehicle(condition) {
-  if (!condition) return "Baik";
-  if (condition.includes("Luar biasa")) return "Luar biasa baik";
-  if (condition.includes("Sangat baik")) return "Sangat baik";
-  if (condition.includes("Baik")) return "Baik";
-  if (condition.includes("Cukup")) return "Cukup";
-  if (condition.includes("Buruk")) return "Buruk";
-  return "Baik";
+  const knownConditions = new Map([
+    ["luar biasa baik", "Luar biasa baik"],
+    ["sangat baik", "Sangat baik"],
+    ["baik", "Baik"],
+    ["bekas - baik", "Baik"],
+    ["used - good", "Baik"],
+    ["cukup", "Cukup"],
+    ["bekas - cukup", "Cukup"],
+    ["used - fair", "Cukup"],
+    ["buruk", "Buruk"],
+  ]);
+  return knownConditions.get(
+    String(condition ?? "")
+      .trim()
+      .toLowerCase(),
+  );
 }
 
 function normalizeFieldValue(fieldName, listing, attributes = {}) {
-  let value = attributes[fieldName];
+  const values = [
+    attributes[fieldName],
+    ...(ATTRIBUTE_ALIASES[fieldName] ?? []).map((alias) => attributes[alias]),
+    Object.hasOwn(LEGACY_LISTING_FIELDS, fieldName)
+      ? listing[LEGACY_LISTING_FIELDS[fieldName]]
+      : undefined,
+    fieldName === "Kondisi Kendaraan" ? mapConditionToVehicle(listing.condition) : undefined,
+  ].filter(
+    (value) =>
+      (typeof value === "number" && Number.isFinite(value)) ||
+      (typeof value === "string" && value.trim()),
+  );
+  const [value, ...alternates] = values;
+  if (value === undefined) return undefined;
 
-  if (value === undefined || value === null || value === "") {
-    if (fieldName === "Tahun") value = listing.year;
-    else if (fieldName === "Merek") value = listing.make;
-    else if (fieldName === "Model") value = listing.model;
-    else if (fieldName === "Jarak Tempuh") value = listing.mileage;
-    else if (fieldName === "Warna" || fieldName === "Warna eksterior") value = listing.color;
-    else if (fieldName === "Jenis bahan bakar") value = listing.fuel;
-    else if (fieldName === "Transmisi") value = listing.transmission;
-    else if (fieldName === "Kondisi Kendaraan" && listing.condition) {
-      value = mapConditionToVehicle(listing.condition);
-    }
+  const equivalent = new Set(
+    resolveValueAliases(fieldName, value).map((alias) => alias.toLowerCase()),
+  );
+  if (alternates.some((other) => !equivalent.has(String(other).trim().toLowerCase()))) {
+    throw new Error(`Data listing bertentangan: ${fieldName}.`);
   }
-
-  if (value === undefined || value === null || value === "") {
-    if (fieldName === "Jenis kendaraan") value = attributes["Vehicle type"] || "Sepeda Motor";
-    else if (fieldName === "Tahun") value = attributes["Year"];
-    else if (fieldName === "Merek") value = attributes["Make"];
-    else if (fieldName === "Jarak Tempuh") value = attributes["Mileage"];
-    else if (fieldName === "Warna eksterior")
-      value = attributes["Warna Eksterior"] || attributes["Exterior colour"];
-    else if (fieldName === "Warna interior")
-      value = attributes["Exterior colour"] || attributes["Warna dalam"];
-    else if (fieldName === "Jenis bahan bakar") value = attributes["Fuel type"];
-    else if (fieldName === "Transmisi") value = attributes["Transmission"];
-  }
-
-  if ((value === undefined || value === null || value === "") && fieldName === "Jarak Tempuh") {
-    value = 300;
-  }
-
   return value;
 }
 
 function resolveValueAliases(fieldName, value) {
-  if (!value) return [];
+  if (value === undefined || value === null || value === "") return [];
   const translations =
     fieldName === "Kategori"
       ? CATEGORY_TRANSLATIONS
@@ -104,7 +128,8 @@ function isDuplicateAlias(fieldName) {
 }
 
 function getMappedFields(categoryForMap, category) {
-  return FIELD_MAP[categoryForMap] || FIELD_MAP[category] || [];
+  if (Object.hasOwn(FIELD_MAP, categoryForMap)) return FIELD_MAP[categoryForMap];
+  return Object.hasOwn(FIELD_MAP, category) ? FIELD_MAP[category] : [];
 }
 
 module.exports = {

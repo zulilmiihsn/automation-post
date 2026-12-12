@@ -213,7 +213,7 @@ test("stop request targets only an active agent search", () => {
   Controller.stopAgentSearch({ params: { id: "7" } }, res);
   expect(res.statusCode).toBe(409);
 });
-test("returns feed annotations even when catalog lookup fails, with a warning", async () => {
+test("fails clearly when catalogue lookup fails instead of generating incomplete buyer hints", async () => {
   data.getThreadsSearch.mockReturnValue({
     source: "feed",
     status: "completed",
@@ -222,8 +222,9 @@ test("returns feed annotations even when catalog lookup fails, with a warning", 
   data.getListings.mockRejectedValue(new Error("db"));
   const res = response();
   await Controller.getSearch({ params: { id: "7" } }, res);
-  expect(res.body.buyer_warning).toMatch(/Katalog/);
-  expect(res.body.results[0].buyer_signals.candidate).toBe(true);
+  expect(res.statusCode).toBe(503);
+  expect(res.body.error).toMatch(/Katalog/);
+  expect(res.body.results).toBeUndefined();
 });
 test("returns buyer hints on conversation replies using current listings", async () => {
   data.getThreadsSearch.mockReturnValue({
@@ -231,7 +232,7 @@ test("returns buyer hints on conversation replies using current listings", async
     status: "completed",
     results: [
       { kind: "root", body: "cari Vario" },
-      { kind: "reply", body: "Cari Vario Berau", branch_key: "group" },
+      { kind: "reply", body: "Cari motor Vario Berau", branch_key: "group" },
     ],
   });
   data.getListings.mockResolvedValue([

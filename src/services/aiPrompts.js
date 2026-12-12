@@ -142,7 +142,7 @@ ${MOTOR_RULES}
 ATURAN OUTPUT
 - category harus salah satu: ${categories.join(", ")}.
 - title: merek/model/varian/tahun/pembeda di awal; tanpa "[READY]", "Dijual", atau "Bismillah".
-- condition: salah satu "Baru", "Bekas - Seperti Baru", "Bekas - Baik", "Bekas - Cukup"; bila bukti kondisi minim, pilih "Bekas - Baik".
+- condition: pilih "Baru", "Bekas - Seperti Baru", "Bekas - Baik", atau "Bekas - Cukup" hanya jika dinyatakan di sumber. Jika tidak diketahui, isi string kosong.
 - tags: tepat 20 tag unik, dipisah koma, tanpa # atau emoji.
 - attributes: hanya nilai yang didukung sumber atau fakta bisnis yang diizinkan; gunakan object kosong jika tak ada.
 - copywriting.description: deskripsi hasil optimasi; copywriting.analysis singkat; copywriting.missing_info array.
@@ -191,7 +191,7 @@ ATURAN
 - Jangan mengarang judul, tahun, harga, kondisi, pajak, kilometer/jarak tempuh, warna, spesifikasi, kelengkapan, atau kekurangan.
 - ${vehicleRules.trim()}
 - title dimulai merek/model/varian/tahun jika tersedia; tanpa awalan "[READY]", "Dijual", atau "Bismillah".
-- condition wajib salah satu "Baru", "Bekas - Seperti Baru", "Bekas - Baik", "Bekas - Cukup"; jika bukti kondisi minim, pilih "Bekas - Baik".
+- condition: pilih "Baru", "Bekas - Seperti Baru", "Bekas - Baik", atau "Bekas - Cukup" hanya jika dinyatakan di sumber. Jika tidak diketahui, isi string kosong.
 - price angka rupiah penuh. Untuk kendaraan: 18,5 / 18.5 / 18,5jt -> 18500000; 15jt -> 15000000; angka singkat 18 -> 18000000.
 - tags tepat 20 tag unik, dipisah koma, tanpa # atau emoji.
 - Kilometer/jarak tempuh dan bahan bakar wajib kosong jika sumber tidak menyebutkannya. Jangan mengarang nilai.

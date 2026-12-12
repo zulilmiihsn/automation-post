@@ -243,7 +243,8 @@ class BrowserManager {
   }
 
   /**
-   * Get logged-in user profile info
+   * Get logged-in user profile info from Facebook CurrentUserInitialData and /me profile avatar.
+   * Single strict path (no fallback chains).
    * @returns {Promise<{name: string, pic: string} | null>}
    */
   async getProfileInfo() {
@@ -251,7 +252,6 @@ class BrowserManager {
     try {
       this.logger.info("Mengambil info profil...");
 
-      // Step 1: Navigasi paksa ke profil sendiri
       const currentUrl = this.page.url();
       if (
         !currentUrl.includes("/me") &&
@@ -267,268 +267,50 @@ class BrowserManager {
           .catch(() => {});
       }
 
-      // Tunggu redirect & render sampai title atau h1 siap (max 10s)
-      for (let i = 0; i < 10; i++) {
-        await new Promise((r) => setTimeout(r, 1000));
-        try {
-          const title = await this.page.title();
-          const clean = title
-            .replace(/^\s*\(\d+[^)]*\)\s*/, "")
-            .replace(/\s*\|\s*Facebook.*$/i, "")
-            .replace(/\s*-\s*Facebook.*$/i, "")
-            .replace(/\s*·\s*Facebook.*$/i, "")
-            .replace(/\bFacebook\b/gi, "")
-            .trim();
-          if (clean && clean.length >= 2 && !/facebook/i.test(clean)) {
-            break;
-          }
-        } catch (_) {}
-      }
+      // Tunggu avatar utama halaman profil siap (max 10 detik)
+      const avatarSelector =
+        'div[role="main"] svg[aria-label="Tindakan foto profil" i] image, div[role="main"] svg[aria-label="Profile photo actions" i] image';
+      await this.page
+        .locator(avatarSelector)
+        .first()
+        .waitFor({ state: "attached", timeout: 10000 })
+        .catch(() => {});
 
-      const profileData = await this.page.evaluate(() => {
+      const profileData = await this.page.evaluate((photoSelector) => {
         const results = { name: "", pic: "" };
 
-        const BANNED_NAMES = new Set([
-          "facebook",
-          "edit profile",
-          "edit profil",
-          "sunting profil",
-          "edit cover photo",
-          "sunting foto sampul",
-          "your profile",
-          "profil anda",
-          "lihat profil anda",
-          "see your profile",
-          "home",
-          "beranda",
-          "friends",
-          "teman",
-          "groups",
-          "grup",
-          "marketplace",
-          "watch",
-          "video",
-          "gaming",
-          "notifications",
-          "notifikasi",
-          "messages",
-          "pesan",
-          "messenger",
-          "chat",
-          "menu",
-          "settings",
-          "pengaturan",
-          "log out",
-          "keluar",
-          "privacy",
-          "privasi",
-          "create",
-          "buat",
-          "search",
-          "cari",
-          "help",
-          "bantuan",
-          "user",
-          "pengguna",
-          "akun",
-          "account",
-          "intro",
-          "about",
-          "tentang",
-          "photos",
-          "foto",
-          "posts",
-          "postingan",
-          "reels",
-          "stories",
-          "cerita",
-          "feeds",
-          "linimasa",
-          "timeline",
-          "more",
-          "lainnya",
-          "add to story",
-          "tambahkan ke cerita",
-          "manage",
-          "kelola",
-        ]);
-
-        const cleanFbText = (str) => {
-          if (!str) return "";
-          return str
-            .replace(/^\s*\(\d+[^)]*\)\s*/, "")
-            .replace(/\s*\|\s*Facebook.*$/i, "")
-            .replace(/\s*-\s*Facebook.*$/i, "")
-            .replace(/\s*·\s*Facebook.*$/i, "")
-            .replace(/\bFacebook\b/gi, "")
-            .trim();
-        };
-
-        const isValidName = (n) => {
-          if (!n || typeof n !== "string") return false;
-          const trimmed = n.trim();
-          if (trimmed.length < 2 || trimmed.length > 70) return false;
-          const lower = trimmed.toLowerCase();
-          if (lower.includes("facebook")) return false;
-          if (/^\(\d+/.test(trimmed)) return false;
-          if (BANNED_NAMES.has(lower)) return false;
-          return true;
-        };
-
-        // 1. CARI DARI TITLE (Paling akurat setelah redirect /me -> "Nama User | Facebook")
-        const titleName = cleanFbText(document.title);
-        if (isValidName(titleName)) {
-          results.name = titleName;
-        }
-
-        // 2. CARI DARI H1 di halaman profil (div[role="main"] h1)
-        if (!results.name) {
-          const mainH1 = /** @type {HTMLElement | null} */ (
-            document.querySelector('div[role="main"] h1, h1[dir="auto"], h1 span[dir="auto"], h1')
-          );
-          const h1Text = mainH1?.innerText?.trim();
-          if (isValidName(h1Text)) {
-            results.name = h1Text;
-          }
-        }
-
-        // 3. Fallback: Cari H1 lain di halaman
-        if (!results.name) {
-          const h1Elements = Array.from(document.querySelectorAll("h1"));
-          for (const h1 of h1Elements) {
-            const text = h1.innerText?.trim();
-            if (isValidName(text)) {
-              results.name = text;
-              break;
-            }
-          }
-        }
-
-        // 4. Fallback: meta og:title
-        if (!results.name) {
-          const ogMeta = /** @type {HTMLMetaElement | null} */ (
-            document.querySelector('meta[property="og:title"]')
-          );
-          const ogTitle = ogMeta?.content;
-          const cleanedOg = cleanFbText(ogTitle);
-          if (isValidName(cleanedOg)) {
-            results.name = cleanedOg;
-          }
-        }
-
-        // 5. Fallback: Script Initial Data (CurrentUserInitialData / viewer)
-        if (!results.name) {
-          try {
-            const scripts = Array.from(document.querySelectorAll("script:not([src])"));
-            for (const s of scripts) {
-              const content = s.textContent || "";
-              const m1 = content.match(/"NAME":"([^"]+)"/);
-              if (m1 && isValidName(m1[1])) {
-                results.name = m1[1];
-                break;
-              }
-              const m2 = content.match(/"USER_NAME":"([^"]+)"/);
-              if (m2 && isValidName(m2[1])) {
-                results.name = m2[1];
-                break;
-              }
-            }
-          } catch (_) {}
-        }
-
-        // 6. Fallback: Navigasi link profil
-        if (!results.name) {
-          const navLinks = Array.from(
-            document.querySelectorAll(
-              'div[role="navigation"] a, a[href*="/me"], a[href*="profile.php"]',
-            ),
-          );
-          for (const a of navLinks) {
-            const span = /** @type {HTMLElement | null} */ (
-              a.querySelector('span[dir="auto"], span')
-            );
-            const text = span?.innerText?.trim();
-            if (isValidName(text)) {
-              results.name = text;
-              break;
-            }
-            const aria = a.getAttribute("aria-label");
-            if (isValidName(aria)) {
-              results.name = aria;
-              break;
-            }
-          }
-        }
-
-        // 7. CARI FOTO PROFIL (Strategy: Name-Match & scontent)
-        if (results.name) {
-          const nameMatchSelectors = [
-            `svg[aria-label="${results.name}"] image`,
-            `img[aria-label="${results.name}"]`,
-            `div[aria-label="${results.name}"] img`,
-            `a[aria-label="${results.name}"] img`,
-            `svg[aria-label*="${results.name}"] image`,
-            `img[aria-label*="${results.name}"]`,
-          ];
-
-          for (const sel of nameMatchSelectors) {
+        // 1. Nama profil langsung dari CurrentUserInitialData milik sesi Facebook aktif
+        const scripts = Array.from(document.querySelectorAll("script:not([src])"));
+        for (const script of scripts) {
+          const content = script.textContent || "";
+          const markerIdx = content.indexOf("CurrentUserInitialData");
+          if (markerIdx === -1) continue;
+          const slice = content.slice(markerIdx, markerIdx + 800);
+          const match = slice.match(/"NAME"\s*:\s*"((?:\\.|[^"\\])+)"/);
+          if (match) {
             try {
-              const el = document.querySelector(sel);
-              if (el) {
-                const src =
-                  el.getAttribute("xlink:href") ||
-                  el.getAttribute("href") ||
-                  (el instanceof HTMLImageElement ? el.src : el.getAttribute("src"));
-                if (src?.includes("scontent")) {
-                  results.pic = src;
-                  break;
-                }
+              const decoded = JSON.parse(`"${match[1]}"`).trim();
+              if (decoded.length >= 2 && decoded.length <= 70 && !/facebook/i.test(decoded)) {
+                results.name = decoded;
+                break;
               }
             } catch (_e) {}
           }
         }
 
-        // Fallback Foto A: Label "Foto Profil" / "Profile photo"
-        if (!results.pic) {
-          const fallbackLabels = [
-            'img[aria-label="Profile photo"]',
-            'img[aria-label="Foto profil"]',
-            'img[aria-label="Foto Profil"]',
-            'div[aria-label="Profile photo"] img',
-            'div[aria-label="Foto profil"] img',
-          ];
-          for (const sel of fallbackLabels) {
-            const el = /** @type {HTMLImageElement | null} */ (document.querySelector(sel));
-            if (el?.src?.includes("scontent")) {
-              results.pic = el.src;
-              break;
-            }
-          }
-        }
-
-        // Fallback Foto B: SVG scan with size check (Excluding cover photo)
-        if (!results.pic) {
-          const svgImages = Array.from(document.querySelectorAll("svg image"));
-          for (const img of svgImages) {
-            const src =
-              img.getAttribute("xlink:href") || img.getAttribute("href") || img.getAttribute("src");
-            const label = img.closest("svg")?.getAttribute("aria-label") || "";
-
-            if (label.toLowerCase().includes("sampul") || label.toLowerCase().includes("cover"))
-              continue;
-
-            if (src?.includes("scontent")) {
-              const rect = img.getBoundingClientRect();
-              if (rect.width > 80 && rect.width < 300 && Math.abs(rect.width - rect.height) < 20) {
-                results.pic = src;
-                break;
-              }
+        // 2. Foto profil langsung dari avatar utama di halaman /me
+        if (results.name) {
+          const el = document.querySelector(photoSelector);
+          if (el) {
+            const src = /** @type {SVGImageElement} */ (el).href.baseVal;
+            if (src.includes("scontent")) {
+              results.pic = src;
             }
           }
         }
 
         return results;
-      });
+      }, avatarSelector);
 
       if (profileData.name && !/facebook/i.test(profileData.name)) {
         this.logger.success(`Profil ditemukan: ${profileData.name}`);

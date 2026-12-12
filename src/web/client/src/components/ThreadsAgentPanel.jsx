@@ -75,9 +75,7 @@ export default function ThreadsAgentPanel({ automation, busy = false, onManageAc
       try {
         const rows = await api.getThreadsAccounts();
         if (!active) return;
-        const eligible = rows.filter(
-          (account) => (account.linked || account.legacy) && account.is_active,
-        );
+        const eligible = rows.filter((account) => account.linked && account.is_active);
         setAccounts(eligible);
         setAccountId((current) =>
           eligible.some((account) => account.id === current) ? current : eligible[0]?.id || "",

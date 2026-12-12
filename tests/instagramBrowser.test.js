@@ -1,4 +1,6 @@
 const {
+  SELECTORS,
+  clickExact,
   getInstagramUsername,
   isInstagramLoginUrl,
   isInstagramUrl,
@@ -129,11 +131,15 @@ describe("Instagram browser helpers", () => {
     expect(parseCount("")).toBeNull();
   });
 
-  test("publishes only when a new profile permalink appears", async () => {
+  test.each([
+    ["skips an unrelated new post", "Posting dari HP", "published"],
+    ["holds matching posts for manual verification", "Jual motor bekas", "unverified"],
+  ])("%s", async (_scenario, otherCaption, status) => {
     const asLocator = (value) => ({ ...value, first: () => value });
     let typed = "";
     let profileReads = 0;
     let shareClicked = false;
+    let currentUrl = "";
     const captionBox = {
       count: async () => 1,
       click: async () => {},
@@ -150,7 +156,7 @@ describe("Instagram browser helpers", () => {
       count: async () => 2,
       evaluateAll: async () => {
         profileReads += 1;
-        return profileReads === 1 ? ["/p/old/"] : ["/p/old/", "/p/new/"];
+        return profileReads === 1 ? ["/p/old/"] : ["/p/old/", "/p/other/", "/p/new/"];
       },
     };
     const page = {
@@ -162,7 +168,10 @@ describe("Instagram browser helpers", () => {
           }),
         },
       }),
-      goto: async () => {},
+      goto: async (url) => {
+        currentUrl = url;
+      },
+      url: () => currentUrl,
       waitForTimeout: async () => {},
       keyboard: {
         insertText: async (value) => {
@@ -174,6 +183,8 @@ describe("Instagram browser helpers", () => {
         if (selector.includes("textarea")) return asLocator(captionBox);
         if (selector.includes("Share") || selector.includes("Bagikan")) return asLocator(share);
         if (selector.includes("/p/")) return asLocator(postLinks);
+        if (selector === "main")
+          return { innerText: async () => (currentUrl.endsWith("/other/") ? otherCaption : typed) };
         return asLocator({ count: async () => 0 });
       },
     };
@@ -185,9 +196,28 @@ describe("Instagram browser helpers", () => {
     });
     expect(shareClicked).toBe(true);
     expect(typed).toBe("Jual motor bekas");
-    expect(result).toEqual({
-      status: "published",
-      postUrl: "https://www.instagram.com/shop/p/new/",
-    });
+    expect(result.status).toBe(status);
+    if (status === "published") {
+      expect(result.postUrl).toBe("https://www.instagram.com/shop/p/new/");
+    } else {
+      expect(result.postUrl).toBeUndefined();
+    }
+  });
+
+  test("uses single verified selectors and fails closed when Share button is ambiguous", async () => {
+    expect(typeof SELECTORS.next).toBe("string");
+    expect(typeof SELECTORS.caption).toBe("string");
+    expect(typeof SELECTORS.share).toBe("string");
+    expect(typeof SELECTORS.composer).toBe("string");
+
+    const page = {
+      locator: () => ({
+        count: async () => 2,
+        first: () => ({ click: jest.fn() }),
+      }),
+    };
+    await expect(clickExact(page, SELECTORS.share, { step: "composer Share" })).rejects.toThrow(
+      "tidak ditemukan atau tidak unik (2)",
+    );
   });
 });

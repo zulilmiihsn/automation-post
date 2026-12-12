@@ -105,26 +105,22 @@ describe("Threads browser helpers", () => {
     await expect(attachImage({}, dialog, "image.png")).rejects.toThrow("Input tidak ditemukan");
   });
 
-  test("reuses an open Threads page before visiting the signed-in profile", async () => {
-    let url = "https://www.threads.com/";
-    const button = {
-      isVisible: async () => true,
-      isEnabled: async () => true,
-      click: async () => {
-        url = "https://www.threads.com/@account";
-      },
-    };
-    const navigation = {
-      waitFor: async () => {},
-      getByRole: () => ({ first: () => button }),
+  test.each([
+    [["/@account", "/@account"], "account"],
+    [["/@account", "/@other"], null],
+    [["/@account/post/123"], null],
+  ])("reads the sidebar profile links %j as %s without navigating", async (hrefs, username) => {
+    const profileLinks = {
+      first: () => ({ waitFor: async () => {} }),
+      evaluateAll: async () => hrefs,
     };
     const page = {
-      url: () => url,
+      url: () => "https://www.threads.com/",
       goto: jest.fn(),
-      locator: () => ({ first: () => navigation }),
-      waitForURL: async () => {},
+      locator: jest.fn(() => ({ filter: () => profileLinks })),
     };
-    await expect(getThreadsUsername(page)).resolves.toBe("account");
+    await expect(getThreadsUsername(page)).resolves.toBe(username);
+    expect(page.locator).toHaveBeenCalledWith('[role="navigation"] a[role="link"][href^="/@"]');
     expect(page.goto).not.toHaveBeenCalled();
   });
 

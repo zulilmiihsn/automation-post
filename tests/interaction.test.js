@@ -98,18 +98,8 @@ describe("InteractionEngine", () => {
     }
   });
 
-  test("handleCombobox should attempt to click and type", async () => {
-    const mockElement = {
-      click: jest.fn().mockResolvedValue(undefined),
-      scrollIntoViewIfNeeded: jest.fn().mockResolvedValue(undefined),
-      evaluate: jest.fn().mockResolvedValue(undefined),
-    };
-    mockPage.evaluate.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-
-    await engine.handleCombobox(mockElement, "Yamaha");
-
-    expect(mockElement.click).toHaveBeenCalled();
-    expect(mockPage.keyboard.type).toHaveBeenCalledWith("Yamaha", { delay: 10 });
-    expect(mockPage.evaluate).toHaveBeenCalledTimes(2);
+  test("does not expose removed fallback helpers handleCombobox or smartClick", () => {
+    expect(engine.handleCombobox).toBeUndefined();
+    expect(engine.smartClick).toBeUndefined();
   });
 });

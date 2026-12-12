@@ -23,7 +23,7 @@ const listings = [
   },
 ];
 test("marks buying intent with a motor, model and a local place, with explainable active matches", () => {
-  const result = assessBuyerSignals({ body: "Lagi cari Vario di Tanjung Redeb" }, listings);
+  const result = assessBuyerSignals({ body: "Lagi cari motor Vario di Tanjung Redeb" }, listings);
   expect(result.candidate).toBe(true);
   expect(result.score).toBe(130);
   expect(result.matches).toEqual([{ id: 12, title: "Honda Vario Gen 2 2023" }]);
@@ -47,14 +47,14 @@ test("recognizes generic motor intent without asserting a model", () => {
   expect(r.matches).toEqual([]);
   expect(assessBuyerSignals({ body: "Ada yg jual motor?" }, listings).candidate).toBe(true);
 });
-test("treats OCR as tentative and reports its source", () => {
+test("never substitutes OCR or catalogue model for explicit buying intent for a motor", () => {
   const result = assessBuyerSignals(
     { body: "Info", ocr_status: "partial", ocr_text: "CARI NMAX BERAU" },
     listings,
   );
-  expect(result.candidate).toBe(true);
-  expect(result.reasons.join(" ")).toContain("OCR parsial");
-  expect(result.matches[0].id).toBe(13);
+  expect(result.candidate).toBe(false);
+  expect(result.matches).toEqual([]);
+  expect(assessBuyerSignals({ body: "Cari Nmax Berau" }, listings).candidate).toBe(false);
   const failed = assessBuyerSignals(
     { body: "Info", ocr_status: "failed", ocr_text: "cari nmax" },
     listings,
@@ -79,7 +79,7 @@ test("marks only replies in a conversation and retains their branch context", ()
         { kind: "quote", body: "cari Vario" },
         {
           kind: "reply",
-          body: "Saya cari Vario di Berau",
+          body: "Saya cari motor Vario di Berau",
           branch_key: "https://www.threads.com/@a/post/X",
         },
         { kind: "reply", body: "Jual motor, butuh uang" },

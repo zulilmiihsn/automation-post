@@ -189,7 +189,7 @@ class InstagramController {
           for (const row of inbox.slice(0, 10)) {
             const key = DataService.upsertInstagramThread({
               accountId: account.id,
-              buyer: row.buyer || row.href,
+              buyer: row.buyer,
               href: row.href,
             });
             const rows = await readInstagramThread(page, {

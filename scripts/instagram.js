@@ -90,7 +90,7 @@ async function main() {
   const accounts = DataService.listInstagramAccounts();
   const account = args.accountId
     ? DataService.getInstagramAccount(args.accountId)
-    : accounts.find((item) => item.linked) || (args.dryRun ? accounts[0] : null);
+    : accounts.find((item) => item.linked);
   if (args.accountId && !account)
     throw new Error(`Akun Instagram ${args.accountId} tidak ditemukan.`);
   if (!account) throw new Error("Belum ada akun Instagram. Tambah akun di dashboard Instagram.");

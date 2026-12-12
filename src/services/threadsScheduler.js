@@ -1,5 +1,3 @@
-const fs = require("node:fs");
-const path = require("node:path");
 const Logger = require("../utils/logger");
 const DataService = require("../web/services/dataService");
 const QueueService = require("../web/services/queueService");
@@ -38,27 +36,17 @@ class ThreadsScheduler {
           continue;
         }
         try {
-          const legacy =
-            schedule.account_id === "threads" && !DataService.getThreadsAccount("threads");
-          const account = legacy
-            ? {
-                name: "Threads",
-                profile: path.resolve(__dirname, "../../profiles/threads"),
-                linked: fs.existsSync(path.resolve(__dirname, "../../profiles/threads")),
-                is_active: true,
-              }
-            : DataService.getThreadsAccount(schedule.account_id);
+          const account = DataService.getThreadsAccount(schedule.account_id);
           if (!account || !account.linked || !account.is_active)
             throw new Error("Akun Threads tidak aktif atau belum login.");
           const queue = QueueService.getQueue("threads");
           const started = queue.startThreads({
             limit: 1,
             listingIds: [schedule.listing_id],
-            accountId: legacy ? null : schedule.account_id,
+            accountId: schedule.account_id,
             profileDir: account.profile,
             accountName: account.name,
             topic: schedule.topic,
-            legacy,
             scheduleId: schedule.id,
           });
           if (!started) {

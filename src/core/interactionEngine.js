@@ -190,33 +190,6 @@ class InteractionEngine {
     }
   }
 
-  async handleCombobox(field, value, variants = []) {
-    this.logger.info(`Memproses combobox untuk nilai: ${value}`);
-    try {
-      await field.scrollIntoViewIfNeeded();
-      await field.click({ force: true });
-      await this.delay(1000, 2000);
-
-      const found = await this.selectFromDropdown([value, ...variants]);
-      if (found) return true;
-
-      this.logger.info(`Mengetik "${value}" ke combobox...`);
-      await this.clearInput(field);
-      await this.page.keyboard.type(value, { delay: 10 });
-      await this.delay(500, 1000);
-
-      const foundAfterType = await this.selectFromDropdown([value, ...variants]);
-      if (foundAfterType) return true;
-
-      this.logger.warn(`Opsi "${value}" tetap tidak ditemukan. Menekan Enter sebagai fallback.`);
-      await this.page.keyboard.press("Enter");
-      return true;
-    } catch (error) {
-      this.logger.error(`Kesalahan pada handleCombobox: ${error.message}`);
-      return false;
-    }
-  }
-
   async selectFromDropdown(targets) {
     const match = await this.page.evaluate((list) => {
       const options = /** @type {HTMLElement[]} */ (
@@ -252,47 +225,6 @@ class InteractionEngine {
         input.dispatchEvent(new Event("change", { bubbles: true }));
       }
     });
-  }
-
-  async smartClick(selectors, key = "unknown") {
-    const Health = require("./selectorHealth");
-    for (let idx = 0; idx < selectors.length; idx++) {
-      const sel = selectors[idx];
-      // Tolak class hash FB: .x1n2onr6 gampang jebol, pakai role/aria/teks dulu
-      if (/\.x[a-z0-9]{6,}/i.test(sel)) {
-        this.logger.warn(`Selector rapuh dilewati [${key}]: ${sel.slice(0, 60)}`);
-        continue;
-      }
-      try {
-        const el = this.page.locator(sel).first();
-        if (await el.isVisible({ timeout: 2000 })) {
-          await el.click();
-          Health.record(key, idx, selectors.length, sel);
-          if (idx > 0) this.logger.warn(`Fallback selector dipakai [${key}] idx=${idx}`);
-          return true;
-        }
-      } catch (_e) {
-        /* selector gagal dicoba, lanjut ke selector berikutnya */
-      }
-    }
-    Health.record(key, -1, selectors.length);
-    this.logger.error(`Semua selector gagal [${key}]. Dump HTML untuk self-heal.`);
-    try {
-      const html = await this.page.content().catch(() => "");
-      if (html) {
-        const fs = require("fs-extra");
-        const path = require("node:path");
-        const file = path.join(process.cwd(), "assets/debug", `domfail_${key}_${Date.now()}.html`);
-        await fs.ensureDir(path.dirname(file));
-        await fs.writeFile(file, html.slice(0, 200000));
-      }
-      if (this.page.screenshot) {
-        await this.page
-          .screenshot({ path: `assets/debug/domfail_${key}_${Date.now()}.png` })
-          .catch(() => {});
-      }
-    } catch (_e) {}
-    return false;
   }
 }
 

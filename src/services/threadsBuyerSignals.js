@@ -50,12 +50,13 @@ function listingModels(listings) {
         item &&
         item.isActive !== false &&
         item.isActive !== 0 &&
-        /motor/i.test(String(item.attributes?.["Jenis kendaraan"] || item.category || "")),
+        normalized(item.attributes?.["Jenis kendaraan"]) === "sepeda motor",
     )
     .map((item) => {
       const words = normalized(item.title).match(/[a-z0-9]+/g) || [];
       const brand = words.findIndex((word) => BRANDS.has(word));
-      const candidates = brand >= 0 ? words.slice(brand + 1) : words;
+      if (brand < 0) return null;
+      const candidates = words.slice(brand + 1);
       const model = candidates.find(
         (word) =>
           !EXCLUDE.has(word) &&
@@ -68,38 +69,21 @@ function listingModels(listings) {
     .filter((item) => item && Number.isSafeInteger(item.id) && item.id > 0);
 }
 function assessBuyerSignals(row, listings) {
-  const sources = [{ label: "teks posting", text: normalized(row.body) }];
-  if (["ok", "partial"].includes(row.ocr_status) && row.ocr_text)
-    sources.push({
-      label: row.ocr_status === "partial" ? "OCR parsial" : "OCR",
-      text: normalized(row.ocr_text),
-    });
-  const intent = sources.find(
-    (s) =>
-      INTENT.test(s.text) &&
-      !NEGATED.test(s.text) &&
-      (!SELLER.test(s.text) ||
-        /\b(?:ada(?:kah)?|cari(?:kan)?)\s+(?:yang|yg)\s+jual\b/i.test(s.text)),
-  );
-  const location = sources
-    .map((s) => ({ source: s.label, match: s.text.match(LOCATION) }))
-    .find((s) => s.match);
-  const matches = [];
-  for (const listing of listingModels(listings)) {
-    const source = sources.find((s) => hasWord(s.text, listing.model));
-    if (source) matches.push({ ...listing, source: source.label });
-  }
+  const text = normalized(row.body);
+  const intent =
+    INTENT.test(text) &&
+    !NEGATED.test(text) &&
+    (!SELLER.test(text) || /\b(?:ada(?:kah)?|cari(?:kan)?)\s+(?:yang|yg)\s+jual\b/i.test(text));
+  const location = text.match(LOCATION);
+  const matches = listingModels(listings).filter((listing) => hasWord(text, listing.model));
   matches.sort((a, b) => b.id - a.id);
-  const motor =
-    sources.find((s) => MOTOR.test(s.text)) ||
-    (matches.length ? { label: matches[0].source } : null);
-  const candidate = Boolean(intent && motor);
+  const motor = MOTOR.test(text);
+  const candidate = intent && motor;
   const reasons = [];
-  if (intent) reasons.push(`Kata mencari/membeli (${intent.label})`);
-  if (motor) reasons.push(`Motor atau model disebut (${motor.label})`);
-  if (location) reasons.push(`Lokasi disebut: ${location.match[0]} (${location.source})`);
-  if (matches.length)
-    reasons.push(`Model listing cocok (${[...new Set(matches.map((m) => m.source))].join(", ")})`);
+  if (intent) reasons.push("Kata mencari/membeli (teks posting)");
+  if (motor) reasons.push("Motor disebut (teks posting)");
+  if (location) reasons.push(`Lokasi disebut: ${location[0]} (teks posting)`);
+  if (matches.length) reasons.push("Model listing cocok (teks posting)");
   return {
     candidate,
     score: candidate ? 100 + (location ? 10 : 0) + (matches.length ? 20 : 0) : 0,

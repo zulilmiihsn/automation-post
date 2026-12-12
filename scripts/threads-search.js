@@ -26,14 +26,13 @@ async function main() {
       return;
     }
     const account = DataService.getThreadsAccount(search.account_id);
-    const legacy = search.account_id === "threads" && !account;
-    if (!legacy && (!account || !account.linked || !account.is_active))
+    if (!account || !account.linked || !account.is_active)
       throw new Error("Akun Threads tidak aktif atau belum login.");
-    const profile = legacy ? "profiles/threads" : account.profile;
+    const profile = account.profile;
     const profileDir = path.isAbsolute(profile) ? profile : path.resolve(__dirname, "..", profile);
     session = await openThreadsSession({
       profileDir,
-      accountName: account?.name || "Threads",
+      accountName: account.name,
       retryLogin: false,
     });
     if (search.source === "agent") {

@@ -1,5 +1,6 @@
 require("dotenv").config();
 const path = require("node:path");
+const { buildThreadsText } = require("../src/services/threadsContent");
 
 // Helper lokal: ambil listing aktif dari SQLite, dorong ke Worker /queue.
 // Text-only dulu (tanpa upload R2) biar Phase 0 bisa jalan $0 tanpa storage.
@@ -15,20 +16,6 @@ function args() {
     else if (a.startsWith("--limit=")) out.limit = Number(a.split("=")[1]) || 5;
   }
   return out;
-}
-
-function buildText(r) {
-  const price = Number(String(r.price || "0").replace(/[^0-9]/g, "")) || 0;
-  const priceStr = price > 0 ? `Rp${price.toLocaleString("id-ID")}` : "Tanya harga";
-  const loc = r.location ? ` | ${r.location}` : "";
-  const base = `${r.title || "Untitled"} — ${priceStr}${loc}`;
-  const desc = String(r.description || "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 300);
-  let text = desc ? `${base}\n\n${desc}` : base;
-  if (text.length > 500) text = text.slice(0, 497) + "...";
-  return text;
 }
 
 async function main() {
@@ -49,7 +36,7 @@ async function main() {
     return;
   }
   for (const r of rows) {
-    const text = buildText(r);
+    const text = buildThreadsText(r);
     console.log(`\n[THREADS] local-${r.id} (${text.length} char):\n${text.slice(0, 200)}...`);
     if (opt.dryRun) continue;
     const res = await fetch(`${workerUrl}/queue`, {

@@ -158,19 +158,23 @@ relevan dengan motor; jangan membalas atau repost."
 - Sebelum planner berjalan, worker memverifikasi sesi browser dan membaca
   username dari navigasi profil. Identitas disimpan pada `account_username` run
   dan dicocokkan ulang sebelum submit. Perubahan akun tidak diikuti diam-diam.
-- Profil legacy diadopsi sebagai akun `threads` hanya setelah sesi terverifikasi.
-  Lokasi `profiles/threads`, cookie, ID akun, dan kunci riwayat tetap sama; tidak
-  ada pemindahan atau penghapusan profil. Akun nonaktif tidak diaktifkan otomatis.
+- Untuk mendaftarkan profil lama yang belum punya entri akun, jalankan
+  `node scripts/threads.js --login --account-id=threads --profile=profiles/threads`.
+  Perintah menyimpan akun setelah username terverifikasi. Lokasi profil, cookie,
+  ID akun, dan kunci riwayat tetap sama. Akun nonaktif tidak diaktifkan otomatis.
   Identitas yang berbeda dari akun tersimpan memerlukan login manual ulang.
 - Like/repost yang sudah aktif tidak dibatalkan. Repost biasa tidak membuat quote.
 - Reply maksimal 500 karakter; composer yang sudah berisi teks tidak ditimpa.
+  Buka **Expand composer** dari kolom postingan yang terikat ke permalink target.
+  Dialog harus menunjukkan penulis, waktu, isi postingan, dan label penerima yang cocok.
   Teks balasan dan ID interaksi dicatat di langkah agent.
 - Reservasi di `threads_interactions` disimpan sebelum submit. Satu pasangan
   akun/URL/aksi dengan hasil `unverified` atau `verified` tidak dikirim ulang,
   termasuk reply dengan teks berbeda. URL alias yang berbeda belum tentu berbagi
   reservasi; catatan ini tidak mencakup aktivitas di luar aplikasi.
-- `verified` untuk like/repost berarti kontrol status aktif terlihat pada target,
-  bukan bukti permanen dari API. Reply mulai sebagai `unverified` sebelum klik;
+- `verified` untuk Like berarti kontrol aktif terlihat pada kartu target. Untuk
+  Repost, menu kartu target harus menampilkan kontrol pembatalan repost.
+  Reply mulai sebagai `unverified` sebelum klik;
   status baru menjadi `verified` setelah permalink baru terbaca dan akun, teks,
   waktu (mulai detik submit sampai maksimal dua menit sesudahnya), serta induk
   langsungnya cocok. URL disimpan di `reply_url` dan tersedia
@@ -206,8 +210,8 @@ memiliki riwayat; akun yang dihapus masih terlihat melalui filter Semua akun.
 - `POST /api/threads/interactions/:id/check` memerlukan `{ "accountId": "..." }`
   yang cocok dengan pemilik catatan. Target/teks/identitas tidak diambil dari body.
 - Pemeriksaan memakai lock antrean Threads yang sama dengan agent, tanpa planner
-  AI. Like hanya dibaca; repost hanya membuka menu yang terbukti sebagai menu,
-  tidak memilih Repost/Remove/Quote. Reply memakai verifier permalink yang sama.
+  AI. Like diperiksa dari kartu target. Repost diperiksa dengan membuka menu
+  kartu target dan membaca statusnya. Reply memakai verifier permalink yang sama.
 - Identitas pengirim dibekukan pada interaksi baru. Catatan lama hanya bisa memakai
   identitas dari asosiasi run yang cocok dan tidak ambigu, bukan login akun saat
   ini. Reply juga memerlukan baseline asli dan waktu submit yang tersimpan.
@@ -258,11 +262,10 @@ Bukti lokal: `scratch/threads-live-evidence/verification.json`,
 pada `scratch/threads-live-*.js`; menjalankan ulang skrip aksi dapat mengubah akun
 publik. Jangan jadikan tes live bagian suite otomatis.
 
-Temuan DOM asli sudah ditangani: label dengan angka/angka animasi, node React
-yang diganti saat hydration, composer inline yang harus diperluas, composer tanpa
-permalink (dicocokkan lewat author/waktu/teks/placeholder), dan label menu repost
-yang berulang. Interaksi menunggu composer halaman siap, sehingga halaman tanpa
-composer yang dapat dibuktikan akan berhenti sebelum submit.
+Uji sebelumnya mencatat label dengan angka animasi, node React yang diganti saat
+hidrasi, composer inline, dan label menu repost yang berulang. Jalur reply membuka
+composer dari kolom target. Status repost dibaca dari menu kartu target. Jika
+bukti repost setelah submit tidak tersedia, status tetap `unverified`.
 
 Uji eksekutor di atas menggunakan balasan yang disusun manual, bukan keluaran
 planner AI. Pengujian end-to-end terpisah dijelaskan berikut.

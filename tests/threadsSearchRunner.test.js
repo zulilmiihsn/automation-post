@@ -26,7 +26,12 @@ beforeEach(() => {
     account_id: "threads",
     allow_interactions: 1,
   });
-  data.getThreadsAccount.mockReturnValue(null);
+  data.getThreadsAccount.mockReturnValue({
+    name: "Threads",
+    profile: "profiles/threads",
+    linked: true,
+    is_active: true,
+  });
   session = { page: {}, browser: { close: jest.fn(async () => {}) } };
   openThreadsSession.mockResolvedValue(session);
   getThreadsReplyAccountUsername.mockResolvedValue("larisbanar");
@@ -34,7 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   process.argv = argv;
 });
-test("verified legacy session is bound before the actual agent starts", async () => {
+test("verified registered session is bound before the actual agent starts", async () => {
   await main();
   expect(openThreadsSession).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -48,6 +53,12 @@ test("verified legacy session is bound before the actual agent starts", async ()
   );
   expect(runThreadsAgent).toHaveBeenCalledWith({ page: session.page, searchId: 7, store: data });
   expect(session.browser.close).toHaveBeenCalledTimes(1);
+});
+test("a legacy folder cannot stand in for an unregistered account", async () => {
+  data.getThreadsAccount.mockReturnValue(null);
+  await expect(main()).rejects.toThrow("Akun Threads tidak aktif atau belum login.");
+  expect(openThreadsSession).not.toHaveBeenCalled();
+  expect(runThreadsAgent).not.toHaveBeenCalled();
 });
 test("unverified session never binds or reaches the planner", async () => {
   openThreadsSession.mockRejectedValue(new Error("Login required"));

@@ -1,5 +1,6 @@
 const fs = require("fs-extra");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 const Logger = require("../../utils/logger");
 const { resolveAssetPath } = require("../../utils/assetFiles");
 const { db } = require("./database");
@@ -648,10 +649,6 @@ class DataService {
       sourceListings = db.prepare("SELECT * FROM listings WHERE category = 'Kendaraan'").all();
     }
 
-    if (sourceListings.length === 0) {
-      sourceListings = db.prepare("SELECT * FROM listings").all();
-    }
-
     const insertListing = db.prepare(`
 			INSERT INTO listings (
 				title, price, description, category, condition, availability,
@@ -668,6 +665,7 @@ class DataService {
       : null;
 
     const clonedIds = [];
+    const copiedFiles = [];
 
     const transaction = db.transaction(() => {
       for (const item of sourceListings) {
@@ -708,42 +706,16 @@ class DataService {
         };
 
         // Copy fisik foto agar clone mandiri (hapus satu tidak bunuh lain)
-        let clonedPhotosJson = "[]";
-        try {
-          let srcArr = [];
-          if (Array.isArray(item.photos)) srcArr = item.photos;
-          else if (typeof item.photos === "string") {
-            const parsed = JSON.parse(item.photos || "[]");
-            srcArr = Array.isArray(parsed) ? parsed : [parsed];
-          }
-          const dstArr = [];
-          for (const srcPhoto of srcArr.filter(Boolean)) {
-            try {
-              const rel = String(srcPhoto).startsWith("/")
-                ? String(srcPhoto).substring(1)
-                : String(srcPhoto);
-              const fullSrc = path.join(process.cwd(), rel);
-              if (!fs.existsSync(fullSrc)) {
-                dstArr.push(srcPhoto);
-                continue;
-              }
-              const dir = path.dirname(fullSrc);
-              const ext = path.extname(fullSrc) || ".jpg";
-              const newName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
-              const fullDst = path.join(dir, newName);
-              fs.copySync(fullSrc, fullDst);
-              const newRel = path.relative(process.cwd(), fullDst).replace(/\\/g, "/");
-              dstArr.push(newRel.startsWith("/") ? newRel : `/${newRel}`);
-            } catch {
-              dstArr.push(srcPhoto);
-            }
-          }
-          clonedPhotosJson = JSON.stringify(dstArr);
-        } catch {
-          clonedPhotosJson = Array.isArray(item.photos)
-            ? JSON.stringify(item.photos)
-            : item.photos || "[]";
-        }
+        const sourcePhotos = JSON.parse(item.photos ?? "[]");
+        if (!Array.isArray(sourcePhotos)) throw new Error(`Foto listing ${item.id} tidak valid.`);
+        const clonedPhotos = sourcePhotos.map((photo) => {
+          const source = resolveAssetPath(photo, { mustExist: true });
+          if (!source) throw new Error(`Foto listing ${item.id} tidak dapat disalin.`);
+          const destination = path.join(path.dirname(source), randomUUID() + path.extname(source));
+          fs.copyFileSync(source, destination, fs.constants.COPYFILE_EXCL);
+          copiedFiles.push(destination);
+          return `/${path.relative(process.cwd(), destination).replace(/\\/g, "/")}`;
+        });
 
         const res = insertListing.run(
           finalTitle,
@@ -759,7 +731,7 @@ class DataService {
           item.maxGroups || 20,
           1,
           item.photoDir || "",
-          clonedPhotosJson,
+          JSON.stringify(clonedPhotos),
           JSON.stringify(newAttrs),
           "pending",
           null,
@@ -779,8 +751,19 @@ class DataService {
       }
     });
 
-    transaction();
-    return { count: clonedIds.length, ids: clonedIds };
+    try {
+      transaction();
+      return { count: clonedIds.length, ids: clonedIds };
+    } catch (error) {
+      for (const file of copiedFiles) {
+        try {
+          fs.unlinkSync(file);
+        } catch (cleanupError) {
+          logger.warn(`Gagal membersihkan salinan foto: ${cleanupError.message}`);
+        }
+      }
+      throw error;
+    }
   }
 }
 

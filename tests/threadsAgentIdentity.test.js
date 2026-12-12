@@ -15,6 +15,8 @@ test("adopts the authenticated legacy identity without moving profiles or changi
   const before = db
     .prepare("SELECT count(*) AS count FROM threads_interactions WHERE account_id='threads'")
     .get();
+  expect(() => data.bindThreadsAgentIdentity(id, "larisbanar")).toThrow(/tidak ditemukan/);
+  data.bindThreadsAccountSession("threads", "larisbanar", { adoptLegacy: true });
   expect(data.bindThreadsAgentIdentity(id, "larisbanar")).toMatchObject({
     id: "threads",
     profile: "profiles/threads",
@@ -59,6 +61,14 @@ test("does not import arbitrary missing accounts or reactivate disabled accounts
   expect(() => data.bindThreadsAgentIdentity(running(account.id), "operator")).toThrow(
     /tidak aktif/,
   );
+});
+test("a login without a verified username cannot update the recorded identity", () => {
+  const account = data.addThreadsAccount("Identity test");
+  data.markThreadsAccountLogin(account.id, { username: "operator" });
+  expect(() => data.markThreadsAccountLogin(account.id, { username: null })).toThrow(
+    /tidak terverifikasi/,
+  );
+  expect(data.getThreadsAccount(account.id).username).toBe("operator");
 });
 test("an interaction from another account cannot be attached to the run or exposed in its results", () => {
   const id = running();

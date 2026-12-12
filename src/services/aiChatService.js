@@ -31,7 +31,7 @@ class AIChatService {
    */
   async generateReply(buyerMessage, listingContext = {}, history = [], options = {}) {
     if (!this.apiKey) {
-      this.logger.warn(`${this.apiKeyEnv} tidak ditemukan; pakai balasan template.`);
+      this.logger.warn(`${this.apiKeyEnv} tidak ditemukan; balasan AI dilewati.`);
       return null;
     }
 
@@ -78,7 +78,7 @@ class AIChatService {
       }
       return null;
     } catch (err) {
-      this.logger.warn(`AI reply generation failed: ${err.message}. Using template fallback.`);
+      this.logger.warn(`AI reply generation failed: ${err.message}; balasan AI dilewati.`);
       return null;
     }
   }

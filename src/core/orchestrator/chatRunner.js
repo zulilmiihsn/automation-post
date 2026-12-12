@@ -43,7 +43,11 @@ async function runSingleAccountChat(ctx, bot, account) {
   const displayName = account.fbName || account.name;
   ctx.logger.info(`[${displayName}] Memeriksa inbox...`);
   try {
-    const res = await bot.replyToChats({ pin: account.e2ee_pin, accountId: account.id });
+    const res = await bot.replyToChats({
+      pin: account.e2ee_pin,
+      accountId: account.id,
+      fbName: account.fbName,
+    });
     if (res?.uncertain || res?.blocked || res?.success === false) ctx.stopped = true;
     for (const t of (res && res.threads) || []) {
       if (!["submitted", "unverified", "failed"].includes(t.status)) continue;
@@ -86,6 +90,7 @@ async function runChatMode(ctx, linkedAccounts) {
           const replyResult = await bot.replyToChats({
             pin: account.e2ee_pin,
             accountId: account.id,
+            fbName: account.fbName,
           });
           if (replyResult?.uncertain || replyResult?.blocked || replyResult?.success === false) {
             ctx.logger.warn(

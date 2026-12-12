@@ -15,9 +15,11 @@ function normalizeText(value) {
 
 function buildThreadsText(listing, { maxLength = MAX_TEXT_LENGTH } = {}) {
   const price = Number(String(listing?.price || "0").replace(/[^0-9]/g, "")) || 0;
-  const priceText = price > 0 ? `Rp${price.toLocaleString("id-ID")}` : "Tanya harga";
+  const title = normalizeText(listing?.title);
+  if (!title) throw new Error("Judul listing Threads wajib diisi.");
+  const priceText = price > 0 ? ` — Rp${price.toLocaleString("id-ID")}` : "";
   const location = normalizeText(listing?.location);
-  const base = `${normalizeText(listing?.title) || "Untitled"} — ${priceText}${location ? ` | ${location}` : ""}`;
+  const base = `${title}${priceText}${location ? ` | ${location}` : ""}`;
   const description = normalizeText(listing?.description).slice(0, 300);
   const text = description ? `${base}\n\n${description}` : base;
   const limit = Math.max(1, Math.min(Number(maxLength) || MAX_TEXT_LENGTH, MAX_TEXT_LENGTH));
@@ -27,11 +29,7 @@ function buildThreadsText(listing, { maxLength = MAX_TEXT_LENGTH } = {}) {
 
 function resolveThreadsImage(listing) {
   const photos = Array.isArray(listing?.photos) ? listing.photos : [];
-  for (const photo of photos) {
-    const resolved = resolveAssetPath(String(photo), { mustExist: true });
-    if (resolved) return resolved;
-  }
-  return null;
+  return typeof photos[0] === "string" ? resolveAssetPath(photos[0], { mustExist: true }) : null;
 }
 
 function getThreadsContentFingerprint(listing) {

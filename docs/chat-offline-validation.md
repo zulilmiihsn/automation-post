@@ -29,6 +29,10 @@ reverse or prevent a Facebook enforcement decision.
 - Reserve **before typing**. A rejected reservation must not create a new draft.
 - Check readiness and thread identity again after reservation and after asynchronous pre-Enter work.
 - Automatic replies and follow-ups require a verified direction and a stable Facebook message ID.
+  In the Indonesian Marketplace inbox, read the sender from the message container's
+  own `aria-label` inside the active conversation log (`Pukul …, <sender>: …`).
+  If the sender has not rendered yet, poll the same log for up to eight seconds
+  while checking the thread URL. A persistently empty sender remains unknown.
   Recheck the last message before reservation and after typing; a new ID with identical text cancels.
 - Exactly one Enter per reserved attempt. Any failure after reservation leaves the attempt blocked,
   even when Enter was not reached. Do not infer safe retry from a blank textbox.

@@ -214,10 +214,6 @@ function listInstagramPosts({ accountId = null, limit = 50 } = {}) {
     .all(safeLimit);
 }
 
-function threadKey(accountId, buyer, topic = "") {
-  return `${accountId}::${buyer}::${topic}`.slice(0, 300);
-}
-
 function reserveInstagramDm(accountId, threadUrl, incomingHash) {
   if (!accountId || !threadUrl || !incomingHash) return false;
   return Boolean(
@@ -248,55 +244,42 @@ function updateInstagramDmAttempt(accountId, threadUrl, incomingHash, status) {
 
 function upsertInstagramThread({ accountId, buyer, topic = "", href = "", lastMessage = "" }) {
   const account = String(accountId);
-  const url = String(href || "");
+  const url = String(href);
+  const identity = url.match(/^https:\/\/www\.instagram\.com\/direct\/t\/([A-Za-z0-9_-]+)\/$/);
+  if (!identity || typeof buyer !== "string" || !buyer.trim())
+    throw new Error("Identitas thread Instagram tidak valid.");
   const message = String(lastMessage || "").slice(0, 500);
-  if (url) {
-    // Reuse the identity already attached to this URL so replies do not create
-    // a second thread when the caller only knows the numeric thread id.
-    const existing = db
-      .prepare("SELECT key FROM instagram_threads WHERE account_id = ? AND href = ? LIMIT 1")
-      .get(account, url);
-    if (existing) {
-      if (message)
-        db.prepare(
-          `UPDATE instagram_threads
+  return db
+    .transaction(() => {
+      // Reuse the identity already attached to this URL so replies do not create
+      // a second thread when the caller only knows the numeric thread id.
+      const matches = db
+        .prepare("SELECT key FROM instagram_threads WHERE account_id = ? AND href = ? LIMIT 2")
+        .all(account, url);
+      if (matches.length > 1)
+        throw new Error("URL thread Instagram terhubung ke beberapa riwayat.");
+      const [existing] = matches;
+      if (existing) {
+        if (message)
+          db.prepare(
+            `UPDATE instagram_threads
            SET last_message = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
-        ).run(message, existing.key);
-      else
-        db.prepare("UPDATE instagram_threads SET updated_at = CURRENT_TIMESTAMP WHERE key = ?").run(
-          existing.key,
-        );
-      return existing.key;
-    }
-  }
-  let name = String(buyer || "");
-  let key = threadKey(account, name, topic);
-  if (url) {
-    const conflict = db.prepare("SELECT href FROM instagram_threads WHERE key = ?").get(key);
-    if (conflict && conflict.href && conflict.href !== url) {
+          ).run(message, existing.key);
+        else
+          db.prepare(
+            "UPDATE instagram_threads SET updated_at = CURRENT_TIMESTAMP WHERE key = ?",
+          ).run(existing.key);
+        return existing.key;
+      }
       // Same display name on different conversations: keep both keyed by thread id.
-      const threadId = (url.match(/\/direct\/t\/([^/]+)/) || [])[1] || "";
-      name = `${name} (${threadId})`;
-      key = threadKey(account, name, topic);
-    }
-  }
-  const result = db
-    .prepare(
-      `INSERT INTO instagram_threads (key, account_id, buyer, topic, href, last_message, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(key) DO UPDATE SET
-         href = CASE WHEN excluded.href <> '' THEN excluded.href ELSE instagram_threads.href END,
-         last_message = excluded.last_message,
-         updated_at = CURRENT_TIMESTAMP
-       WHERE excluded.href = '' OR COALESCE(instagram_threads.href, '') = ''
-         OR instagram_threads.href = excluded.href`,
-    )
-    .run(key, account, name, topic, url, message);
-  if (!result.changes)
-    throw new Error(
-      "Konflik identitas thread Instagram: nama dan topik sama memiliki URL berbeda.",
-    );
-  return key;
+      const key = JSON.stringify([account, identity[1]]);
+      db.prepare(
+        `INSERT INTO instagram_threads (key, account_id, buyer, topic, href, last_message, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+      ).run(key, account, buyer.trim(), topic, url, message);
+      return key;
+    })
+    .immediate();
 }
 
 function listInstagramThreads({ accountId = null, limit = 50 } = {}) {
@@ -464,7 +447,6 @@ module.exports = {
   markInstagramPostFailed,
   reserveInstagramDm,
   saveInstagramMetrics,
-  threadKey,
   updateInstagramAccount,
   updateInstagramDmAttempt,
   upsertInstagramThread,

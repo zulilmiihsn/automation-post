@@ -33,7 +33,7 @@ describe("chat reply generation controller", () => {
     DataService.listThreads.mockReset();
     DataService.getMessages.mockReset();
     DataService.getListings.mockReset();
-    DataService.getListings.mockResolvedValue([]);
+    DataService.getListings.mockResolvedValue([{ title: "Honda Beat 2020" }]);
     ChatReplyService.generateReply.mockReset();
   });
 
@@ -114,7 +114,9 @@ describe("chat reply generation controller", () => {
   });
 
   test("returns 400 for an invalid engine", async () => {
-    DataService.listThreads.mockReturnValue([{ key: "thread", buyer: "Eka" }]);
+    DataService.listThreads.mockReturnValue([
+      { key: "thread", buyer: "Eka", topic: "Honda Beat 2020" },
+    ]);
     DataService.getMessages.mockReturnValue([{ sender: "buyer", text: "Halo" }]);
     const err = new Error("Engine balas chat tidak dikenal: bad");
     err.code = "INVALID_ENGINE";
@@ -130,6 +132,17 @@ describe("chat reply generation controller", () => {
     const res = response();
 
     await ChatController.generateReply({ body: {} }, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(ChatReplyService.generateReply).not.toHaveBeenCalled();
+  });
+
+  test("declines to draft from an unresolved listing title", async () => {
+    DataService.listThreads.mockReturnValue([{ key: "thread", buyer: "Eka", topic: "Honda" }]);
+    DataService.getMessages.mockReturnValue([{ sender: "buyer", text: "Halo" }]);
+    const res = response();
+
+    await ChatController.generateReply({ body: { threadKey: "thread", engine: "api" } }, res);
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(ChatReplyService.generateReply).not.toHaveBeenCalled();

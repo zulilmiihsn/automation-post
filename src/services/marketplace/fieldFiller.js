@@ -110,11 +110,8 @@ class FieldFiller {
   }
 
   async fillText(fieldName, value) {
-    let actualValue = value;
-    if (fieldName === "Jarak Tempuh" && (!actualValue || actualValue === "")) {
-      actualValue = 300;
-    }
-    if (!actualValue) {
+    const actualValue = value;
+    if (actualValue === undefined || actualValue === null || actualValue === "") {
       this.logger.method("SKIP", `marketplace.text.${fieldName}`, "value kosong");
       return true;
     }

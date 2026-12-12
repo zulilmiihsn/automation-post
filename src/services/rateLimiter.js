@@ -156,17 +156,11 @@ class RateLimiter {
   }
 
   isGlobalPaused() {
-    if (this._globalPauseUntil && Date.now() < this._globalPauseUntil) return true;
-    // Fallback baca DB bila memory kosong (fresh restart)
-    try {
-      const cfg = DataService.getAppConfig();
-      const until = Number(cfg.rate_global_pause_until || 0);
-      if (until && Date.now() < until) {
-        this._globalPauseUntil = until;
-        return true;
-      }
-    } catch (_e) {}
-    return false;
+    // Honor both persisted pauses from other processes and the local circuit breaker.
+    const value = DataService.getAppConfig().rate_global_pause_until;
+    const persistedUntil = Number(value ?? 0);
+    if (!Number.isFinite(persistedUntil)) throw new Error("Status jeda global tidak valid.");
+    return Date.now() < Math.max(this._globalPauseUntil, persistedUntil);
   }
 
   /**

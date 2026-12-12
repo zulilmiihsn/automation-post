@@ -9,30 +9,14 @@ function logInfo(log, message) {
   if (log && typeof log.info === "function") log.info(message);
 }
 
-function logFallback(log, message) {
-  if (log && typeof log.warn === "function") log.warn(`[FALLBACK] ${message}`);
-}
-
 const SELECTORS = {
   fileInput: 'input[type="file"][accept*="image"]',
-  next: [
-    'button:has-text("Next")',
-    'button:has-text("Lanjut")',
-    'div[role="button"]:has-text("Next")',
-  ],
-  caption: [
-    'textarea[aria-label*="caption" i]',
-    'textarea[aria-label*="description" i]',
-    'textarea[placeholder*="caption" i]',
-  ],
-  share: [
-    'button:has-text("Share")',
-    'button:has-text("Bagikan")',
-    'div[role="button"]:has-text("Share")',
-  ],
+  next: 'button:has-text("Next"), button:has-text("Lanjut")',
+  caption: 'textarea[aria-label*="caption" i], textarea[aria-label*="keterangan" i]',
+  share: 'button:has-text("Share"), button:has-text("Bagikan")',
+  publishedCaption: "main",
   postLink: 'a[href*="/p/"], a[href*="/reel/"]',
-  threadRow: 'a[href^="/direct/t/"]',
-  composer: ['textarea[aria-label*="message" i]', 'div[contenteditable="true"][role="textbox"]'],
+  composer: 'div[contenteditable="true"][role="textbox"]',
 };
 
 function isInstagramUrl(raw) {
@@ -200,18 +184,20 @@ async function openInstagramSession({
   return { browser, page };
 }
 
-async function clickFirst(page, selectors, { log = null, step = "click" } = {}) {
-  for (let index = 0; index < selectors.length; index += 1) {
-    const selector = selectors[index];
-    const locator = page.locator(selector).first();
-    if (locator && (await locator.count()) > 0) {
-      if (index > 0) logFallback(log, `${step}: selector alternatif #${index + 1} "${selector}"`);
-      else logInfo(log, `[FLOW] ${step}: selector "${selector}"`);
-      await locator.click();
-      return selector;
-    }
+async function clickExact(page, selector, { log = null, step = "click" } = {}) {
+  const locator = page.locator(selector);
+  const count =
+    locator && typeof locator.count === "function"
+      ? await locator.count()
+      : locator && typeof locator.first === "function"
+        ? await locator.first().count()
+        : 0;
+  if (count !== 1) {
+    throw new Error(`Elemen Instagram tidak ditemukan atau tidak unik (${count}): ${selector}`);
   }
-  throw new Error(`Elemen Instagram tidak ditemukan: ${selectors.join(" | ")}`);
+  logInfo(log, `[FLOW] ${step}: selector "${selector}"`);
+  await locator.first().click();
+  return selector;
 }
 
 async function collectProfilePostLinks(
@@ -222,13 +208,50 @@ async function collectProfilePostLinks(
   const profileUrl = `https://www.instagram.com/${username}/`;
   logInfo(log, `[FLOW] ${label}: buka ${profileUrl}`);
   await page.goto(profileUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
-  await page.waitForTimeout(1200);
-  const hrefs = await page
-    .locator(SELECTORS.postLink)
-    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")).filter(Boolean));
+  const postLocator = page.locator(SELECTORS.postLink);
+  const firstPost = typeof postLocator?.first === "function" ? postLocator.first() : null;
+  if (firstPost && typeof firstPost.waitFor === "function") {
+    await firstPost
+      .waitFor({ state: "attached", timeout: Math.min(5000, timeoutMs) })
+      .catch(() => {});
+  }
+  await page.waitForTimeout(1000);
+  const hrefs = await postLocator.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("href")).filter(Boolean),
+  );
   const links = hrefs.map((href) => normalizeInstagramPostUrl(href, username)).filter(Boolean);
   logInfo(log, `[FLOW] ${label}: ${links.length} permalink terbaca`);
   return links;
+}
+
+async function matchesPublishedCaption(page, url, username, caption, timeout) {
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+    const normalize = (value) =>
+      String(value || "")
+        .replace(/\s+/g, " ")
+        .trim();
+    const expected = normalize(caption);
+    if (!expected) return false;
+    const deadline = Date.now() + Math.max(1000, timeout);
+    while (Date.now() < deadline) {
+      const rendered = await page
+        .locator(SELECTORS.publishedCaption)
+        .innerText({ timeout: Math.min(2000, Math.max(200, deadline - Date.now())) })
+        .catch(() => "");
+      if (
+        normalizeInstagramPostUrl(page.url(), username) === url &&
+        normalize(rendered).includes(expected)
+      ) {
+        return true;
+      }
+      if (typeof page.waitForTimeout === "function") await page.waitForTimeout(500);
+      else break;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -272,11 +295,16 @@ async function publishInstagramPost(page, { caption, imagePath, username, log = 
   await page.waitForTimeout(1500);
 
   // Instagram menampilkan 1-2 layar pratinjau sebelum caption.
-  let captionBox = page.locator(SELECTORS.caption.join(", ")).first();
+  let captionBox = page.locator(SELECTORS.caption).first();
   let nextClicks = 0;
   for (let step = 0; step < 4 && (await captionBox.count()) === 0; step += 1) {
+    const nextLocator = page.locator(SELECTORS.next);
+    const firstNext = typeof nextLocator?.first === "function" ? nextLocator.first() : null;
+    if (firstNext && typeof firstNext.waitFor === "function") {
+      await firstNext.waitFor({ state: "attached", timeout: 8000 }).catch(() => {});
+    }
     try {
-      await clickFirst(page, SELECTORS.next, { log, step: "composer Next" });
+      await clickExact(page, SELECTORS.next, { log, step: "composer Next" });
       nextClicks += 1;
     } catch {
       break;
@@ -285,7 +313,7 @@ async function publishInstagramPost(page, { caption, imagePath, username, log = 
     // appear instead of checking once and clicking Next again too early.
     for (let wait = 0; wait < 15 && (await captionBox.count()) === 0; wait += 1) {
       await page.waitForTimeout(1000);
-      captionBox = page.locator(SELECTORS.caption.join(", ")).first();
+      captionBox = page.locator(SELECTORS.caption).first();
     }
   }
   if ((await captionBox.count()) === 0) throw new Error("Kolom caption Instagram tidak ditemukan.");
@@ -297,8 +325,8 @@ async function publishInstagramPost(page, { caption, imagePath, username, log = 
     throw new Error("Caption tidak sesuai setelah diketik; submit dibatalkan.");
   logInfo(log, "[FLOW] composer: caption terverifikasi di textarea");
 
-  await clickFirst(page, SELECTORS.share, { log, step: "composer Share" });
-  logInfo(log, "[FLOW] composer: Share diklik, menunggu permalink baru");
+  await clickExact(page, SELECTORS.share, { log, step: "composer Share" });
+  logInfo(log, "[FLOW] composer: Share diklik, menunggu permalink dengan caption yang sesuai");
 
   const deadline = Date.now() + PROFILE_TIMEOUT_MS;
   let postUrl = null;
@@ -310,18 +338,32 @@ async function publishInstagramPost(page, { caption, imagePath, username, log = 
     const links = await collectProfilePostLinks(page, username, {
       log,
       label: `verifikasi #${poll}`,
+      timeoutMs: Math.max(1, deadline - Date.now()),
     }).catch(() => []);
-    postUrl = links.find((link) => !baseline.includes(link)) || null;
+    for (const link of new Set(links)) {
+      if (baseline.includes(link)) continue;
+      const timeout = Math.min(8000, deadline - Date.now());
+      if (timeout <= 0) break;
+      if (!(await matchesPublishedCaption(page, link, username, text, timeout))) continue;
+      if (postUrl) {
+        logInfo(log, "[FLOW] publish selesai: unverified (lebih dari satu caption cocok)");
+        return {
+          status: "unverified",
+          reason: "Lebih dari satu permalink baru memiliki caption yang sama.",
+        };
+      }
+      postUrl = link;
+    }
     logInfo(
       log,
-      `[FLOW] verifikasi #${poll}: ${links.length} link, baru=${postUrl ? "ya" : "belum"}`,
+      `[FLOW] verifikasi #${poll}: ${links.length} link, caption cocok=${postUrl ? "ya" : "belum"}`,
     );
   }
   if (!postUrl) {
-    logInfo(log, "[FLOW] publish selesai: unverified (tidak ada permalink baru)");
+    logInfo(log, "[FLOW] publish selesai: unverified (tidak ada permalink baru yang cocok)");
     return {
       status: "unverified",
-      reason: "Share diklik tetapi permalink baru tidak ditemukan di profil.",
+      reason: "Share diklik tetapi permalink baru dengan caption yang sesuai belum ditemukan.",
     };
   }
   logInfo(log, `[FLOW] publish selesai: published ${postUrl}`);
@@ -381,9 +423,9 @@ async function readInstagramMetrics(page, postUrl, { log = null } = {}) {
       const index = children.findIndex((node) => hasLabel(node, names));
       if (index < 0) return null;
       const next = children[index + 1];
-      if (!next || next.getAttribute("role") !== "button") return "0";
+      if (!next || next.getAttribute("role") !== "button") return null;
       const value = text(next);
-      return /^[\d.,]+\s*[kmrb]?$/i.test(value) ? value : "0";
+      return /^[\d.,]+\s*[kmrb]?$/i.test(value) ? value : null;
     };
     return {
       likes: readCount(["like", "suka"]),
@@ -405,7 +447,7 @@ async function readInstagramMetrics(page, postUrl, { log = null } = {}) {
 module.exports = {
   INSTAGRAM_URL,
   SELECTORS,
-  clickFirst,
+  clickExact,
   collectProfilePostLinks,
   getInstagramUsername,
   isInstagramLoggedIn,

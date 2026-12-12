@@ -6,9 +6,7 @@ const {
   buildOpenCodeArgs,
   extractReply,
   parseClaudeJson,
-  parseClaudeOutput,
   parseCodexJson,
-  parseCodexOutput,
   parseOpenCodeJson,
   parseOpenCodeOutput,
 } = require("../src/services/chatHarnessRunner");
@@ -144,30 +142,23 @@ describe("chat harness runner", () => {
     ).toThrow("Harness auth failed");
   });
 
-  test("parses Claude structured output and plain result", () => {
+  test("requires Claude structured output", () => {
     expect(
-      parseClaudeOutput(
+      parseClaudeJson(
         JSON.stringify({
           structured_output: { reply: "Masih ada." },
         }),
       ),
-    ).toBe("Masih ada.");
-    expect(parseClaudeOutput(JSON.stringify({ result: "Masih ada." }))).toBe("Masih ada.");
-    expect(parseClaudeOutput("Masih ada.")).toBe("Masih ada.");
+    ).toEqual({ reply: "Masih ada." });
+    expect(() => parseClaudeJson(JSON.stringify({ result: "Masih ada." }))).toThrow(
+      "structured_output",
+    );
+    expect(() => parseClaudeJson("Masih ada.")).toThrow("bukan JSON");
   });
 
-  test("parses Codex final messages", () => {
-    const stdout = JSON.stringify({
-      type: "item.completed",
-      item: { type: "agent_message", text: '{"reply":"Masih ada."}' },
-    });
-    expect(parseCodexOutput({ stdout })).toBe("Masih ada.");
-
-    const plain = JSON.stringify({
-      type: "item.completed",
-      item: { type: "agent_message", text: "Masih ada." },
-    });
-    expect(parseCodexOutput({ stdout: plain })).toBe("Masih ada.");
+  test("parses the Codex output file as JSON", () => {
+    expect(parseCodexJson('{"reply":"Masih ada."}')).toEqual({ reply: "Masih ada." });
+    expect(() => parseCodexJson("Masih ada.")).toThrow("bukan objek JSON");
   });
 
   test("accepts fenced JSON from a harness", () => {
@@ -190,14 +181,10 @@ describe("chat harness runner", () => {
         }),
       ),
     ).toEqual({ summary: "Cari.", steps: [] });
-    expect(
-      parseCodexJson({
-        stdout: JSON.stringify({
-          type: "item.completed",
-          item: { type: "agent_message", text: '{"summary":"Cari.","steps":[]}' },
-        }),
-      }),
-    ).toEqual({ summary: "Cari.", steps: [] });
+    expect(parseCodexJson('{"summary":"Cari.","steps":[]}')).toEqual({
+      summary: "Cari.",
+      steps: [],
+    });
   });
 
   test("accepts a custom Claude JSON schema", () => {

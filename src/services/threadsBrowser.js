@@ -64,25 +64,19 @@ async function getThreadsUsername(page) {
     }
 
     // Do not read any profile link from the feed: the public page contains
-    // other people's links. Click the Profile control inside the sidebar
-    // navigation and only accept the resulting /@handle URL.
-    const navigation = page.locator('[role="navigation"]').first();
-    await navigation.waitFor({ state: "visible", timeout: 15_000 });
-    let profileButton = null;
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline && !profileButton) {
-      profileButton = await findVisibleButton(page, {
-        root: navigation,
-        textPattern: /profile|profil/i,
-        ariaPattern: /profile|profil/i,
-      });
-      if (!profileButton) await delay(300);
-    }
-    if (!profileButton) return null;
-    await profileButton.click({ timeout: 5000 });
-    await page.waitForURL(/\/@[^/?#]+/, { timeout: 8000 }).catch(() => {});
-    const match = new URL(page.url()).pathname.match(/^\/@([^/?#]+)/);
-    return match ? decodeURIComponent(match[1]) : null;
+    // other people's links. Read the Profile link inside the sidebar
+    // navigation. Responsive copies must all point to the same account.
+    const profileLinks = page
+      .locator('[role="navigation"] a[role="link"][href^="/@"]')
+      .filter({ hasText: /^(Profile|Profil)$/i });
+    await profileLinks.first().waitFor({ state: "attached", timeout: 10_000 });
+    const hrefs = await profileLinks.evaluateAll((links) =>
+      links.map((link) => link.getAttribute("href")),
+    );
+    const paths = new Set(hrefs);
+    if (paths.size !== 1) return null;
+    const match = hrefs[0]?.match(/^\/@([A-Za-z0-9._]+)\/?$/);
+    return match ? match[1] : null;
   } catch (_err) {
     return null;
   }
@@ -144,37 +138,6 @@ async function loginThreads({ profileDir = "", timeoutMs = LOGIN_TIMEOUT_MS } = 
   } finally {
     await browser.close().catch(() => {});
   }
-}
-
-async function findVisibleButton(
-  page,
-  { root = null, textPattern = null, ariaPattern = null } = {},
-) {
-  const scope = root || page;
-  const preferred = scope.getByRole("button", { name: textPattern || ariaPattern }).first();
-  if (
-    (await preferred.isVisible().catch(() => false)) &&
-    (await preferred.isEnabled().catch(() => false))
-  ) {
-    return preferred;
-  }
-  const buttons = scope.locator('div[role="button"], button, a[role="button"], [role="link"], a');
-  const count = await buttons.count();
-  for (let index = 0; index < count; index += 1) {
-    const button = buttons.nth(index);
-    if (!(await button.isVisible().catch(() => false))) continue;
-    const text = normalizeUi(await button.innerText().catch(() => ""));
-    const aria = normalizeUi(await button.getAttribute("aria-label").catch(() => ""));
-    const matchesText = textPattern ? textPattern.test(text) : false;
-    const matchesAria = ariaPattern ? ariaPattern.test(aria) : false;
-    if (textPattern && !matchesText && !matchesAria) continue;
-    if (!textPattern && ariaPattern && !matchesAria) continue;
-    const disabled = await button.getAttribute("disabled").catch(() => null);
-    const ariaDisabled = await button.getAttribute("aria-disabled").catch(() => null);
-    if (disabled !== null || ariaDisabled === "true") continue;
-    return button;
-  }
-  return null;
 }
 
 async function openComposer(page) {

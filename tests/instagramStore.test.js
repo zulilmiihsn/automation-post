@@ -1,5 +1,12 @@
 process.env.NODE_ENV = "test";
 
+jest.mock("../src/web/services/database", () => {
+  const Database = require("better-sqlite3");
+  const db = new Database(":memory:");
+  db.pragma("foreign_keys = ON");
+  return { db };
+});
+
 const DataService = require("../src/web/services/dataService");
 const { db } = require("../src/web/services/database");
 
@@ -7,13 +14,11 @@ describe("Instagram store", () => {
   let accountId = null;
 
   afterAll(async () => {
-    if (!accountId) return;
-    db.prepare("DELETE FROM instagram_metrics WHERE account_id = ?").run(accountId);
-    db.prepare("DELETE FROM instagram_posts WHERE account_id = ?").run(accountId);
-    db.prepare("DELETE FROM instagram_dm_attempts WHERE account_id = ?").run(accountId);
-    db.prepare("DELETE FROM instagram_messages WHERE thread_key LIKE ?").run(`${accountId}::%`);
-    db.prepare("DELETE FROM instagram_threads WHERE account_id = ?").run(accountId);
-    await DataService.deleteInstagramAccount(accountId);
+    try {
+      if (accountId) await DataService.deleteInstagramAccount(accountId);
+    } finally {
+      db.close();
+    }
   });
 
   test("creates profiles for both account types and records login identity", () => {

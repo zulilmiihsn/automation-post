@@ -208,7 +208,6 @@ function latestOpenCodeText(stdout) {
     try {
       event = JSON.parse(trimmed);
     } catch (_err) {
-      lastText = trimmed;
       continue;
     }
     if (event.type === "error") {
@@ -258,8 +257,6 @@ function parseClaudeJson(stdout) {
   try {
     payload = JSON.parse(String(stdout || ""));
   } catch (_err) {
-    const fallback = parseJsonObject(stdout);
-    if (fallback) return fallback;
     throw createError("Output Claude bukan JSON yang valid.", "HARNESS_PARSE");
   }
   if (payload?.is_error) {
@@ -268,93 +265,13 @@ function parseClaudeJson(stdout) {
   }
   const structured = parseJsonObject(payload?.structured_output);
   if (structured) return structured;
-  const result = parseJsonObject(payload?.result);
-  if (result) return result;
-  const direct = parseJsonObject(payload);
-  if (direct) return direct;
-  throw createError("Claude tidak mengembalikan objek JSON.", "HARNESS_PARSE");
+  throw createError("Claude tidak mengembalikan structured_output yang valid.", "HARNESS_PARSE");
 }
 
-function parseClaudeOutput(stdout) {
-  let payload;
-  try {
-    payload = parseClaudeJson(stdout);
-  } catch (err) {
-    if (err.code === "HARNESS_PARSE") {
-      const fallback = extractReply(stdout);
-      if (fallback) return fallback;
-    }
-    throw err;
-  }
-  const reply = extractReply(payload);
-  if (!reply) throw createError("Claude tidak mengembalikan field reply.", "HARNESS_EMPTY");
-  return reply;
-}
-
-function lastCodexText(stdout) {
-  let lastText = "";
-  let lastError = "";
-  for (const line of String(stdout || "").split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let event;
-    try {
-      event = JSON.parse(trimmed);
-    } catch (_err) {
-      continue;
-    }
-    if (event.type === "error") {
-      lastError = event.message || event.error?.message || "Codex error";
-      continue;
-    }
-    if (event.type === "turn.failed") {
-      lastError = event.error?.message || "Codex turn failed";
-      continue;
-    }
-    if (event.type === "item.completed" && event.item?.type === "agent_message") {
-      if (typeof event.item.text === "string" && event.item.text.trim()) {
-        lastText = event.item.text;
-      }
-    }
-  }
-  return { lastText, lastError };
-}
-
-function parseCodexJson({ stdout, outputPath }) {
-  if (outputPath && fs.existsSync(outputPath)) {
-    const fileText = fs.readFileSync(outputPath, "utf8").trim();
-    const parsed = parseJsonObject(fileText);
-    if (parsed) return parsed;
-  }
-
-  const { lastText, lastError } = lastCodexText(stdout);
-  if (!lastText) {
-    throw createError(lastError || "Codex tidak mengembalikan balasan.", "HARNESS_EMPTY");
-  }
-  const parsed = parseJsonObject(lastText);
-  if (!parsed) throw createError("Codex mengembalikan teks, bukan JSON.", "HARNESS_PARSE");
-  return parsed;
-}
-
-function parseCodexOutput({ stdout, outputPath }) {
-  let payload;
-  try {
-    payload = parseCodexJson({ stdout, outputPath });
-  } catch (err) {
-    if (err.code !== "HARNESS_PARSE") throw err;
-    if (outputPath && fs.existsSync(outputPath)) {
-      const fileText = fs.readFileSync(outputPath, "utf8").trim();
-      const reply = extractReply(fileText);
-      if (reply) return reply;
-    }
-    const { lastText } = lastCodexText(stdout);
-    const reply = extractReply(lastText);
-    if (reply) return reply;
-    throw err;
-  }
-  const reply = extractReply(payload);
-  if (!reply) throw createError("Codex tidak mengembalikan field reply.", "HARNESS_EMPTY");
-  return reply;
+function parseCodexJson(fileText) {
+  const payload = parseJsonObject(fileText);
+  if (!payload) throw createError("File hasil Codex bukan objek JSON.", "HARNESS_PARSE");
+  return payload;
 }
 
 function killProcessTree(child) {
@@ -526,7 +443,7 @@ async function generateHarnessJson({
         env: buildHarnessEnv(),
       });
       if (result.code !== 0) throw commandFailure(engine, result);
-      payload = parseCodexJson({ stdout: result.stdout, outputPath });
+      payload = parseCodexJson(await fsp.readFile(outputPath, "utf8"));
     }
 
     logger.info(`JSON ${engine} dibuat dalam ${Date.now() - started} ms.`);
@@ -541,7 +458,7 @@ async function generateHarnessJson({
 
 async function generateHarnessReply({ engine, prompt }) {
   const payload = await generateHarnessJson({ engine, prompt, schema: REPLY_SCHEMA });
-  const reply = extractReply(payload);
+  const reply = typeof payload?.reply === "string" ? payload.reply.trim() : "";
   if (!reply) throw createError("Harness tidak mengembalikan field reply.", "HARNESS_EMPTY");
   return reply;
 }
@@ -557,9 +474,7 @@ module.exports = {
   generateHarnessJson,
   generateHarnessReply,
   parseClaudeJson,
-  parseClaudeOutput,
   parseCodexJson,
-  parseCodexOutput,
   parseOpenCodeJson,
   parseOpenCodeOutput,
   resolveEngineBinary,

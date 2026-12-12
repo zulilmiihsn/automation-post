@@ -19,28 +19,9 @@ function parseAIObject(content) {
   return value;
 }
 
-function buildFallbackTags({
-  title = undefined,
-  location = undefined,
-  category = undefined,
-  condition = undefined,
-  attributes = {},
-} = {}) {
-  const base = String(title || "").trim();
-  return [
-    [base, location].filter(Boolean).join(" "),
-    [base, category].filter(Boolean).join(" "),
-    [base, condition].filter(Boolean).join(" "),
-    ...Object.entries(attributes).map(([field, value]) =>
-      [base, field, value].filter(Boolean).join(" "),
-    ),
-    base,
-  ];
-}
-
-function normalizeTags(value, fallbackTags = []) {
+function normalizeTags(value) {
   const uniqueTags = new Map();
-  for (const tag of [...value.split(","), ...fallbackTags]) {
+  for (const tag of value.split(",")) {
     const cleanTag = tag.trim().replace(/^#+/, "");
     const key = cleanTag.toLocaleLowerCase("id-ID");
     if (cleanTag && !uniqueTags.has(key)) uniqueTags.set(key, cleanTag);
@@ -122,15 +103,7 @@ function parseListingOptimization(
   if (Array.isArray(allowedFields)) {
     mapping.attributes = normalizeAttributes(mapping.attributes, allowedFields);
   }
-  mapping.tags = normalizeTags(
-    mapping.tags,
-    buildFallbackTags({
-      title: mapping.title,
-      category: mapping.category,
-      condition: mapping.condition,
-      attributes: mapping.attributes,
-    }),
-  );
+  mapping.tags = normalizeTags(mapping.tags);
   copywriting.description = copywriting.description.trim();
   copywriting.analysis =
     typeof copywriting.analysis === "string" ? copywriting.analysis.trim() : "";
@@ -165,22 +138,14 @@ function parseGeneratedFields(content, { allowedCategories = undefined, allowedF
   value.title = value.title.trim();
   value.description = value.description.trim();
   value.attributes = normalizeAttributes(value.attributes, allowedFields);
-  value.tags = normalizeTags(
-    value.tags,
-    buildFallbackTags({
-      title: value.title,
-      category: value.category,
-      condition: value.condition,
-      attributes: value.attributes,
-    }),
-  );
+  value.tags = normalizeTags(value.tags);
   return value;
 }
 
-function parseTags(content, context = {}) {
+function parseTags(content) {
   const value = parseAIObject(content);
   if (typeof value.tags !== "string") throw new Error("AI tags response missing tags string");
-  return normalizeTags(value.tags, buildFallbackTags(context));
+  return normalizeTags(value.tags);
 }
 
 function parsePriceSuggestion(content) {

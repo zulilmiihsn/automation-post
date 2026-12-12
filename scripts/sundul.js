@@ -255,18 +255,14 @@ async function discoverListings(page, minTarget = 250, { isComplete } = {}) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await delay(400);
   const discovered = [];
-  const keyFor = (listing) =>
-    listing.listingId
-      ? String(listing.listingId)
-      : `${normalizeTitle(listing.title)}_${normalizeTitle(listing.ageText)}`;
   let stagnantBatches = 0;
   let lastCount = 0;
 
   for (let batch = 0; batch < 150; batch += 1) {
     const visible = await extractVisibleListings(page);
     for (const listing of visible) {
-      const key = keyFor(listing);
-      const existingIndex = discovered.findIndex((item) => keyFor(item) === key);
+      if (!listing.listingId) continue;
+      const existingIndex = discovered.findIndex((item) => item.listingId === listing.listingId);
       if (existingIndex === -1) {
         discovered.push(listing);
         continue;
@@ -541,8 +537,7 @@ async function clickConfirmationIfPresent(page) {
   for (const candidate of candidates) {
     if (!(await candidate.isVisible().catch(() => false))) continue;
     const text = normalizeTitle(await candidate.innerText().catch(() => ""));
-    const ariaLabel = normalizeTitle(await candidate.getAttribute("aria-label"));
-    const value = text || ariaLabel;
+    const value = text;
     if (
       ![
         "perbarui",
@@ -592,9 +587,7 @@ async function waitForRenewResponse(page, timeoutMs = 6500) {
           if (!visible(dialog)) continue;
           const buttons = dialog.querySelectorAll('[role="button"], button');
           for (const button of buttons) {
-            const text = (button.innerText || button.getAttribute("aria-label") || "")
-              .toLowerCase()
-              .trim();
+            const text = (button.innerText || "").toLowerCase().trim();
             if (
               visible(button) &&
               button.getAttribute("aria-disabled") !== "true" &&

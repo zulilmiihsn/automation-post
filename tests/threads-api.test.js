@@ -50,6 +50,7 @@ describe("Threads API", () => {
         name: "Threads Utama",
         profile: "profiles/threads_accounts/threads_1",
         linked: true,
+        is_active: true,
       },
     ]);
     DataService.updateThreadsAccount.mockResolvedValue(true);
@@ -80,7 +81,6 @@ describe("Threads API", () => {
       headless: true,
       force: true,
       topic: "Berau",
-      legacy: false,
     });
   });
 

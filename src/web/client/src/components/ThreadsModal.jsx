@@ -83,7 +83,7 @@ export default function ThreadsModal({ listings, selectedIds, onClose, busy }) {
       .getThreadsAccounts()
       .then((items) => {
         if (!activeRequest) return;
-        const linked = items.filter((item) => (item.linked || item.legacy) && item.is_active);
+        const linked = items.filter((item) => item.linked && item.is_active);
         setAccounts(linked);
         setAccountId(linked[0]?.id || "");
       })
@@ -314,11 +314,6 @@ export default function ThreadsModal({ listings, selectedIds, onClose, busy }) {
             {!accounts.length && (
               <p className={styles.hint}>
                 Belum ada akun aktif yang terhubung. Tambah dan login di halaman Akun.
-              </p>
-            )}
-            {accounts.find((account) => account.id === accountId)?.legacy && (
-              <p className={styles.hint}>
-                Profil lama dipakai apa adanya; status login diperiksa ketika proses dimulai.
               </p>
             )}
             <label>

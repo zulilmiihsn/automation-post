@@ -13,6 +13,13 @@ const {
 } = require("./vehicleMapper");
 const { parseMemberCount, selectGroups: selectGroupsHelper } = require("./groupSelector");
 
+function requireListingValue(value, label) {
+  const valid =
+    (typeof value === "string" && value.trim()) ||
+    (typeof value === "number" && Number.isFinite(value));
+  if (!valid) throw new Error(`Data listing wajib diisi: ${label}.`);
+}
+
 class MarketplaceService {
   constructor(page, accountName = "MARKETPLACE") {
     this.page = page;
@@ -88,7 +95,7 @@ class MarketplaceService {
 
   async fillListingDetails(listing) {
     this.logger.info(`Mengisi detail listing secara dinamis: ${listing.title}`);
-    const category = listing.category || "Lain-lain";
+    const { category, condition } = listing;
 
     const requireStep = (ok, label) => {
       if (!ok) throw new Error(`Metode wajib gagal: ${label}`);
@@ -97,6 +104,32 @@ class MarketplaceService {
     const url = this.page.url();
     const isVehicleForm = url.includes("/create/vehicle");
     const isItemForm = url.includes("/create/item");
+    requireListingValue(listing.price, "Harga");
+    requireListingValue(listing.description, "Deskripsi");
+    if (typeof listing.location !== "string" || !listing.location.trim()) {
+      throw new Error("Data listing wajib diisi: Lokasi.");
+    }
+    if (!isVehicleForm) requireListingValue(listing.title, "Judul");
+    if (isItemForm) {
+      requireListingValue(category, "Kategori");
+      requireListingValue(condition, "Kondisi");
+    }
+
+    const attr = listing.attributes || {};
+    const formCategory = isVehicleForm ? "Kendaraan" : category;
+    const categoryForMap = getCategoryForMap(formCategory, attr);
+    const mappedFields = getMappedFields(categoryForMap, formCategory);
+    const mappedValues = new Map(
+      mappedFields.map((field) => [field, normalizeFieldValue(field, listing, attr)]),
+    );
+    if (isVehicleForm) {
+      for (const field of ["Jenis kendaraan", "Tahun", "Merek", "Model", "Jarak Tempuh"]) {
+        requireListingValue(mappedValues.get(field), field);
+      }
+      if (!/^\d+$/.test(String(mappedValues.get("Jarak Tempuh")).trim())) {
+        throw new Error("Jarak Tempuh wajib berupa bilangan bulat nonnegatif.");
+      }
+    }
 
     // --- Pengisian judul (form barang) ---
     if (!isVehicleForm) {
@@ -114,7 +147,6 @@ class MarketplaceService {
       await this.engine.delay(700);
 
       // --- Pemilihan kondisi ---
-      const condition = listing.condition || "Bekas - Baik";
       requireStep(
         await this.selectDropdown("Kondisi", condition),
         "marketplace.dropdown.condition",
@@ -123,13 +155,9 @@ class MarketplaceService {
     }
 
     // --- Pengisian atribut sesuai kategori ---
-    const attr = listing.attributes || {};
-    const categoryForMap = getCategoryForMap(category, attr);
-    const mappedFields = getMappedFields(categoryForMap, category);
     const filledFields = new Set(["Judul", "Harga", "Kategori", "Kondisi", "Deskripsi", "Lokasi"]);
 
-    for (const fieldName of mappedFields) {
-      const value = normalizeFieldValue(fieldName, listing, attr);
+    for (const [fieldName, value] of mappedValues) {
       if (value === undefined || value === null || value === "") continue;
 
       const config = FIELD_CONFIG[fieldName] || {};
@@ -165,12 +193,8 @@ class MarketplaceService {
     }
 
     // --- Pengisian lokasi ---
-    if (listing.location && listing.location.trim()) {
-      requireStep(await this.fillLocation(listing.location.trim()), "marketplace.location");
-      await this.engine.delay(500);
-    } else {
-      this.logger.info("Lokasi kosong, melewati pengisian lokasi (pakai default akun).");
-    }
+    requireStep(await this.fillLocation(listing.location.trim()), "marketplace.location");
+    await this.engine.delay(500);
 
     // --- Pengisian deskripsi ---
     requireStep(
@@ -214,7 +238,8 @@ class MarketplaceService {
         .locator('div[role="checkbox"]')
         .first()
         .waitFor({ state: "visible", timeout: 5000 });
-      await this.selectGroups(targetGroups, maxLimit);
+      const { selected } = await this.selectGroups(targetGroups, maxLimit);
+      if (!selected) throw new Error("Tidak ada grup tujuan yang terpilih; listing tidak dikirim.");
     }
 
     // --- Publikasi ---

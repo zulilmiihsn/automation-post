@@ -90,7 +90,7 @@ async function ensureFreshToken(env) {
   // Refresh proaktif kalau sisa < 7 hari.
   if (row.expires_at - nowSec() < 7 * 86400) {
     const refreshed = await refreshLongToken(env, row.long_token);
-    const expiresAt = nowSec() + (refreshed.expires_in || 5184000);
+    const expiresAt = tokenExpiry(refreshed);
     await env.DB.prepare(
       "UPDATE threads_tokens SET long_token = ?, expires_at = ?, updated_at = ? WHERE id = 1",
     )
@@ -99,6 +99,18 @@ async function ensureFreshToken(env) {
     return { ...row, long_token: refreshed.access_token, expires_at: expiresAt };
   }
   return row;
+}
+
+function tokenExpiry(payload) {
+  if (
+    typeof payload?.access_token !== "string" ||
+    !payload.access_token.trim() ||
+    !Number.isSafeInteger(payload.expires_in) ||
+    payload.expires_in <= 0
+  ) {
+    throw new Error("Token Threads atau masa berlakunya tidak valid.");
+  }
+  return nowSec() + payload.expires_in;
 }
 
 // Flow 2-step: POST /{user}/threads (container) -> POST /{user}/threads_publish
@@ -117,8 +129,11 @@ async function publishOne(env, item, tokenRow) {
     method: "POST",
   });
   const cBody = await cRes.json().catch(() => ({}));
-  if (!cRes.ok || !cBody.id) {
-    throw new Error(`container gagal: ${cRes.status} ${JSON.stringify(cBody).slice(0, 500)}`);
+  if (!cRes.ok || !cBody?.id) {
+    throw Object.assign(
+      new Error(`container gagal: ${cRes.status} ${JSON.stringify(cBody).slice(0, 500)}`),
+      { retryable: cRes.status === 429 },
+    );
   }
   const p = new URLSearchParams({
     creation_id: cBody.id,
@@ -126,10 +141,18 @@ async function publishOne(env, item, tokenRow) {
   });
   const pRes = await fetch(`${base}/${tokenRow.threads_user_id}/threads_publish?${p}`, {
     method: "POST",
+  }).catch(() => {
+    throw Object.assign(new Error("Respons publish Threads tidak diterima"), { unverified: true });
   });
   const pBody = await pRes.json().catch(() => ({}));
-  if (!pRes.ok || !pBody.id) {
-    throw new Error(`publish gagal: ${pRes.status} ${JSON.stringify(pBody).slice(0, 500)}`);
+  if (!pRes.ok || !pBody?.id) {
+    throw Object.assign(
+      new Error(`publish gagal: ${pRes.status} ${JSON.stringify(pBody).slice(0, 500)}`),
+      {
+        retryable: pRes.status === 429,
+        unverified: pRes.ok || pRes.status === 408 || pRes.status >= 500,
+      },
+    );
   }
   return pBody.id;
 }
@@ -139,18 +162,35 @@ async function processNext(env, limit = 1) {
   const tokenRow = await ensureFreshToken(env);
   for (let i = 0; i < limit; i++) {
     const item = await env.DB.prepare(
-      `SELECT * FROM threads_queue WHERE status = 'pending'
-       AND (scheduled_for IS NULL OR scheduled_for <= ?)
-       ORDER BY id ASC LIMIT 1`,
+      `UPDATE threads_queue
+       SET status = 'publishing', attempts = attempts + 1, error = NULL
+       WHERE id = (
+         SELECT id FROM threads_queue WHERE status = 'pending'
+         AND (scheduled_for IS NULL OR scheduled_for <= ?)
+         ORDER BY id ASC LIMIT 1
+       )
+       RETURNING *`,
     )
       .bind(nowSec())
       .first();
     if (!item) break;
-    await env.DB.prepare("UPDATE threads_queue SET attempts = attempts + 1 WHERE id = ?")
-      .bind(item.id)
-      .run();
+    let postId;
     try {
-      const postId = await publishOne(env, item, tokenRow);
+      postId = await publishOne(env, item, tokenRow);
+    } catch (e) {
+      const msg = e.message || "unknown error";
+      // 429 / rate limit: kembalikan ke pending biar dicoba cron berikutnya.
+      let status = "failed";
+      if (e.unverified) status = "unverified";
+      else if (e.retryable) status = "pending";
+      await env.DB.prepare(`UPDATE threads_queue SET status = ?, error = ? WHERE id = ?`)
+        .bind(status, msg.slice(0, 1000), item.id)
+        .run();
+      await log(env, item.id, "error", msg);
+      results.push({ id: item.id, status, error: msg });
+      if (status === "pending") break;
+    }
+    if (postId) {
       await env.DB.prepare(
         "UPDATE threads_queue SET status = 'published', threads_post_id = ?, published_at = ?, error = NULL WHERE id = ?",
       )
@@ -158,19 +198,9 @@ async function processNext(env, limit = 1) {
         .run();
       await log(env, item.id, "info", `published ${postId}`);
       results.push({ id: item.id, status: "published", postId });
-    } catch (e) {
-      const msg = e.message || "unknown error";
-      // 429 / rate limit: kembalikan ke pending biar dicoba cron berikutnya.
-      const rateLimited = /429|rate|limit|429/i.test(msg);
-      await env.DB.prepare(`UPDATE threads_queue SET status = ?, error = ? WHERE id = ?`)
-        .bind(rateLimited ? "pending" : "failed", msg.slice(0, 1000), item.id)
-        .run();
-      await log(env, item.id, "error", msg);
-      results.push({ id: item.id, status: rateLimited ? "pending" : "failed", error: msg });
-      if (rateLimited) break;
     }
     // Jeda 5 detik antar post biar sopan ke rate limit.
-    await new Promise((r) => setTimeout(r, 5000));
+    if (i + 1 < limit) await new Promise((r) => setTimeout(r, 5000));
   }
   return results;
 }
@@ -212,6 +242,14 @@ export default {
       if (!code) return json({ error: "code kosong" }, 400);
       try {
         const short = await exchangeCodeForShort(env, code, redirectUri);
+        const userId = String(short?.user_id ?? "");
+        if (
+          !/^\d+$/.test(userId) ||
+          typeof short?.access_token !== "string" ||
+          !short.access_token.trim()
+        ) {
+          throw new Error("Identitas akun Threads atau token OAuth tidak valid.");
+        }
         const long = await exchangeShortForLong(env, short.access_token);
         await env.DB.prepare(
           `INSERT INTO threads_tokens (id, threads_user_id, long_token, expires_at, scopes, updated_at)
@@ -219,15 +257,9 @@ export default {
            threads_user_id = excluded.threads_user_id, long_token = excluded.long_token,
            expires_at = excluded.expires_at, scopes = excluded.scopes, updated_at = excluded.updated_at`,
         )
-          .bind(
-            String(short.user_id || short.threads_user_id || ""),
-            long.access_token,
-            nowSec() + (long.expires_in || 5184000),
-            SCOPES,
-            nowSec(),
-          )
+          .bind(userId, long.access_token, tokenExpiry(long), SCOPES, nowSec())
           .run();
-        return json({ ok: true, user_id: String(short.user_id || "") });
+        return json({ ok: true, user_id: userId });
       } catch (e) {
         return json({ error: e.message }, 500);
       }

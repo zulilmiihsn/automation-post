@@ -18,23 +18,15 @@ function parseMemberCount(text) {
 
 function parseGroupNames(targetGroups) {
   if (!targetGroups) return [];
-  try {
-    if (Array.isArray(targetGroups)) return targetGroups;
-    if (typeof targetGroups === "string") {
-      const t = targetGroups.trim();
-      if (t.startsWith("[") && t.endsWith("]")) return JSON.parse(t);
-      return t
-        .split(",")
-        .map((g) => g.trim())
-        .filter((g) => g);
-    }
-  } catch (_e) {
-    return String(targetGroups)
-      .split(",")
-      .map((g) => g.trim())
-      .filter((g) => g);
+  let groups = targetGroups;
+  if (typeof groups === "string") {
+    const text = groups.trim();
+    groups = text.startsWith("[") || text.endsWith("]") ? JSON.parse(text) : text.split(",");
   }
-  return [];
+  if (!Array.isArray(groups) || groups.some((group) => typeof group !== "string")) {
+    throw new Error("Grup tujuan harus berisi nama grup yang valid.");
+  }
+  return groups.map((group) => group.trim()).filter(Boolean);
 }
 
 async function discoverGroups(page, engine, logger, groupNames) {

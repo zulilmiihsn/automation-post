@@ -80,10 +80,8 @@ class ShareService {
   async _isContentUnavailable() {
     return this.page
       .evaluate((markers) => {
-        const scope = /** @type {HTMLElement} */ (
-          document.querySelector('div[role="main"]') || document.body
-        );
-        const text = (scope.innerText || "").toLowerCase();
+        const scope = /** @type {HTMLElement} */ (document.querySelector('div[role="main"]'));
+        const text = (scope?.innerText || "").toLowerCase();
         return markers.some((marker) => text.includes(marker));
       }, UNAVAILABLE_MARKERS)
       .catch(() => false);
@@ -160,7 +158,7 @@ class ShareService {
         if (!row) return;
         const href = row.querySelector('a[href*="/groups/"]')?.getAttribute("href") || "";
         window.__viralGroupClick = {
-          name: (row.getAttribute("aria-label") || row.innerText || "").split("\n")[0].trim(),
+          name: row instanceof HTMLElement ? row.innerText.split("\n")[0].trim() : "",
           groupId: href.match(/\/groups\/([^/?#]+)/i)?.[1] || null,
         };
       };
@@ -353,14 +351,18 @@ class ShareService {
       (dialog, amount) =>
         new Promise((resolve) => {
           const candidates = [dialog, ...dialog.querySelectorAll("div, ul, [role='list']")];
-          const scroller =
-            candidates.find((element) => {
-              const style = getComputedStyle(element);
-              return (
-                /(auto|scroll)/.test(style.overflowY) &&
-                element.scrollHeight > element.clientHeight + 40
-              );
-            }) || dialog;
+          const scrollers = candidates.filter((element) => {
+            const style = getComputedStyle(element);
+            return (
+              /(auto|scroll)/.test(style.overflowY) &&
+              element.scrollHeight > element.clientHeight + 40
+            );
+          });
+          if (scrollers.length !== 1) {
+            resolve(undefined);
+            return;
+          }
+          const [scroller] = scrollers;
           const height = scroller.scrollHeight;
           const count = dialog.querySelectorAll('div[role="button"]').length;
           let timeout;
@@ -418,11 +420,8 @@ class ShareService {
             const blocked = /melalui messenger|via messenger|^kirim ke|^create group$|^buat grup$/i;
             for (let index = 0; index < elements.length; index++) {
               const element = elements[index];
-              let name = element.getAttribute("aria-label");
-              if (!name)
-                name =
-                  (element instanceof HTMLElement ? element.innerText : element.textContent) || "";
-              name = name.split("\n")[0].trim();
+              if (!(element instanceof HTMLElement)) continue;
+              const name = element.innerText.split("\n")[0].trim();
               if (
                 !name ||
                 !name.toLowerCase().includes(keyword) ||

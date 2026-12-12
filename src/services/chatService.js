@@ -4,12 +4,13 @@ const AIChatService = require("./aiChatService");
 const DataService = require("../web/services/dataService");
 const { createHash } = require("node:crypto");
 const {
-  BUBBLES_JS,
+  readChatBubbles,
   normalizeThreadUrl,
   openThreadByBuyer,
   collectThreadRows,
   resolveInboxThreadUrl,
   sendTextToThread,
+  assertChatText,
   assertChatPageReady,
   isChatBlocked,
 } = require("./chatThread");
@@ -17,23 +18,21 @@ const {
 class ChatService {
   constructor(page, accountName = "CHAT") {
     this.page = page;
-    this.accountName = accountName;
     this.engine = new InteractionEngine(page, accountName);
     this.logger = new Logger(accountName);
   }
 
   /**
    * Automate replying to up to 15 last chat messages in the Marketplace inbox.
-   * @param {{ replyText?: string, useAI?: boolean, threadUrl?: string, pin?: string, accountId?: string }} [options] - Options including customized reply templates
+   * @param {{ replyText?: string, useAI?: boolean, threadUrl?: string, pin?: string, accountId?: string, fbName?: string }} [options] - Options including customized reply templates
    */
   async replyToInbox(options = {}) {
-    const replyText =
-      options.replyText ||
-      "Masih ada, bosku. Surat lengkap, mesin dan kelistrikan normal; boleh cek/tes langsung. Mau atur waktu?";
+    const { replyText, fbName } = options;
     const useAI = options.useAI !== false; // Default enabled
     this.logger.info(`Membuka Inbox Marketplace... (AI mode: ${useAI})`);
 
     try {
+      if (!useAI) assertChatText(replyText);
       const targetThread =
         options.threadUrl === undefined ? null : normalizeThreadUrl(options.threadUrl);
       if (options.threadUrl !== undefined && !targetThread)
@@ -61,13 +60,16 @@ class ChatService {
       let processedCount = 0;
       const threadResults = [];
       await this.page.waitForFunction(
-        () =>
-          /** @type {HTMLElement[]} */ ([
-            ...document.querySelectorAll('div[role="button"], a[role="link"]'),
+        () => {
+          const root = document.querySelector('[role="main"]');
+          if (!root) return false;
+          return /** @type {HTMLElement[]} */ ([
+            ...root.querySelectorAll('div[role="button"], a[role="link"]'),
           ]).some((el) => {
             const rect = el.getBoundingClientRect();
             return rect.width > 0 && rect.height > 0 && /·/.test(el.innerText || "");
-          }),
+          });
+        },
         null,
         { timeout: 30000 },
       );
@@ -75,7 +77,7 @@ class ChatService {
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         const threadText = row.rowText || row.line;
-        const firstLine = threadText.split("\n")[0] || `Chat #${i + 1}`;
+        const firstLine = row.buyer || threadText.split("\n")[0] || `Chat #${i + 1}`;
 
         // Lewati jika tombol utility atau link "Lihat semua"
         if (
@@ -98,12 +100,23 @@ class ChatService {
           "apakah ini masih ada",
           "barang ini masih ada",
         ];
-        const matchesKeyword = keywords.some((kw) => lowerText.includes(kw));
+        const previewSignals = [
+          ...keywords,
+          "belum dibaca",
+          "unread",
+          "menunggu tanggapan",
+          "waiting for your response",
+          "mengirimi anda pesan",
+          "sent you a message",
+        ];
+        const matchesPreview = useAI
+          ? previewSignals.some((kw) => lowerText.includes(kw))
+          : keywords.some((kw) => lowerText.includes(kw));
 
         // Sidebar previews are discovery hints, never proof of message direction.
         // A scoped check must inspect the target's actual history even if the
         // preview does not contain an availability keyword.
-        if (!matchesKeyword && !targetThread) {
+        if (!matchesPreview && !targetThread) {
           this.logger.info(`Lewati chat "${firstLine.trim()}": Tidak cocok kata kunci.`);
           threadResults.push({
             buyer: firstLine.trim(),
@@ -157,14 +170,17 @@ class ChatService {
 
           // Muat riwayat penuh: scroll pane ke atas hingga mentok (max 8x) agar AI punya konteks
           await this._loadFullHistory();
+          await assertChatPageReady(this.page);
 
           // Determine if the last message requires a reply from DOM history (for non-E2EE)
-          const rawBubbles = await this.page
-            .evaluate(BUBBLES_JS, {
+          const rawBubbles = await readChatBubbles(
+            this.page,
+            {
               buyerFirst: row.buyer,
-              myName: this.accountName || "",
-            })
-            .catch(() => []);
+              myName: fbName,
+            },
+            threadUrl,
+          );
           const messages = (rawBubbles || [])
             .filter((m) => !m.sys)
             .map((m) => ({
@@ -204,7 +220,9 @@ class ChatService {
                 "apakah ini masih ada",
                 "barang ini masih ada",
               ];
-              const matches = kws.some((kw) => lastText.includes(kw));
+              const matches = useAI
+                ? Boolean(lastText.trim())
+                : kws.some((kw) => lastText.includes(kw));
               decision = matches
                 ? {
                     shouldReply: true,
@@ -230,10 +248,10 @@ class ChatService {
           if (decision.shouldReply) {
             // Generate AI reply or use template
             let finalReply = replyText;
-            if (useAI && decision.clientMessage) {
+            if (useAI) {
               const aiReply = await AIChatService.generateReply(
                 decision.clientMessage,
-                {},
+                { title: row.topic || "" },
                 decision.messages || [],
                 { username: firstLine.trim().slice(0, 80) },
               );
@@ -249,6 +267,7 @@ class ChatService {
                   status: "skipped",
                   reason: "ai-tidak-menghasilkan-balasan",
                 });
+                if (scopedTargetOpened) break;
                 continue;
               }
             }
@@ -259,7 +278,7 @@ class ChatService {
             await sendTextToThread(this.page, this.engine, finalReply, {
               threadUrl,
               beforeEnter: async () => {
-                const history = await this._readHistory(row.buyer);
+                const history = await this._readHistory(row.buyer, fbName, threadUrl);
                 const latest = history[history.length - 1];
                 if (
                   !latest ||
@@ -339,11 +358,8 @@ class ChatService {
    * @returns {Promise<Array>} hasil per thread
    */
   async followUpThreads(account, candidates, options = {}) {
-    const {
-      pin,
-      useAI = true,
-      replyText = "Halo kak, unit masih tersedia. Mau atur waktu cek?",
-    } = options;
+    const { pin, useAI = true, replyText } = options;
+    if (!useAI) assertChatText(replyText);
     const out = [];
     for (const thread of candidates) {
       try {
@@ -359,7 +375,8 @@ class ChatService {
         }
         await this.handleE2eeUnlock(pin);
         await this._loadFullHistory(4);
-        const history = await this._readHistory(thread.buyer);
+        const threadUrl = normalizeThreadUrl(thread.href);
+        const history = await this._readHistory(thread.buyer, account.fbName, threadUrl);
         if (
           !history.length ||
           history[history.length - 1].isOutgoing !== true ||
@@ -376,8 +393,20 @@ class ChatService {
         const lastBuyer = [...history].reverse().find((m) => m.isOutgoing === false);
         let finalReply = replyText;
         if (useAI) {
+          if (
+            !lastBuyer?.messageId ||
+            history.slice(history.lastIndexOf(lastBuyer) + 1).some((m) => m.isOutgoing !== true)
+          ) {
+            out.push({
+              key: thread.key,
+              buyer: thread.buyer,
+              status: "skipped",
+              reason: "pesan-pembeli-tidak-terverifikasi",
+            });
+            continue;
+          }
           const aiReply = await AIChatService.generateReply(
-            lastBuyer ? lastBuyer.text : `Sapa ulang ${thread.buyer} soal ${thread.topic}`,
+            lastBuyer.text,
             { title: thread.topic },
             history,
             { username: `${thread.buyer}`, followup: true },
@@ -393,13 +422,12 @@ class ChatService {
           }
           finalReply = aiReply;
         }
-        const threadUrl = normalizeThreadUrl(thread.href);
         const previous = history[history.length - 1];
         const hash = createHash("sha256").update(`followup\0${previous.text}`).digest("hex");
         await sendTextToThread(this.page, this.engine, finalReply, {
           threadUrl,
           beforeEnter: async () => {
-            const current = await this._readHistory(thread.buyer);
+            const current = await this._readHistory(thread.buyer, account.fbName, threadUrl);
             const latest = current[current.length - 1];
             if (
               !latest ||
@@ -435,13 +463,15 @@ class ChatService {
     return out;
   }
 
-  async _readHistory(buyerFirst = "") {
-    const raw = await this.page
-      .evaluate(BUBBLES_JS, {
+  async _readHistory(buyerFirst, fbName, threadUrl) {
+    const raw = await readChatBubbles(
+      this.page,
+      {
         buyerFirst: String(buyerFirst || ""),
-        myName: String(this.accountName || ""),
-      })
-      .catch(() => []);
+        myName: fbName,
+      },
+      threadUrl,
+    );
     return raw
       .filter((message) => !message.sys)
       .map((message) => ({
@@ -477,10 +507,8 @@ class ChatService {
             }
             return null;
           };
-          const pane = scroller(main) || main || document.scrollingElement;
-          if (pane)
-            pane.scrollTop = 0; // tarik ke atas = muat pesan lama
-          else window.scrollBy(0, -800);
+          const pane = scroller(main);
+          if (pane) pane.scrollTop = 0; // tarik ke atas = muat pesan lama
         })
         .catch(() => {});
       await this.page

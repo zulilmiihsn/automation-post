@@ -86,20 +86,25 @@ function updateThreadsAccount(id, updateFn) {
   return true;
 }
 
-function markThreadsAccountLogin(id, { username = null } = {}) {
-  db.prepare(
-    `
+/** @param {string} id @param {{username?: string}} [details] */
+function markThreadsAccountLogin(id, { username } = {}) {
+  if (typeof username !== "string" || !/^[a-z0-9._]{1,30}$/i.test(username))
+    throw new Error("Username Threads tidak terverifikasi.");
+  const result = db
+    .prepare(
+      `
 		UPDATE threads_accounts
-		SET linked = 1, username = COALESCE(?, username), last_login_at = CURRENT_TIMESTAMP, last_error = NULL
+		SET linked = 1, username = ?, last_login_at = CURRENT_TIMESTAMP, last_error = NULL
 		WHERE id = ?
 	`,
-  ).run(username ? String(username).slice(0, 100) : null, String(id));
-  return true;
+    )
+    .run(username, String(id));
+  return result.changes === 1;
 }
 
 // Called only after the worker has verified the authenticated browser session.
 // Adopt the legacy profile in place: preserve its ID, cookies and interaction keys.
-function bindThreadsAccountSession(id, username) {
+function bindThreadsAccountSession(id, username, { adoptLegacy = false } = {}) {
   if (
     typeof id !== "string" ||
     !id ||
@@ -109,7 +114,7 @@ function bindThreadsAccountSession(id, username) {
     throw new Error("Identitas sesi Threads tidak valid.");
   const account = getThreadsAccount(id);
   if (!account) {
-    if (id !== "threads") throw new Error("Akun Threads tidak ditemukan.");
+    if (id !== "threads" || !adoptLegacy) throw new Error("Akun Threads tidak ditemukan.");
     db.prepare(
       "INSERT INTO threads_accounts (id,name,profile,username,linked,is_active,last_login_at) VALUES ('threads','Threads (profil lama)','profiles/threads',?,1,1,CURRENT_TIMESTAMP)",
     ).run(username);

@@ -37,8 +37,8 @@ Options:
   --dry-run            Cetak teks dan gambar, tanpa browser/posting
   --limit=N            Maksimal listing per run, default 1, maks ${MAX_POSTS_PER_RUN}
   --listing-ids=1,2    Pilih listing tertentu
-  --profile=PATH       Profile browser legacy, default THREADS_PROFILE_DIR atau profiles/threads
-  --account=NAME       Label akun legacy untuk database/log
+  --profile=PATH       Konfirmasi lokasi profil tersimpan, atau impor eksplisit profil lama
+  --account=NAME       Nama yang dinormalisasi menjadi ID akun Threads
   --headless           Jalankan tanpa jendela browser (posting saja)
   --no-image           Posting text-only
   --topic=TOPIK        Pilih topik Threads (atau tag topik baru)
@@ -124,26 +124,45 @@ async function main() {
     usage();
     return;
   }
-  const accountRecord = args.accountId ? await DataService.getThreadsAccount(args.accountId) : null;
-  if (args.accountId && !accountRecord) {
-    throw new Error(`Akun Threads ${args.accountId} tidak ditemukan.`);
+  const accountId = args.accountId || resolveAccountId(args.account);
+  const accountRecord = await DataService.getThreadsAccount(accountId);
+  const adoptLegacy =
+    args.login &&
+    !accountRecord &&
+    accountId === "threads" &&
+    Boolean(args.profile) &&
+    path.resolve(resolveProfile(args.profile)) === path.join(ROOT, "profiles", "threads");
+  if (!accountRecord && !adoptLegacy && (args.accountId || !args.dryRun)) {
+    throw new Error(`Akun Threads ${accountId} tidak ditemukan.`);
   }
-  const profileDir = resolveProfile(accountRecord?.profile || args.profile);
-  const accountName =
-    accountRecord?.name || args.account || process.env.THREADS_ACCOUNT_NAME || "Threads";
-  const accountId =
-    accountRecord?.id ||
-    resolveAccountId(args.account || process.env.THREADS_ACCOUNT_ID || accountName);
+  if (accountRecord && !accountRecord.is_active && !args.dryRun)
+    throw new Error(`Akun Threads ${accountRecord.name} tidak aktif.`);
+  if (
+    accountRecord &&
+    args.profile &&
+    resolveProfile(args.profile) !== resolveProfile(accountRecord.profile)
+  )
+    throw new Error("Profil browser berbeda dari profil akun Threads tersimpan.");
+  const profileDir = adoptLegacy
+    ? resolveProfile(args.profile)
+    : accountRecord
+      ? resolveProfile(accountRecord.profile)
+      : "";
+  const accountName = accountRecord?.name || "Threads";
 
   if (args.login) {
     try {
       const result = await loginThreads({ profileDir });
-      if (accountRecord) {
-        await DataService.markThreadsAccountLogin(accountRecord.id, { username: result.username });
-        logger.success(
-          `Akun ${accountRecord.name} tersimpan${result.username ? ` (@${result.username})` : ""}.`,
-        );
-      }
+      if (!result.username) throw new Error("Username Threads tidak terverifikasi.");
+      if (adoptLegacy)
+        await DataService.bindThreadsAccountSession(accountId, result.username, {
+          adoptLegacy: true,
+        });
+      else if (
+        !(await DataService.markThreadsAccountLogin(accountId, { username: result.username }))
+      )
+        throw new Error("Akun Threads tidak ditemukan saat menyimpan hasil login.");
+      logger.success(`Akun ${accountName} tersimpan (@${result.username}).`);
     } catch (error) {
       if (accountRecord) await DataService.markThreadsAccountError(accountRecord.id, error.message);
       throw error;
@@ -227,8 +246,7 @@ async function main() {
     session.username = await getThreadsReplyAccountUsername(page);
     if (!/^[a-z0-9._]{1,30}$/i.test(session.username))
       throw new Error("Identitas sesi Threads tidak valid.");
-    if (accountRecord || accountId === "threads")
-      DataService.bindThreadsAccountSession(accountId, session.username);
+    DataService.bindThreadsAccountSession(accountId, session.username);
 
     for (let index = 0; index < prepared.length; index += 1) {
       const item = prepared[index];

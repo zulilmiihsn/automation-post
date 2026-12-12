@@ -30,6 +30,7 @@ test("dashboard read skips ambiguous senders instead of inferring them from bubb
     init: jest.fn(),
     close: jest.fn().mockResolvedValue(),
     page: {
+      url: () => "https://www.facebook.com/messages/t/123",
       evaluate: jest.fn().mockResolvedValue([
         { text: "Unknown left", out: false, directionVerified: false },
         { text: "Unknown right", out: true, directionVerified: false },

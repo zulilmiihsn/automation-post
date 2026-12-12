@@ -1,3 +1,5 @@
+jest.mock("dotenv", () => ({ config: jest.fn() }));
+
 jest.mock("../src/services/aiClient", () => ({
   requestAICompletion: jest.fn(),
   resolveTimeout: (value, fallback) => (Number(value) > 0 ? Number(value) : fallback),
@@ -51,7 +53,7 @@ describe("AI Chat sales replies", () => {
     expect(request.messages[1].content).toContain("STNK/BPKB lengkap");
   });
 
-  test("falls back when model exceeds reply length policy", async () => {
+  test("returns null without fallback when model exceeds reply length policy", async () => {
     requestAICompletion.mockResolvedValue(
       "satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas dua belas tiga belas empat belas lima belas enam belas tujuh belas delapan belas sembilan belas dua puluh satu",
     );

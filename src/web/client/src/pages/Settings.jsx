@@ -138,13 +138,6 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
       setConfig((prev) => ({ ...prev, [key]: value }));
     } catch (err) {
       toast.error(`Gagal menyimpan pengaturan: ${err.message}`);
-      try {
-        const latest = await api.getConfig();
-        savedConfigRef.current = latest || {};
-        setConfig(latest || {});
-      } catch {
-        /* Keep current values when reload also fails. */
-      }
     } finally {
       setSaving(false);
     }

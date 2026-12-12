@@ -45,6 +45,74 @@ test("stops before publishing when group controls do not appear", async () => {
   expect(publish.click).not.toHaveBeenCalled();
 });
 
+test("stops before publishing if configured groups did not match", async () => {
+  const { service, publish } = setup();
+  service.selectGroups.mockResolvedValue({ selected: 0, total: 0 });
+  await expect(service.finalize("Berau")).rejects.toThrow("Tidak ada grup tujuan yang terpilih");
+  expect(publish.click).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["item", { category: "" }, "Kategori"],
+  ["item", { condition: "" }, "Kondisi"],
+  ["item", { location: "" }, "Lokasi"],
+  [
+    "vehicle",
+    { category: "Kendaraan", attributes: { Tahun: 2023, Merek: "Honda", Model: "PCX" } },
+    "Jenis kendaraan",
+  ],
+  [
+    "vehicle",
+    {
+      category: "Kendaraan",
+      attributes: { "Jenis kendaraan": "Sepeda Motor", Tahun: 2023, Merek: "Honda", Model: "PCX" },
+    },
+    "Jarak Tempuh",
+  ],
+])("blocks incomplete %s listing before modifying the form", async (kind, overrides, field) => {
+  const { service, page } = setup();
+  page.url.mockReturnValue(`https://facebook.com/marketplace/create/${kind}`);
+  service.fillText = jest.fn();
+  service.selectDropdown = jest.fn();
+  await expect(
+    service.fillListingDetails({
+      title: "Listing",
+      description: "Deskripsi produk",
+      price: 150000,
+      category: "Lain-lain",
+      condition: "Baru",
+      location: "Berau",
+      ...overrides,
+    }),
+  ).rejects.toThrow(`Data listing wajib diisi: ${field}`);
+  expect(service.fillText).not.toHaveBeenCalled();
+  expect(service.selectDropdown).not.toHaveBeenCalled();
+});
+
+test("uses real vehicle fields from older listings with a translated category", async () => {
+  const { service, page } = setup();
+  page.url.mockReturnValue("https://facebook.com/marketplace/create/vehicle");
+  service.fillText = jest.fn().mockResolvedValue(true);
+  service.selectDropdown = jest.fn().mockResolvedValue(true);
+  service.fillLocation = jest.fn().mockResolvedValue(true);
+  await service.fillListingDetails({
+    title: "Honda PCX",
+    description: "Deskripsi produk",
+    category: "Vehicles",
+    price: 150000,
+    location: "Berau",
+    attributes: {
+      "Vehicle type": "Motorcycle",
+      Year: 2023,
+      Make: "Honda",
+      Model: "PCX",
+      Mileage: 0,
+    },
+  });
+  expect(service.selectDropdown).toHaveBeenCalledWith("Jenis kendaraan", "Motorcycle");
+  expect(service.fillText).toHaveBeenCalledWith("Jarak Tempuh", 0);
+});
+
 test("does not retry Publish through Enter or DOM when the click fails", async () => {
   const { service, page, publish } = setup();
   page.keyboard = { press: jest.fn() };

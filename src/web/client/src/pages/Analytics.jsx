@@ -139,13 +139,9 @@ export default function Analytics({ onOpenProducts }) {
       await navigator.clipboard.writeText(
         [...reportText(r).split("\n"), ...detailLines].join("\n"),
       );
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = [...reportText(r).split("\n"), ...detailLines].join("\n");
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
+    } catch (error) {
+      toast.error(`Gagal menyalin laporan: ${error.message}`);
+      return;
     }
     setCopied(i);
     setTimeout(() => setCopied(null), 2000);

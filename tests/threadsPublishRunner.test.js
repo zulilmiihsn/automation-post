@@ -6,6 +6,8 @@ jest.mock("../src/web/services/dataService", () => ({
   markThreadsPost: jest.fn(),
   markThreadsPostFailed: jest.fn(),
   bindThreadsAccountSession: jest.fn(),
+  markThreadsAccountLogin: jest.fn(),
+  markThreadsAccountError: jest.fn(),
 }));
 jest.mock("../src/services/threadsBrowser", () => ({
   openThreadsSession: jest.fn(),
@@ -15,7 +17,11 @@ jest.mock("../src/services/threadsBrowser", () => ({
 jest.mock("../src/services/threadsReplies", () => ({ getThreadsReplyAccountUsername: jest.fn() }));
 jest.mock("../src/services/threadsListingReply", () => ({ replyToThreadsListing: jest.fn() }));
 const data = require("../src/web/services/dataService");
-const { openThreadsSession, publishThread } = require("../src/services/threadsBrowser");
+const {
+  loginThreads,
+  openThreadsSession,
+  publishThread,
+} = require("../src/services/threadsBrowser");
 const { getThreadsReplyAccountUsername } = require("../src/services/threadsReplies");
 const { replyToThreadsListing } = require("../src/services/threadsListingReply");
 const { LISTING_PROMO_REPLY } = require("../src/services/threadsContent");
@@ -69,6 +75,30 @@ beforeEach(() => {
     status: "verified",
     replyUrl: "https://www.threads.com/@operator/post/REPLY",
   });
+});
+test("an unverifiable login never refreshes the stored Threads identity", async () => {
+  process.argv = ["node", "threads.js", "--login", "--account-id=threads_1"];
+  loginThreads.mockResolvedValue({ username: null });
+  await expect(main()).rejects.toThrow("Username Threads tidak terverifikasi.");
+  expect(data.markThreadsAccountLogin).not.toHaveBeenCalled();
+  expect(data.markThreadsAccountError).toHaveBeenCalledWith(
+    "threads_1",
+    "Username Threads tidak terverifikasi.",
+  );
+});
+
+test("registers the old Threads profile only through an explicit verified login", async () => {
+  process.argv = ["node", "threads.js", "--login", "--account-id=threads"];
+  data.getThreadsAccount.mockResolvedValue(null);
+  loginThreads.mockResolvedValue({ username: "operator" });
+  await expect(main()).rejects.toThrow("Akun Threads threads tidak ditemukan.");
+  expect(loginThreads).not.toHaveBeenCalled();
+  process.argv.push("--profile=profiles/threads");
+  await main();
+  expect(data.bindThreadsAccountSession).toHaveBeenCalledWith("threads", "operator", {
+    adoptLegacy: true,
+  });
+  expect(publishThread).not.toHaveBeenCalled();
 });
 afterEach(() => {
   process.argv = originalArgv;

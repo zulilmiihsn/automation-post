@@ -101,7 +101,7 @@ class AccountController {
       if (result.success) {
         await new Promise((r) => setTimeout(r, 2000));
         const profileInfo = await browser.getProfileInfo();
-        let localPicUrl = profileInfo?.pic || "";
+        let localPicUrl = "";
 
         if (profileInfo && profileInfo.pic) {
           try {

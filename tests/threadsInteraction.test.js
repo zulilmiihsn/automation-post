@@ -1,4 +1,5 @@
 process.env.NODE_ENV = "test";
+jest.setTimeout(15_000);
 jest.mock("../src/services/threadsReplyProof", () => ({
   verifyThreadsReplyPublication: jest.fn(async () => ({
     replyUrl: null,
@@ -14,19 +15,20 @@ const {
 const url = "https://www.threads.com/@buyer/post/ABC";
 let browser, page, store, events;
 const html = `<nav role="navigation"><a href="/@operator" aria-label="Profile">Profile</a></nav>
-<article><a href="/@buyer/post/ABC"><time datetime="2026-01-01T00:00:00Z">today</time></a><p>Looking for a bike</p>
+<section role="region" aria-label="Column body"><article><a href="/@buyer">buyer</a><a href="/@buyer/post/ABC"><time datetime="2026-01-01T00:00:00Z">today</time></a><span dir="auto">Looking for a bike</span>
 <button aria-label="Like" onclick="window.clicks++;this.setAttribute('aria-label','Unlike')">Like</button>
-<button aria-label="Reply" onclick="document.getElementById('composer').hidden=false">Reply</button>
+<button aria-label="Reply" onclick="window.clicks+=100">Reply</button>
 <button aria-label="Repost" aria-haspopup="menu" onclick="document.getElementById('menu').hidden=false">Repost</button></article>
-<div role="menu" id="menu" hidden><button role="menuitem" aria-label="Repost" onclick="window.clicks++;document.querySelector('article button[aria-label=Repost]').setAttribute('aria-label','Remove repost');this.parentElement.hidden=true">Repost</button></div>
-<div role="dialog" id="composer" hidden><a href="/@buyer/post/ABC"><time datetime="2026-01-01T00:00:00Z">today</time></a><div role="textbox" contenteditable="true"></div><button aria-label="Post" onclick="window.clicks++;this.parentElement.hidden=true">Post</button></div>
+<div role="textbox" contenteditable="true"></div><button aria-label="Expand composer" onclick="document.getElementById('composer').hidden=false">Expand composer</button></section>
+<div role="menu" id="menu" hidden><button role="menuitem" aria-label="Repost" onclick="window.clicks++;this.setAttribute('aria-label','Remove repost');this.parentElement.hidden=true">Repost</button></div>
+<div role="dialog" id="composer" hidden><a href="/@buyer">buyer</a><time datetime="2026-01-01T00:00:00.000Z">today</time><span>Looking for a bike</span><div role="textbox" contenteditable="true" aria-placeholder="Reply to buyer..."></div><button aria-label="Post" onclick="window.clicks++;this.parentElement.hidden=true">Post</button></div>
 <script>window.clicks=0</script>`;
 beforeAll(async () => {
   browser = await chromium.launch({ headless: true });
 });
 afterAll(async () => {
   await browser?.close();
-});
+}, 45_000);
 beforeEach(async () => {
   page = await browser.newPage();
   await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
@@ -74,7 +76,7 @@ test("promotional reply on an own listing uses one submit and retains uncertaint
   await page.route("**/*", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: html.replaceAll("/@buyer/post/ABC", "/@operator/post/ABC"),
+      body: html.replaceAll("buyer", "operator"),
     }),
   );
   const result = await run("reply", { target: ownUrl, text: LISTING_PROMO_REPLY });
@@ -147,23 +149,23 @@ test("read-only like inspection never clicks the like control", async () => {
   expect(await inspectThreadsReaction(page, { target: url, action: "like" })).toBe(true);
   expect(await page.evaluate(() => window.clicks)).toBe(0);
 });
-test("read-only repost inspection opens only the menu and never selects a mutation", async () => {
+test("read-only repost inspection reads the menu without activating an item", async () => {
   await page.goto(url);
   expect(await inspectThreadsReaction(page, { target: url, action: "repost" })).toBe(false);
-  await page
-    .getByRole("menuitem")
-    .evaluate((item) => item.setAttribute("aria-label", "Remove Remove"));
+  await page.locator("#menu").evaluate((menu) => {
+    menu.hidden = true;
+    menu.querySelector("button").setAttribute("aria-label", "Remove repost");
+  });
   expect(await inspectThreadsReaction(page, { target: url, action: "repost" })).toBe(true);
+  expect(await page.getByRole("menu").count()).toBe(1);
   expect(await page.evaluate(() => window.clicks)).toBe(0);
 });
-test("unknown repost controls are not clicked during read-only inspection", async () => {
-  await page.goto(url);
-  await page
-    .getByRole("button", { name: "Repost", exact: true })
-    .evaluate((button) => button.removeAttribute("aria-haspopup"));
-  await expect(inspectThreadsReaction(page, { target: url, action: "repost" })).rejects.toThrow(
-    /tidak dapat dipastikan/,
+test("unknown repost controls are not clicked before submitting", async () => {
+  await page.unroute("**/*");
+  await page.route("**/*", (route) =>
+    route.fulfill({ contentType: "text/html", body: html.replace(' aria-haspopup="menu"', "") }),
   );
+  await expect(run("repost")).rejects.toThrow(/tidak dapat dipastikan/);
   expect(await page.getByRole("menu").count()).toBe(0);
   expect(await page.evaluate(() => window.clicks)).toBe(0);
 });
@@ -216,14 +218,13 @@ test("click failure after reservation cannot become a retryable failure", async 
     click.mockRestore();
   }
 });
-test("repost status can be verified through the undo item in its menu", async () => {
-  const variant = html.replace(
-    "document.querySelector('article button[aria-label=Repost]').setAttribute('aria-label','Remove repost')",
-    "this.setAttribute('aria-label','Remove repost')",
-  );
+test("repost without active menu proof stays unresolved after one submit", async () => {
+  const variant = html.replace("this.setAttribute('aria-label','Remove repost');", "");
   await page.unroute("**/*");
   await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: variant }));
-  expect(await run("repost")).toMatchObject({ status: "verified" });
+  await expect(run("repost")).rejects.toThrow(/belum pasti/);
+  expect(store.finishInteraction).not.toHaveBeenCalled();
+  expect(await page.getByRole("menu").count()).toBe(1);
   expect(await page.evaluate(() => window.clicks)).toBe(1);
 });
 test("a pre-existing repost menu is never toggled off", async () => {
@@ -233,7 +234,7 @@ test("a pre-existing repost menu is never toggled off", async () => {
   );
   await page.unroute("**/*");
   await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: variant }));
-  expect(await run("repost")).toMatchObject({ status: "verified" });
+  await expect(run("repost")).resolves.toMatchObject({ status: "verified" });
   expect(await page.evaluate(() => window.clicks)).toBe(0);
 });
 test("ambiguous target cards fail before submit", async () => {
@@ -242,8 +243,8 @@ test("ambiguous target cards fail before submit", async () => {
     route.fulfill({
       contentType: "text/html",
       body: html.replace(
-        "<p>Looking",
-        '<a href="/@buyer/post/ABC"><time datetime="2026-01-01T00:00:00Z">duplicate</time></a><p>Looking',
+        '<span dir="auto">Looking',
+        '<a href="/@buyer/post/ABC"><time datetime="2026-01-01T00:00:00Z">duplicate</time></a><span dir="auto">Looking',
       ),
     }),
   );
@@ -266,7 +267,7 @@ test("live duplicated menu labels and Remove status verify a repost", async () =
   const variant = html
     .replace('role="menuitem" aria-label="Repost"', 'role="menuitem" aria-label="Repost Repost"')
     .replace(
-      "document.querySelector('article button[aria-label=Repost]').setAttribute('aria-label','Remove repost')",
+      "this.setAttribute('aria-label','Remove repost')",
       "this.setAttribute('aria-label','Remove Remove')",
     );
   await page.unroute("**/*");
@@ -274,35 +275,22 @@ test("live duplicated menu labels and Remove status verify a repost", async () =
   expect(await run("repost")).toMatchObject({ status: "verified" });
   expect(await page.evaluate(() => window.clicks)).toBe(1);
 });
-test("expanded inline composer binds the original even without a permalink", async () => {
-  let variant = html.replace(
-    "<article>",
-    '<section role="region" aria-label="Column body"><article><a href="/@buyer">buyer</a>',
-  );
-  variant = variant.replace(
-    "<p>Looking for a bike</p>",
-    '<span dir="auto">Looking for a bike</span>',
-  );
-  variant = variant.replace(
-    "onclick=\"document.getElementById('composer').hidden=false\">Reply",
-    'onclick="void 0">Reply',
-  );
-  variant = variant.replace(
-    "</article>",
-    '</article><div role="textbox" contenteditable="true"></div><button aria-label="Expand composer" onclick="document.getElementById(\'composer\').hidden=false">Expand</button></section>',
-  );
-  variant = variant.replace(
-    '<div role="dialog" id="composer" hidden><a href="/@buyer/post/ABC"><time datetime="2026-01-01T00:00:00Z">today</time></a>',
-    '<div role="dialog" id="composer" hidden><a href="/@buyer">buyer</a><time datetime="2026-01-01T00:00:00.000Z">today</time><span>Looking for a bike</span>',
-  );
-  variant = variant.replace(
-    '<div role="textbox" contenteditable="true"></div><button aria-label="Post"',
-    '<div role="textbox" contenteditable="true" aria-placeholder="Reply to buyer..."></div><button aria-label="Post"',
-  );
+test("reply does not try the card button when the target column has no expand control", async () => {
+  const variant = html.replace('aria-label="Expand composer"', 'aria-label="Unknown control"');
   await page.unroute("**/*");
   await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: variant }));
-  expect(await run("reply", { text: "What model?" })).toMatchObject({ status: "unverified" });
-  expect(await page.evaluate(() => window.clicks)).toBe(1);
+  await expect(run("reply", { text: "What model?" })).rejects.toThrow(/Kontrol Threads/);
+  expect(store.markInteractionSubmitted).not.toHaveBeenCalled();
+  expect(await page.evaluate(() => window.clicks)).toBe(0);
+});
+
+test("a reply dialog without matching parent text is rejected before submit", async () => {
+  const variant = html.replace("<span>Looking for a bike</span>", "<span>Different post</span>");
+  await page.unroute("**/*");
+  await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: variant }));
+  await expect(run("reply", { text: "What model?" })).rejects.toThrow(/Target balasan/);
+  expect(store.markInteractionSubmitted).not.toHaveBeenCalled();
+  expect(await page.evaluate(() => window.clicks)).toBe(0);
 });
 test("changed reply identity prevents submission", async () => {
   await page.unroute("**/*");
@@ -310,8 +298,8 @@ test("changed reply identity prevents submission", async () => {
     route.fulfill({
       contentType: "text/html",
       body: html.replace(
-        '<div role="dialog" id="composer" hidden><a href="/@buyer/post/ABC">',
-        '<div role="dialog" id="composer" hidden><a href="/@other/post/DEF">',
+        '<div role="dialog" id="composer" hidden><a href="/@buyer">',
+        '<div role="dialog" id="composer" hidden><a href="/@other">',
       ),
     }),
   );

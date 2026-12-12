@@ -43,8 +43,9 @@ npm run instagram:post -- --account-id=instagram_1 --limit=1
 
 Status posting: `posting`, `published`, `unverified`, `failed`, `skipped`.
 
-Tombol Share hanya dianggap berhasil kalau permalink baru muncul di profil akun
-setelah submit. Kalau tidak ada bukti, status menjadi `unverified`, batch
+Tombol Share hanya dianggap berhasil jika permalink baru muncul di profil akun
+dan halaman posting menampilkan caption yang sesuai. Jika tidak ada bukti yang
+cukup atau beberapa permalink baru memiliki caption sama, status menjadi `unverified`, batch
 dihentikan, dan tidak ada retry otomatis. Jangan menganggap `submitted` sebagai
 pengiriman/terbit yang terverifikasi.
 
@@ -60,9 +61,9 @@ sebelum Share berstatus `failed` dengan `posted_at` kosong; waktunya tercatat di
 Tab **DM** menyediakan:
 
 - **Sinkron DM**: membuka baris inbox satu per satu (baris inbox bukan link),
-  lalu menyimpan pesan. Arah pesan diambil dari label aksi per pesan
-  (`... from <username>`), jadi hanya terverifikasi kalau username pengirim
-  terbaca persis. Posisi bubble hanya cadangan tanpa status terverifikasi.
+  lalu menyimpan pesan. Arah pesan diambil hanya dari label aksi per pesan
+  (`... message from <username>` / `pesan dari <username>`), jadi hanya
+  terverifikasi kalau username pengirim terbaca persis tanpa fallback posisi bubble.
 - **Message ID** disusun dari hash thread, arah, teks, dan urutan kemunculan.
   ID ini dipakai untuk dedupe antar-sync, bukan ID internal Instagram.
 - **Kirim balasan**: hanya mengirim bila pesan terakhir adalah pembeli yang

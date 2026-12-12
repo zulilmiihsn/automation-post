@@ -75,7 +75,7 @@ export default function ThreadsSearchModal({ onClose, busy, source = "search" })
       .getThreadsAccounts()
       .then((items) => {
         if (!alive) return;
-        const valid = items.filter((item) => (item.linked || item.legacy) && item.is_active);
+        const valid = items.filter((item) => item.linked && item.is_active);
         setAccounts(valid);
         setAccountId(valid[0]?.id || "");
         if (!valid.length) setLoadingLatest(false);
@@ -294,11 +294,6 @@ export default function ThreadsSearchModal({ onClose, busy, source = "search" })
         {!loadingAccounts && !accounts.length && (
           <p className={styles.hint}>
             Belum ada akun Threads. Tambah dan login melalui halaman Akun.
-          </p>
-        )}
-        {accounts.find((account) => account.id === accountId)?.legacy && (
-          <p className={styles.hint}>
-            Profil lama dipakai; sesi login diperiksa saat pencarian dimulai.
           </p>
         )}
         <section className={styles.history} aria-live="polite">

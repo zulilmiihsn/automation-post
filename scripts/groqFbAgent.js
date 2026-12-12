@@ -394,12 +394,12 @@ async function run() {
         });
       }
 
-      // Tunggu login terverifikasi
+      // Tunggu login terverifikasi — fail-closed bila sesi belum login
       logger.info("Memverifikasi status login...");
       const loginStatus = await manager.waitForLogin(15000);
       if (!loginStatus.success) {
-        logger.warn("Status login tidak terdeteksi langsung. Menunggu 5 detik tambahan...");
-        await page.waitForTimeout(5000);
+        logger.error("Login Facebook tidak terverifikasi; melewati akun ini.");
+        continue;
       }
 
       if (TARGET_URL) {
@@ -408,25 +408,17 @@ async function run() {
         // Scroll ke bawah untuk meload komentar
         const dialog = page
           .locator('div[aria-modal="true"][role="dialog"]')
-          .filter({ visible: true })
-          .first();
-        const hasDialog = await dialog.isVisible();
-        if (hasDialog) {
+          .filter({ visible: true });
+        if ((await dialog.count()) === 1) {
           logger.info("Melakukan scrolling pada modal dialog...");
-          await page.evaluate(() => {
-            const dialogScrollable =
-              document.querySelector(
-                'div[aria-modal="true"][role="dialog"] div[style*="overflow-y"]',
-              ) ||
-              document.querySelector('div[aria-modal="true"][role="dialog"] [style*="overflow"]');
-            if (dialogScrollable) {
-              dialogScrollable.scrollTop = 1000;
-            } else {
-              window.scrollTo(0, 1000);
-            }
+          await dialog.evaluate((element) => {
+            const scrollers = [...element.querySelectorAll("div")].filter(
+              (item) =>
+                /auto|scroll/.test(getComputedStyle(item).overflowY) &&
+                item.scrollHeight > item.clientHeight,
+            );
+            if (scrollers.length === 1) scrollers[0].scrollTop = 1000;
           });
-        } else {
-          await page.evaluate(() => window.scrollTo(0, 1000));
         }
         await page.waitForTimeout(4000);
       }
@@ -449,97 +441,40 @@ async function run() {
           scrollAttempts++;
         }
 
-        // Ekstraksi postingan yang terlihat
-        const posts = await page.evaluate(() => {
+        // Ekstraksi postingan yang terlihat (1 jalur strict berbasis DOM nyata: [aria-posinset] / modal dialog)
+        const postScopeSelector = TARGET_URL
+          ? 'div[aria-modal="true"][role="dialog"]'
+          : "[aria-posinset]";
+        const posts = await page.evaluate((selector) => {
+          const isVisible = (el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          };
           const items = [];
-          const modal = document.querySelector('div[aria-modal="true"][role="dialog"]');
-          const scope = modal || document;
+          const cards = Array.from(document.querySelectorAll(selector)).filter(isVisible);
 
-          // Cari tombol Suka / Like sebagai penanda adanya post
-          const likeBtns = scope.querySelectorAll('[aria-label="Suka"], [aria-label="Like"]');
-          const processedCards = new Set();
+          for (const card of cards) {
+            const authorEl = Array.from(card.querySelectorAll("h2, h3, h4")).find(
+              (el) => !el.closest('[role="article"]') && (el.innerText || "").trim().length > 0,
+            );
+            const author = authorEl?.innerText?.trim() || "";
+            if (!author) continue;
 
-          likeBtns.forEach((btn) => {
-            let card = null;
-            let parent = btn.parentElement;
-            // Cari container induk yang menampung post
-            for (let i = 0; i < 50; i++) {
-              if (!parent) break;
-              if (
-                parent.getAttribute("role") === "article" ||
-                parent.getAttribute("aria-posinset")
-              ) {
-                card = parent;
-                break;
-              }
-              parent = parent.parentElement;
+            const msgEl = Array.from(
+              card.querySelectorAll('div[data-ad-comet-preview="message"]'),
+            ).find((el) => !el.closest('[role="article"]'));
+            const postText = msgEl?.innerText?.trim() || "";
+
+            if (postText && !postText.includes("Memuat...") && !postText.includes("Loading...")) {
+              items.push({
+                index: items.length,
+                author,
+                text: postText,
+              });
             }
-
-            // Fallback
-            if (!card) {
-              parent = btn.parentElement;
-              for (let i = 0; i < 50; i++) {
-                if (!parent) break;
-                const hasComment = parent.querySelector(
-                  '[aria-label="Beri komentar"], [aria-label="Comment"]',
-                );
-                if (hasComment && parent.innerText.length > 50) {
-                  card = parent;
-                }
-                parent = parent.parentElement;
-              }
-            }
-
-            if (card && !processedCards.has(card)) {
-              processedCards.add(card);
-
-              let author = "Pengguna Facebook";
-              const authorAnchor = card.querySelector(
-                'h3 a, h4 a, strong a, a[role="link"] h2, h2 a, h3, h4',
-              );
-              if (authorAnchor && authorAnchor.innerText.trim()) {
-                author = authorAnchor.innerText.trim();
-              } else {
-                const boldEl = card.querySelector("strong, b");
-                if (boldEl && boldEl.innerText.trim()) {
-                  author = boldEl.innerText.trim();
-                }
-              }
-
-              let postText = "";
-              const msgEl = card.querySelector('div[data-ad-comet-preview="message"]');
-              if (msgEl && msgEl.innerText.trim()) {
-                postText = msgEl.innerText.trim();
-              } else {
-                const textDivs = Array.from(card.querySelectorAll('div[dir="auto"]')).filter(
-                  (el) => {
-                    const txt = el.innerText.trim();
-                    return (
-                      txt.length > 15 &&
-                      txt !== author &&
-                      !txt.includes("Suka") &&
-                      !txt.includes("Komentar")
-                    );
-                  },
-                );
-                if (textDivs.length > 0) {
-                  postText = textDivs[0].innerText.trim();
-                } else {
-                  postText = card.innerText.trim().replace(/\\n/g, " ").substring(0, 150);
-                }
-              }
-
-              if (postText && !postText.includes("Memuat...") && !postText.includes("Loading...")) {
-                items.push({
-                  index: items.length,
-                  author,
-                  text: postText,
-                });
-              }
-            }
-          });
+          }
           return items;
-        });
+        }, postScopeSelector);
 
         logger.info(`Menemukan ${posts.length} postingan di layar saat ini.`);
 
@@ -589,65 +524,52 @@ async function run() {
             `[ANALISIS AI] Keputusan: Like=${decision.should_like}, Comment=${decision.should_comment}. Alasan: ${decision.reason}`,
           );
 
-          // Cari kontainer kartu postingan di Playwright berdasarkan kecocokan teks
-          const initialDialogForLoc = page
-            .locator('div[aria-modal="true"][role="dialog"]')
-            .filter({ visible: true })
-            .first();
-          const hasInitialDialogForLoc = await initialDialogForLoc.isVisible();
-          const searchContainer = hasInitialDialogForLoc ? initialDialogForLoc : page;
-
-          const msgTextPrefix = post.text.length > 30 ? post.text.substring(0, 30) : post.text;
-          const messageLoc = searchContainer
-            .locator('div[dir="auto"], span[dir="auto"]')
-            .filter({ hasText: msgTextPrefix })
-            .last();
-          let cardLoc = messageLoc;
-          let foundCard = false;
-
-          // Fallback jika tidak ketemu
-          if ((await cardLoc.count()) === 0) {
-            cardLoc = searchContainer.locator('div[role="article"]').nth(post.index);
-          }
-
-          for (let i = 0; i < 45; i++) {
-            const parent = cardLoc.locator("xpath=..");
-            if ((await parent.count()) === 0) break;
-            const likeBtn = parent.locator('[aria-label="Suka"], [aria-label="Like"]');
-            if ((await likeBtn.count()) > 0) {
-              cardLoc = parent;
-              foundCard = true;
-              break;
-            }
-            cardLoc = parent;
-          }
-
-          if (!foundCard) {
-            logger.warn("Gagal memetakan kontainer kartu postingan di browser. Melewati.");
+          // Cari kontainer kartu postingan di Playwright berdasarkan kecocokan unik teks pesan
+          const exactText = (value) =>
+            new RegExp(
+              `^\\s*${value
+                .trim()
+                .split(/\s+/)
+                .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+                .join("\\s+")}\\s*$`,
+            );
+          const bindPost = (scope) =>
+            page
+              .locator(scope)
+              .filter({ visible: true })
+              .filter({
+                has: page.locator('div[data-ad-comet-preview="message"]').filter({
+                  hasText: exactText(post.text),
+                }),
+              })
+              .filter({
+                has: page.locator("h2, h3, h4").filter({
+                  hasText: exactText(post.author),
+                }),
+              });
+          const cardLoc = bindPost(postScopeSelector);
+          const postLikeButtonSelector =
+            'div[role="button"][aria-label^="Tanggapi dengan Suka" i], div[role="button"][aria-label^="React with Like" i], div[role="button"][aria-label="Suka" i], div[role="button"][aria-label="Like" i]';
+          const postCommentButtonSelector =
+            'div[role="button"][aria-label^="Komentar di postingan" i], div[role="button"][aria-label^="Comment on" i], div[role="button"][aria-label="Beri komentar" i], div[role="button"][aria-label="Leave a comment" i], div[role="button"][aria-label="Comment" i]';
+          if ((await cardLoc.count()) !== 1) {
+            logger.warn("Gagal memetakan kontainer kartu postingan unik di browser; melewati.");
             continue;
           }
 
           let performedAction = false;
 
-          // Deteksi scope interaksi: gunakan dialog jika aktif, atau cardLoc sebagai default
-          const initialDialog = page
-            .locator('div[aria-modal="true"][role="dialog"]')
-            .filter({ visible: true })
-            .first();
-          const hasInitialDialog = await initialDialog.isVisible();
-          let activeScope = hasInitialDialog ? initialDialog : cardLoc;
-          if (hasInitialDialog) {
-            logger.info("Menggunakan scope modal dialog untuk interaksi.");
-          }
+          // Semua komentar terikat ke dialog yang memuat teks postingan target.
+          const commentScope = bindPost('div[aria-modal="true"][role="dialog"]');
 
           // 1. Eksekusi LIKE jika disetujui AI
           if (decision.should_like) {
-            const likeBtn = activeScope.locator('[aria-label="Suka"], [aria-label="Like"]').first();
-            if (await likeBtn.isVisible()) {
+            const likeBtn = cardLoc.locator(postLikeButtonSelector).filter({ visible: true });
+            if ((await likeBtn.count()) === 1) {
               logger.info("Melakukan Like...");
               await likeBtn.scrollIntoViewIfNeeded();
               await page.waitForTimeout(200 + Math.random() * 500);
-              await likeBtn.click({ force: true });
+              await likeBtn.click();
               performedAction = true;
               logger.success("Berhasil Like!");
               await page.waitForTimeout(1200);
@@ -658,37 +580,43 @@ async function run() {
 
           // 2. Eksekusi COMMENT jika disetujui AI
           if (decision.should_comment && decision.comment_text) {
-            const commentBtn = activeScope
-              .locator('[aria-label="Beri komentar"], [aria-label="Comment"]')
-              .first();
-            if (await commentBtn.isVisible()) {
+            const commentBtn = cardLoc.locator(postCommentButtonSelector).filter({ visible: true });
+            if ((await commentBtn.count()) === 1) {
               logger.info(`Menulis komentar: "${decision.comment_text}"`);
               await commentBtn.scrollIntoViewIfNeeded();
               await page.waitForTimeout(200 + Math.random() * 500);
-              await commentBtn.click({ force: true });
+              await commentBtn.click();
 
               await page.waitForTimeout(1700);
-              const postClickDialog = page
-                .locator('div[aria-modal="true"][role="dialog"]')
-                .filter({ visible: true })
-                .first();
-              const hasPostClickDialog = await postClickDialog.isVisible();
-              const commentScope = hasPostClickDialog ? postClickDialog : cardLoc;
-
-              const commentBox = commentScope
-                .locator('div[role="textbox"]')
-                .filter({ visible: true })
-                .first();
+              const mainCommentBoxes = commentScope
+                .locator(
+                  'div[role="textbox"][contenteditable="true"][aria-label*="comment" i]:not([aria-label*="reply" i]), div[role="textbox"][contenteditable="true"][aria-label*="komentar" i]:not([aria-label*="balas" i])',
+                )
+                .filter({ visible: true });
               try {
-                await commentBox.waitFor({ state: "visible", timeout: 15000 });
+                await mainCommentBoxes.first().waitFor({ state: "visible", timeout: 15000 });
+                if ((await mainCommentBoxes.count()) !== 1) {
+                  throw new Error("Kotak komentar utama tidak unik");
+                }
+                const commentBox = mainCommentBoxes.first();
+                if ((await commentBox.innerText()).trim()) {
+                  throw new Error("Kotak komentar sudah berisi teks; tidak ditimpa");
+                }
                 await humanType(page, commentBox, decision.comment_text);
                 await page.waitForTimeout(700);
-                await page.keyboard.press("Enter");
+                if (
+                  (await commentScope.count()) !== 1 ||
+                  (await mainCommentBoxes.count()) !== 1 ||
+                  (await commentBox.innerText()).trim() !== decision.comment_text.trim()
+                ) {
+                  throw new Error("Target atau teks komentar berubah sebelum dikirim");
+                }
+                await commentBox.press("Enter");
                 performedAction = true;
                 logger.success("Berhasil mengirim komentar!");
                 await page.waitForTimeout(4700);
               } catch (e) {
-                logger.warn("Kotak input komentar tidak dapat ditemukan setelah menunggu.");
+                logger.warn(`Gagal kirim komentar utama: ${e.message}`);
               }
             } else {
               logger.warn("Tombol komentar tidak terlihat.");
@@ -714,89 +642,56 @@ async function run() {
             );
           }
 
-          // 3. PROSES REPLY KOMENTAR (Comment on Comment)
+          // 3. PROSES REPLY KOMENTAR — wajib ikat ke div[role="article"] unik + aria-label kotak reply cocok nama target
           logger.info("Mencari komentar yang bisa dibalas di bawah postingan ini...");
-          const comments = await page.evaluate(
-            (args) => {
-              const items = [];
-              let scopeElement = null;
-              if (args.hasDialog) {
-                scopeElement = document.querySelector('div[aria-modal="true"][role="dialog"]');
-              } else {
-                const messageDivs = document.querySelectorAll(
-                  'div[data-ad-comet-preview="message"]',
-                );
-                const targetMsg = messageDivs[args.postIndex];
-                if (targetMsg) {
-                  let parent = targetMsg.parentElement;
-                  for (let i = 0; i < 50; i++) {
-                    if (!parent) break;
-                    const hasLike = parent.querySelector(
-                      '[aria-label="Suka"], [aria-label="Like"]',
+          const comments =
+            (await commentScope.count()) === 1
+              ? await commentScope.evaluate((scopeElement) => {
+                  const isVisible = (el) => {
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                  };
+                  const items = [];
+                  const articles = Array.from(
+                    scopeElement.querySelectorAll('div[role="article"]'),
+                  ).filter(isVisible);
+
+                  for (const article of articles) {
+                    const replyButtons = Array.from(
+                      article.querySelectorAll('[role="button"], button'),
+                    ).filter(
+                      (el) => isVisible(el) && /^(Balas|Reply)$/i.test((el.innerText || "").trim()),
                     );
-                    if (hasLike) {
-                      scopeElement = parent;
-                      break;
+                    if (replyButtons.length !== 1) continue;
+
+                    const authorEl = article.querySelector('a[role="link"] span[dir="auto"]');
+                    const authorName = (authorEl?.innerText || "").trim();
+                    const textNode = Array.from(
+                      article.querySelectorAll('div[dir="auto"], span[dir="auto"]'),
+                    ).find((el) => {
+                      const t = (el.innerText || "").trim();
+                      return (
+                        t.length > 1 &&
+                        t !== authorName &&
+                        !/^(Balas|Reply|Suka|Like)$/i.test(t) &&
+                        !el.closest('a[role="link"], div[role="button"], button')
+                      );
+                    });
+                    const commentText = (textNode?.innerText || "").trim();
+                    if (authorName && commentText) {
+                      items.push({ author: authorName, text: commentText });
                     }
-                    parent = parent.parentElement;
                   }
-                }
-              }
-
-              if (!scopeElement) scopeElement = document.body;
-
-              const replyButtons = Array.from(
-                scopeElement.querySelectorAll('div[role="button"], span, a'),
-              ).filter((el) => {
-                const txt = el.innerText.trim();
-                return txt === "Balas" || txt === "Reply";
-              });
-
-              replyButtons.forEach((btn, index) => {
-                let parent = btn.parentElement;
-                let commentText = "";
-                let authorName = "Pengguna Facebook";
-                for (let i = 0; i < 8; i++) {
-                  if (!parent) break;
-                  const textSpans = Array.from(
-                    parent.querySelectorAll('span[dir="auto"], div[dir="auto"]'),
-                  );
-                  const textSpan = textSpans.find(
-                    (s) => s !== btn && !s.closest('a[role="link"], strong, b'),
-                  );
-                  if (textSpan && textSpan.innerText.trim().length > 0) {
-                    commentText = textSpan.innerText.trim();
-                    const authorEl = parent.querySelector('a[role="link"], strong, b');
-                    if (
-                      authorEl &&
-                      authorEl.innerText.trim() &&
-                      authorEl.innerText.trim() !== authorName
-                    ) {
-                      authorName = authorEl.innerText.trim();
-                    }
-                    break;
-                  }
-                  parent = parent.parentElement;
-                }
-
-                if (commentText && commentText.length > 1) {
-                  items.push({
-                    index,
-                    author: authorName,
-                    text: commentText,
-                  });
-                }
-              });
-              return items;
-            },
-            { hasDialog: hasInitialDialog || performedAction, postIndex: post.index },
-          );
+                  return items;
+                })
+              : [];
 
           logger.info(`Menemukan ${comments.length} komentar di postingan ini.`);
 
           let replyCountThisPost = 0;
           for (const comment of comments) {
             if (replyCountThisPost >= 2) break; // Batasi maksimal 2 reply per kiriman untuk keamanan
+            if (comment.author.trim().toLowerCase() === fbName.trim().toLowerCase()) continue;
 
             const replyKey = `${comment.author}_${comment.text.substring(0, 50)}`;
             if (isReplyProcessed(replyKey)) {
@@ -833,77 +728,104 @@ async function run() {
                 `[REACTION REPLY] Keputusan: REPLY. Teks: "${replyDecision.reply_text}". Alasan: ${replyDecision.reason}`,
               );
 
-              const currentScope = (await page
-                .locator('div[aria-modal="true"][role="dialog"]')
+              if ((await commentScope.count()) !== 1) continue;
+
+              const matchingArticles = commentScope
+                .locator('div[role="article"]')
                 .filter({ visible: true })
-                .first()
-                .isVisible())
-                ? page
-                    .locator('div[aria-modal="true"][role="dialog"]')
-                    .filter({ visible: true })
-                    .first()
-                : cardLoc;
+                .filter({
+                  has: page.locator('a[role="link"] span[dir="auto"]').filter({
+                    hasText: exactText(comment.author),
+                  }),
+                })
+                .filter({
+                  has: page.locator('div[dir="auto"], span[dir="auto"]').filter({
+                    hasText: exactText(comment.text),
+                  }),
+                });
 
-              const replyBtn = currentScope
-                .locator('div[role="button"], span, a')
-                .filter({ hasText: /^(Reply|Balas)$/i })
-                .nth(comment.index);
-
-              if (await replyBtn.isVisible()) {
-                await replyBtn.scrollIntoViewIfNeeded();
-                await page.waitForTimeout(700);
-                await replyBtn.click({ force: true });
-                await page.waitForTimeout(1700);
-
-                const activeReplyScope = (await page
-                  .locator('div[aria-modal="true"][role="dialog"]')
-                  .filter({ visible: true })
-                  .first()
-                  .isVisible())
-                  ? page
-                      .locator('div[aria-modal="true"][role="dialog"]')
-                      .filter({ visible: true })
-                      .first()
-                  : cardLoc;
-
-                const replyBox = activeReplyScope
-                  .locator('div[role="textbox"]')
-                  .filter({ visible: true })
-                  .first();
-                if (await replyBox.isVisible()) {
-                  await humanType(page, replyBox, replyDecision.reply_text);
-                  await page.waitForTimeout(700);
-                  await page.keyboard.press("Enter");
-                  logger.success("Berhasil mengirim balasan komentar!");
-                  replyCountThisPost++;
-                  performedAction = true; // Tandai agar screenshot diambil
-
-                  // Simpan ke database SQLite
-                  saveCommentReply(
-                    replyKey,
-                    postKey,
-                    comment.author,
-                    comment.text,
-                    1,
-                    replyDecision.reply_text,
-                    replyDecision.reason,
-                  );
-
-                  // Update memori komentator
-                  if (replyDecision.updated_memory) {
-                    saveOrUpdateMemory(comment.author, replyDecision.updated_memory);
-                    logger.info(
-                      `[MEMORY UPDATED] Memori ${comment.author} diperbarui: "${replyDecision.updated_memory}"`,
-                    );
-                  }
-
-                  await page.waitForTimeout(3700);
-                } else {
-                  logger.warn("Kotak reply input tidak ditemukan.");
-                }
-              } else {
-                logger.warn("Tombol Balas komentar tidak terlihat.");
+              if ((await matchingArticles.count()) !== 1) {
+                logger.warn(
+                  `Artikel komentar "${comment.author}" tidak unik (${await matchingArticles.count()}); reply dilewati.`,
+                );
+                continue;
               }
+
+              const targetArticle = matchingArticles.first();
+              const replyBtns = targetArticle
+                .getByRole("button", { name: /^(Reply|Balas)$/i })
+                .filter({ visible: true });
+
+              if ((await replyBtns.count()) !== 1) {
+                logger.warn(
+                  `Tombol Balas pada komentar "${comment.author}" tidak unik; reply dilewati.`,
+                );
+                continue;
+              }
+
+              const replyBtn = replyBtns.first();
+              await replyBtn.scrollIntoViewIfNeeded();
+              await page.waitForTimeout(700);
+              await replyBtn.click();
+              await page.waitForTimeout(1500);
+
+              // Kotak reply wajib cocok dengan nama target penulis komentar (mis. "Balas Nurmiati...")
+              const escapedAuthor = comment.author.replace(/["\\]/g, "\\$&");
+              const replyBoxes = commentScope
+                .locator(
+                  `div[role="textbox"][contenteditable="true"][aria-label*="Balas" i][aria-label*="${escapedAuthor}" i], div[role="textbox"][contenteditable="true"][aria-label*="Reply" i][aria-label*="${escapedAuthor}" i]`,
+                )
+                .filter({ visible: true });
+
+              if ((await replyBoxes.count()) !== 1) {
+                logger.warn(
+                  `Kotak reply khusus "${comment.author}" tidak ditemukan atau tidak unik (${await replyBoxes.count()}); reply dibatalkan.`,
+                );
+                continue;
+              }
+
+              const replyBox = replyBoxes.first();
+              if ((await replyBox.innerText()).trim()) {
+                logger.warn(`Kotak reply "${comment.author}" sudah terisi; reply dibatalkan.`);
+                continue;
+              }
+
+              await humanType(page, replyBox, replyDecision.reply_text);
+              if (
+                (await commentScope.count()) !== 1 ||
+                (await matchingArticles.count()) !== 1 ||
+                (await replyBoxes.count()) !== 1 ||
+                (await replyBox.innerText()).trim() !== replyDecision.reply_text.trim()
+              ) {
+                logger.warn("Target atau teks reply berubah sebelum dikirim.");
+                continue;
+              }
+              await page.waitForTimeout(700);
+              await replyBox.press("Enter");
+              logger.success(`Berhasil mengirim balasan ke ${comment.author}!`);
+              replyCountThisPost++;
+              performedAction = true;
+
+              // Simpan ke database SQLite
+              saveCommentReply(
+                replyKey,
+                postKey,
+                comment.author,
+                comment.text,
+                1,
+                replyDecision.reply_text,
+                replyDecision.reason,
+              );
+
+              // Update memori komentator
+              if (replyDecision.updated_memory) {
+                saveOrUpdateMemory(comment.author, replyDecision.updated_memory);
+                logger.info(
+                  `[MEMORY UPDATED] Memori ${comment.author} diperbarui: "${replyDecision.updated_memory}"`,
+                );
+              }
+
+              await page.waitForTimeout(3700);
             } else {
               logger.info(
                 `[REACTION REPLY] Keputusan: SKIP. Alasan: ${replyDecision ? replyDecision.reason : "API Error"}`,

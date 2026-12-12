@@ -140,7 +140,7 @@ class AIService {
         max_tokens: 512,
         response_format: { type: "json_object" },
       });
-      return parseTags(content, { title, location, category, condition });
+      return parseTags(content);
     } catch (error) {
       const msg = this.formatAIError(error, "Gagal generate tags lewat AI");
       this.logger.error(msg);
@@ -160,7 +160,6 @@ class AIService {
       );
     } else {
       this.logger.info("Detecting category for description...");
-      category = "Lain-lain";
       try {
         const catContent = parseAIObject(
           await this.requestCompletion({
@@ -185,10 +184,9 @@ class AIService {
           if (found) category = found;
         }
       } catch (catErr) {
-        this.logger.warn(
-          `Gagal mendeteksi kategori lewat AI; fallback ke ${category}: ${catErr.message}`,
-        );
+        throw new Error(`Kategori listing tidak bisa diverifikasi: ${catErr.message}`);
       }
+      if (!category) throw new Error("AI tidak menghasilkan kategori listing yang valid.");
     }
 
     this.logger.info(`Detected category: "${category}". Generating fields with filtered config...`);

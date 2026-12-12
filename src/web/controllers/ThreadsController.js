@@ -2,7 +2,6 @@ const DataService = require("../services/dataService");
 const QueueService = require("../services/queueService");
 const InteractionStore = require("../services/threadsInteractionStore");
 const path = require("node:path");
-const fs = require("node:fs");
 const { ASSETS_ROOT } = require("../../utils/assetFiles");
 const {
   LISTING_PROMO_REPLY,
@@ -14,21 +13,22 @@ const {
 const { normalizeThreadsPostUrl } = require("../../services/threadsReplies");
 const { annotateBuyerSignals } = require("../../services/threadsBuyerSignals");
 
-async function addBuyerSignals(search) {
+async function sendSearch(res, search) {
   if (
     !search ||
     !["feed", "conversation", "agent"].includes(search.source) ||
     (search.status !== "completed" && !(search.source === "agent" && search.status === "failed"))
   )
-    return search;
+    return res.json(search);
+  let listings;
   try {
-    return annotateBuyerSignals(search, await DataService.getListings());
+    listings = await DataService.getListings();
   } catch (_error) {
-    return {
-      ...annotateBuyerSignals(search, []),
-      buyer_warning: "Katalog tidak dapat dibaca; kecocokan model belum diperiksa.",
-    };
+    return res
+      .status(503)
+      .json({ error: "Katalog tidak dapat dibaca; hasil Threads belum dapat disajikan." });
   }
+  return res.json(annotateBuyerSignals(search, listings));
 }
 
 class ThreadsController {
@@ -180,11 +180,7 @@ class ThreadsController {
         return res.status(400).json({ error: "Masukkan URL posting Threads yang valid." });
     }
     const account = DataService.getThreadsAccount(accountId);
-    const legacy =
-      accountId === "threads" &&
-      !account &&
-      fs.existsSync(path.resolve(__dirname, "../../../profiles/threads"));
-    if (!legacy && (!account || !account.linked || !account.is_active))
+    if (!account || !account.linked || !account.is_active)
       return res.status(400).json({ error: "Akun Threads tidak aktif atau belum login." });
     const id =
       source === "agent"
@@ -235,7 +231,7 @@ class ThreadsController {
       !["search", "feed", "conversation", "agent"].includes(source)
     )
       return res.status(400).json({ error: "Pilih akun dan sumber Threads yang valid." });
-    return res.json(await addBuyerSignals(DataService.getLatestThreadsSearch(accountId, source)));
+    return sendSearch(res, DataService.getLatestThreadsSearch(accountId, source));
   }
 
   static async getSearch(req, res) {
@@ -244,7 +240,7 @@ class ThreadsController {
       return res.status(400).json({ error: "ID pencarian tidak valid." });
     const search = DataService.getThreadsSearch(id);
     if (!search) return res.status(404).json({ error: "Pencarian tidak ditemukan." });
-    return res.json(await addBuyerSignals(search));
+    return sendSearch(res, search);
   }
 
   static getReplies(req, res) {
@@ -312,11 +308,7 @@ class ThreadsController {
           .status(400)
           .json({ error: "Pilih waktu WITA yang valid dan setidaknya 30 detik dari sekarang." });
       const account = DataService.getThreadsAccount(accountId);
-      const legacy =
-        accountId === "threads" &&
-        !account &&
-        fs.existsSync(path.resolve(__dirname, "../../../profiles/threads"));
-      if (!legacy && (!account || !account.linked || !account.is_active))
+      if (!account || !account.linked || !account.is_active)
         return res.status(400).json({ error: "Akun Threads tidak aktif atau belum login." });
       const [listing] = selectListingsForThreads(await DataService.getListings(), {
         listingIds: [Number(listingId)],
@@ -478,16 +470,6 @@ class ThreadsController {
   static async listAccounts(_req, res) {
     try {
       const accounts = await DataService.getThreadsAccounts();
-      const legacyPath = path.resolve(__dirname, "../../../profiles/threads");
-      if (fs.existsSync(legacyPath) && !accounts.some((account) => account.id === "threads")) {
-        accounts.push({
-          id: "threads",
-          name: "Threads (profil lama)",
-          linked: false,
-          is_active: true,
-          legacy: true,
-        });
-      }
       return res.json(accounts);
     } catch (error) {
       return res.status(500).json({ error: `Gagal memuat akun Threads: ${error.message}` });

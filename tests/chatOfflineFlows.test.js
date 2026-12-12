@@ -96,6 +96,38 @@ const options = {
   replyText: "Balasan lokal",
 };
 
+test.each([undefined, "", "   "])(
+  "non-AI mode requires explicit text before opening Messenger (%p)",
+  async (replyText) => {
+    const f = fixture();
+    await expect(f.service.replyToInbox({ ...options, replyText })).resolves.toMatchObject({
+      success: false,
+      error: expect.stringContaining("Teks chat wajib"),
+    });
+    await expect(
+      f.service.followUpThreads({ id: options.accountId }, [{ href: url }], {
+        useAI: false,
+        replyText,
+      }),
+    ).rejects.toThrow("Teks chat wajib");
+    expect(f.page.goto).not.toHaveBeenCalled();
+    expect(Data.reserveChatReply).not.toHaveBeenCalled();
+    expect(f.box.press).not.toHaveBeenCalled();
+  },
+);
+
+test.each([undefined, "Nama Facebook"])(
+  "inbox and history never substitute the local account label (%p)",
+  async (fbName) => {
+    const f = fixture();
+    const result = await f.service.replyToInbox({ ...options, fbName });
+    expect(result.threads[0].status).toBe("submitted");
+    const reads = f.page.evaluate.mock.calls.filter(([fn]) => fn === Thread.BUBBLES_JS);
+    expect(reads.length).toBeGreaterThan(1);
+    for (const [, args] of reads) expect(args.myName || "").toBe(fbName || "");
+  },
+);
+
 test("automatic reply sends once, reserves before typing, then blocks a duplicate even with stale incoming history", async () => {
   const f = fixture();
   const first = await f.service.replyToInbox(options);

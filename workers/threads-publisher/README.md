@@ -46,6 +46,12 @@ curl -X POST $THREADS_WORKER_URL/publish-now -H "Authorization: Bearer $THREADS_
 Cron bawaan (`*/15 * * * *` di wrangler.toml) publish 1 antrean per tick,
 auto-refresh token kalau sisa < 7 hari, hormati limit 250 post/24 jam.
 
+Cron dan publikasi manual memakai klaim atomik di D1. Item berstatus `publishing`
+atau `unverified` tidak ikut antre ulang. Jika Worker terputus atau respons
+publikasi ambigu, periksa profil Threads sebelum membuat item pengganti.
+Lihat item yang perlu diperiksa lewat `GET /queue?status=publishing` dan
+`GET /queue?status=unverified`. Respons HTTP 429 mengembalikan item ke `pending`.
+
 ## Batasan free tier
 
 * Workers 100k req/hari — cukup (limit Threads cuma 250 post/hari).

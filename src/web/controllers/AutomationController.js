@@ -1,5 +1,4 @@
 const path = require("node:path");
-const fs = require("node:fs");
 const DataService = require("../services/dataService");
 const QueueService = require("../services/queueService");
 const { normalizeFacebookUrl } = require("../../utils/facebookUrl");
@@ -184,22 +183,15 @@ class AutomationController {
     } catch (error) {
       return res.status(500).json({ error: `Gagal memuat akun Threads: ${error.message}` });
     }
-    const legacyProfile = path.resolve(__dirname, "../../../profiles/threads");
-    const legacy =
-      req.body?.accountId === "threads" &&
-      !accounts.some((item) => item.id === "threads") &&
-      fs.existsSync(legacyProfile);
-    const account = legacy
-      ? { id: "threads", name: "Threads (profil lama)", profile: legacyProfile, linked: true }
-      : req.body?.accountId
-        ? accounts.find((item) => item.id === req.body.accountId)
-        : accounts.find((item) => item.linked);
+    const account = req.body?.accountId
+      ? accounts.find((item) => item.id === req.body.accountId)
+      : accounts.find((item) => item.linked && item.is_active);
     if (!account) {
       return res.status(400).json({
         error: "Belum ada akun Threads yang login. Tambah dan login akun di halaman Akun.",
       });
     }
-    if (!account.linked) {
+    if (!account.linked || !account.is_active) {
       return res.status(400).json({
         error: `Akun Threads ${account.name} belum login. Login dulu di halaman Akun.`,
       });
@@ -219,13 +211,12 @@ class AutomationController {
     const started = queue.startThreads({
       limit,
       listingIds,
-      accountId: legacy ? null : account.id,
+      accountId: account.id,
       profileDir: account.profile,
-      accountName: legacy ? "Threads" : account.name,
+      accountName: account.name,
       headless: req.body?.headless === true,
       force: req.body?.force === true,
       topic: topic.trim(),
-      legacy,
     });
     if (!started) return res.status(400).json({ error: queueBusyMessage("threads") });
     return res.json({

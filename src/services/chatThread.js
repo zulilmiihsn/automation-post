@@ -25,22 +25,24 @@ function normalizeThreadUrl(value) {
 
 const THREAD_ROW_JS = ({ max = 50 } = {}) => {
   const limit = Math.min(Math.max(Number(max) || 50, 1), 100);
+  const root = document.querySelector('[role="main"]');
+  if (!root) return [];
   const out = [];
   for (const el of /** @type {HTMLElement[]} */ (
-    Array.from(document.querySelectorAll('div[role="button"], a[role="link"]'))
+    Array.from(root.querySelectorAll('div[role="button"], a[role="link"]'))
   )) {
     const t = (el.innerText || "").trim();
-    if (!t || t.length < 10 || t.length > 300 || !/·/.test(t)) continue;
+    if (!t || t.length < 10 || t.length > 350 || !/·/.test(t)) continue;
     if (/pesan belum dibaca|dalam \d+\s*km|telusuri|notifikasi|pengaturan/i.test(t)) continue;
     const lines = t
       .split("\n")
       .map((l) => l.trim())
-      .filter((l) => l && l !== "·");
+      .filter((l) => l && l !== "·" && !/^(?:belum dibaca|unread)$/i.test(l));
     const buyer = (lines[0] || "").slice(0, 80);
     if (!buyer || buyer.length > 40 || /[:\d]{4,}/.test(buyer)) continue;
     const topicLine = lines.find((l) => /·/.test(l)) || "";
-    const topic = topicLine.replace(/^·\s*/, "").slice(0, 80);
-    if (!/(19|20)\d{2}\s+[A-Za-z]/.test(topic)) continue;
+    const topic = topicLine.replace(/^·\s*/, "").trim().slice(0, 80);
+    if (topic.length < 2) continue;
     const line = t.slice(0, 150);
     if (out.some((o) => o.line === line)) continue;
     // Only an href on the row itself is evidence of its thread; do not infer it
@@ -53,22 +55,22 @@ const THREAD_ROW_JS = ({ max = 50 } = {}) => {
 };
 
 const THREAD_SCROLL_JS = () => {
-  const matches = /** @type {HTMLElement[]} */ (
-    Array.from(document.querySelectorAll('div[role="button"], a[role="link"]'))
-  ).filter((el) => {
-    const t = (el.innerText || "").trim();
-    return t.length >= 10 && t.length <= 300 && /·/.test(t) && /(19|20)\d{2}\s+[A-Za-z]/.test(t);
+  const root = document.querySelector('[role="main"]');
+  const matches = root
+    ? /** @type {HTMLElement[]} */ (
+        Array.from(root.querySelectorAll('div[role="button"], a[role="link"]'))
+      ).filter((el) => {
+        const t = (el.innerText || "").trim();
+        return t.length >= 10 && t.length <= 350 && /·/.test(t);
+      })
+    : [];
+  const row = matches.find((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
   });
-  const row =
-    matches.find((el) => {
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    }) || matches[0];
 
   if (!row) {
-    const before = window.scrollY;
-    window.scrollBy(0, Math.max(300, Math.floor(window.innerHeight * 0.8)));
-    return { scrolled: window.scrollY > before, reason: "no-row" };
+    return { scrolled: false, reason: "no-row" };
   }
 
   let el = row;
@@ -87,12 +89,7 @@ const THREAD_SCROLL_JS = () => {
     el = el.parentElement;
   }
 
-  try {
-    row.scrollIntoView({ block: "end", inline: "nearest" });
-  } catch (_err) {}
-  const before = window.scrollY;
-  window.scrollBy(0, Math.max(300, Math.floor(window.innerHeight * 0.8)));
-  return { scrolled: window.scrollY > before, reason: "window" };
+  return { scrolled: false, reason: "no-scroll-container" };
 };
 
 async function collectThreadRows(page, target = MAX_THREADS_PER_SYNC, options = {}) {
@@ -108,7 +105,8 @@ async function collectThreadRows(page, target = MAX_THREADS_PER_SYNC, options = 
     const batch = await page.evaluate(THREAD_ROW_JS, { max: 50 }).catch(() => []);
     for (const row of Array.isArray(batch) ? batch : []) {
       if (!row || !row.buyer || !row.topic) continue;
-      const key = String(row.line || `${row.buyer}::${row.topic}`);
+      const key = row.line;
+      if (!key) continue;
       if (!rows.has(key)) rows.set(key, row);
     }
   };
@@ -118,12 +116,7 @@ async function collectThreadRows(page, target = MAX_THREADS_PER_SYNC, options = 
   let stagnant = 0;
   for (let attempt = 0; attempt < maxAttempts && rows.size < limit; attempt++) {
     const before = rows.size;
-    const scroll = await page.evaluate(THREAD_SCROLL_JS).catch(() => null);
-    if (!scroll?.scrolled && page.mouse && typeof page.mouse.wheel === "function") {
-      try {
-        await page.mouse.wheel(0, 700);
-      } catch (_err) {}
-    }
+    await page.evaluate(THREAD_SCROLL_JS).catch(() => null);
     await wait(waitMs);
     await collect();
     if (rows.size === before) stagnant++;
@@ -135,67 +128,38 @@ async function collectThreadRows(page, target = MAX_THREADS_PER_SYNC, options = 
 }
 
 const BUBBLES_JS = ({ buyerFirst, myName }) => {
-  const els = /** @type {HTMLElement[]} */ (
-    Array.from(
-      document.querySelectorAll(
-        '[data-message-id], div[role="presentation"], [data-testid="message-text"]',
-      ),
-    )
+  const roots = [...document.querySelectorAll('[role="main"] [role="log"]')].filter(
+    (log) => log.getClientRects().length > 0,
   );
+  if (roots.length !== 1) return [];
+  const log = roots[0];
+  const articles = /** @type {HTMLElement[]} */ ([...log.querySelectorAll('[role="article"]')]);
+  const idsByArticle = new Map();
+  const seenIds = new Set();
+  for (const element of log.querySelectorAll("[data-message-id]")) {
+    if (!element.getClientRects().length) continue;
+    const article = element.closest('[role="article"]');
+    const id = element.getAttribute("data-message-id");
+    if (!article || !log.contains(article) || idsByArticle.has(article) || !id || seenIds.has(id))
+      return [];
+    idsByArticle.set(article, element);
+    seenIds.add(id);
+  }
   const out = [];
-  const seenAnchors = new Set();
-  for (const b of els) {
-    const messageElement = /** @type {HTMLElement | null} */ (b.closest("[data-message-id]"));
-    if (messageElement && messageElement !== b) continue;
+  for (const article of articles) {
     // Nested presentation wrappers are the same message, not repeated messages.
-    if (
-      !messageElement &&
-      b.querySelector('div[role="presentation"], [data-testid="message-text"]')
-    )
-      continue;
-    let t = (b.innerText || b.textContent || "").trim();
-    const r = b.getBoundingClientRect();
-    if (r.width === 0) continue;
-    let named = "";
-    let sentAt = "";
-    /** @type {HTMLElement | null} */
-    let p = b;
-    let anchor = messageElement;
-    for (let d = 0; d < 20 && p; d++) {
-      const a = (p.getAttribute && p.getAttribute("aria-label")) || "";
-      const messageLabel = a.match(
-        /^(?:masukkan,\s*)?pesan dikirim pukul\s+(.+?)\s+oleh\s+([^:]*):/i,
-      );
-      const m = messageLabel || a.match(/(?:pukul|at)\s+([^,]+),\s*(.+?)\s*:/i);
-      if (m) {
-        named = m[2].trim().toLowerCase();
-        sentAt = m[1].trim().slice(0, 40);
-        anchor = p;
-        break;
-      }
-      if (p.getAttribute?.("role") === "article") break;
-      p = p.parentElement;
-    }
-    if (anchor) {
-      if (seenAnchors.has(anchor)) continue;
-      seenAnchors.add(anchor);
-      t = (anchor.innerText || anchor.textContent || "").trim();
-    } else {
-      if (!t || t.length <= 1) continue;
-      if (/detail percakapan/i.test(t)) continue;
-      if (/^(sen|sel|rab|kam|jum|sab|min)\b/i.test(t) && t.length < 30) continue;
-      if (/^message sent$/i.test(t)) continue;
-      if (/^(yes, are you interested\?|ketuk tanggapan|kirim tanggapan cepat)/i.test(t)) continue;
-    }
+    const r = article.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const messageElement = idsByArticle.get(article);
+    let t = messageElement?.innerText.trim() ?? "";
+    const label = messageElement?.getAttribute("aria-label") ?? "";
+    const fields = /^Pukul\s+([^,\n]+),\s*([^:\n]*):/i.exec(label);
+    const named = fields?.[2].trim() ?? "";
+    const sentAt = fields?.[1].trim().slice(0, 40) ?? "";
     // Never silently drop a short, long or non-text latest message and then
     // decide to reply to an older one. Unknown media remains an ambiguity.
     const hasText = Boolean(t);
     if (!hasText) t = "[Pesan nonteks: isi tidak dapat diverifikasi]";
-    const sys =
-      !anchor &&
-      /memulai obrolan|menamai grup|mengubah foto|bergabung facebook|menunggu tanggapan|membuat grup/i.test(
-        t,
-      );
     // The caller passes the complete observed name, despite the legacy argument
     // name buyerFirst. Prefixes and bubble position cannot establish identity.
     const normalizeName = (value) =>
@@ -211,13 +175,15 @@ const BUBBLES_JS = ({ buyerFirst, myName }) => {
     const selfMatch = Boolean(
       author && (author === "anda" || author === "you" || (self && author === self)),
     );
-    const directionVerified = hasText && buyerMatch !== selfMatch;
+    const messageId = messageElement?.getAttribute("data-message-id") || null;
+    const directionVerified = Boolean(messageId && hasText && buyerMatch !== selfMatch);
     out.push({
       text: t,
       out: directionVerified ? selfMatch : null,
-      sys,
+      sys: false,
       sentAt,
-      messageId: anchor?.getAttribute("data-message-id") || null,
+      messageId,
+      senderPending: !messageElement || (hasText && !named),
       directionVerified,
     });
   }
@@ -236,10 +202,28 @@ const BUBBLES_JS = ({ buyerFirst, myName }) => {
     .map((message) => ({ ...message, duplicateText: counts.get(message.text) > 1 }));
 };
 
+// Messenger hydrates the sender on the message itself after rendering the text.
+async function readChatBubbles(page, identity, threadUrl, timeoutMs = 8000) {
+  const target = normalizeThreadUrl(threadUrl);
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    if (!target || normalizeThreadUrl(page.url()) !== target)
+      throw new Error("URL thread tidak cocok saat membaca pesan.");
+    const rows = await page.evaluate(BUBBLES_JS, identity);
+    if (normalizeThreadUrl(page.url()) !== target)
+      throw new Error("Thread berubah saat membaca pesan.");
+    const messages = rows.filter((row) => !row.sys);
+    const lastBuyer = messages.findLastIndex((row) => row.directionVerified && row.out === false);
+    const pending =
+      !messages.length || messages.slice(lastBuyer + 1).some((row) => row.senderPending);
+    const remaining = deadline - Date.now();
+    if (!pending || remaining <= 0) return rows;
+    await page.waitForTimeout(Math.min(250, remaining));
+  }
+}
+
 // Resolve only a unique observed inbox row; never choose by buyer name alone.
 async function resolveInboxThreadUrl(page, thread, timeout = 30000) {
-  const direct = normalizeThreadUrl(thread.href);
-  if (direct) return direct;
   if (!thread.rowText || !thread.buyer || !thread.topic)
     throw new Error("Identitas baris inbox tidak lengkap");
   const candidates = page.locator('div[role="button"], a[role="link"]').filter({ visible: true });
@@ -256,6 +240,16 @@ async function resolveInboxThreadUrl(page, thread, timeout = 30000) {
   const row = candidates.nth(indices[0]);
   if ((await row.innerText()).trim() !== thread.rowText)
     throw new Error("Baris inbox berubah sebelum klik");
+  const existingClose = page
+    .getByRole("button", { name: /^(Tutup obrolan|Close chat)$/i })
+    .filter({ visible: true });
+  while ((await existingClose.count()) > 0) {
+    await existingClose
+      .last()
+      .click()
+      .catch(() => {});
+    await page.waitForTimeout(250);
+  }
   await row.click();
   const boxes = page
     .locator('div[role="textbox"][contenteditable="true"]')
@@ -279,8 +273,14 @@ async function resolveInboxThreadUrl(page, thread, timeout = 30000) {
   if ((await boxes.count()) !== 1) throw new Error("Panel chat tidak unik");
   const label = await boxes.first().getAttribute("aria-label");
   const settings = page
-    .getByRole("button", { name: /^(Pengaturan Obrolan|Chat settings)$/i })
+    .getByRole("button", {
+      name: new RegExp(`^(?:${escRx(expected)},\\s*)?(?:Pengaturan Obrolan|Chat settings)$`, "i"),
+    })
     .filter({ visible: true });
+  await settings
+    .first()
+    .waitFor({ state: "visible", timeout: Math.min(timeout, 5000) })
+    .catch(() => {});
   if ((await settings.count()) !== 1) throw new Error("Pengaturan panel chat tidak unik");
   await settings.click();
   const link = page
@@ -292,6 +292,13 @@ async function resolveInboxThreadUrl(page, thread, timeout = 30000) {
   const target = normalizeThreadUrl(await link.getAttribute("href"));
   if (!target) throw new Error("Link Messenger tidak valid");
   await page.keyboard.press("Escape");
+  const closeChat = page
+    .getByRole("button", { name: /^(Tutup obrolan|Close chat)$/i })
+    .filter({ visible: true })
+    .last();
+  if ((await closeChat.count()) === 1) {
+    await closeChat.click().catch(() => {});
+  }
   return target;
 }
 
@@ -300,37 +307,37 @@ async function collectResolvedInboxRows(page, target = MAX_THREADS_PER_SYNC) {
   await page.goto(inbox, { waitUntil: "domcontentloaded", timeout: 30000 });
   await assertChatPageReady(page);
   await page.waitForFunction(
-    () =>
-      /** @type {HTMLElement[]} */ ([
-        ...document.querySelectorAll('div[role="button"], a[role="link"]'),
+    () => {
+      const root = document.querySelector('[role="main"]');
+      if (!root) return false;
+      return /** @type {HTMLElement[]} */ ([
+        ...root.querySelectorAll('div[role="button"], a[role="link"]'),
       ]).some((element) => {
         const rect = element.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0 && /·/.test(element.innerText || "");
-      }),
+      });
+    },
     null,
     { timeout: 30000 },
   );
   const rows = await collectThreadRows(page, target);
   const resolved = [];
   for (const row of rows) {
-    let href = normalizeThreadUrl(row.href);
-    if (!href) {
-      // Return to the inbox to discard previous panels and menus before binding
-      // the next observed row. A changed row is not silently matched by name.
-      await page.goto(inbox, { waitUntil: "domcontentloaded", timeout: 30000 });
-      await page.waitForFunction(
-        (text) =>
-          /** @type {HTMLElement[]} */ ([
-            ...document.querySelectorAll('div[role="button"], a[role="link"]'),
-          ]).some((element) => {
-            const rect = element.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0 && (element.innerText || "").trim() === text;
-          }),
-        row.rowText,
-        { timeout: 30000 },
-      );
-      href = await resolveInboxThreadUrl(page, row);
-    }
+    // Return to the inbox to discard previous panels and menus before binding
+    // the next observed row. A changed row is not silently matched by name.
+    await page.goto(inbox, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForFunction(
+      (text) =>
+        /** @type {HTMLElement[]} */ ([
+          ...document.querySelectorAll('div[role="button"], a[role="link"]'),
+        ]).some((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && (element.innerText || "").trim() === text;
+        }),
+      row.rowText,
+      { timeout: 30000 },
+    );
+    const href = await resolveInboxThreadUrl(page, row);
     resolved.push({ ...row, href });
   }
   return resolved;
@@ -432,9 +439,13 @@ function isChatBlocked(error) {
   return ["CHAT_ACCOUNT_BLOCKED", "CHAT_PIN_REQUIRED"].includes(error?.code);
 }
 
-async function sendTextToThread(page, engine, text, options = {}) {
+function assertChatText(text) {
   if (typeof text !== "string" || !text.trim() || text.length > 1000)
     throw new Error("Teks chat wajib berisi 1–1000 karakter");
+}
+
+async function sendTextToThread(page, engine, text, options = {}) {
+  assertChatText(text);
   if (typeof options.beforeSubmit !== "function" || typeof options.onSubmitted !== "function")
     throw new Error("Reservasi dan pencatatan submit wajib tersedia sebelum mengetik");
   await assertChatPageReady(page);
@@ -502,11 +513,13 @@ module.exports = {
   THREAD_ROW_JS,
   THREAD_SCROLL_JS,
   BUBBLES_JS,
+  readChatBubbles,
   collectThreadRows,
   resolveInboxThreadUrl,
   collectResolvedInboxRows,
   openThreadByBuyer,
   sendTextToThread,
+  assertChatText,
   waitForChatComposerClear,
   assertChatPageReady,
   isChatBlocked,

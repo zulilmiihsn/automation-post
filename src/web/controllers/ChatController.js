@@ -5,7 +5,7 @@ const FacebookBot = require("../../core/bot");
 const ChatReplyService = require("../../services/chatReplyService");
 const ChatAgentPlanner = require("../../services/chatAgentPlanner");
 const {
-  BUBBLES_JS,
+  readChatBubbles,
   MAX_THREADS_PER_SYNC,
   collectResolvedInboxRows,
   normalizeThreadUrl,
@@ -27,27 +27,16 @@ function normalizeText(value) {
 }
 
 async function listingContextForThread(thread) {
-  const fallback = { title: String(thread.topic || "").slice(0, 120) };
-  try {
-    const listings = await DataService.getListings();
-    const topic = normalizeText(thread.topic);
-    const match = (listings || []).find((listing) => {
-      const title = normalizeText(listing.title);
-      return (
-        title.length >= 4 && topic.length >= 4 && (topic.includes(title) || title.includes(topic))
-      );
+  const topic = normalizeText(thread.topic);
+  const listings = await DataService.getListings();
+  const matches = listings.filter((listing) => topic && normalizeText(listing.title) === topic);
+  if (matches.length !== 1) {
+    throw Object.assign(new Error("Listing percakapan tidak ditemukan atau judulnya tidak unik."), {
+      code: "CHAT_LISTING_UNVERIFIED",
     });
-    if (!match) return fallback;
-    return {
-      title: match.title,
-      price: match.price,
-      condition: match.condition,
-      description: match.description,
-      location: match.location,
-    };
-  } catch (_err) {
-    return fallback;
   }
+  const { title, price, condition, description, location } = matches[0];
+  return { title, price, condition, description, location };
 }
 
 const busyAccounts = new Set();
@@ -234,10 +223,14 @@ class ChatController {
           await bot.init();
           if (!(await openThread(bot, thread)))
             throw new Error("Thread tak terbuka (kandidat tak cocok).");
-          const bubbles = await bot.page.evaluate(BUBBLES_JS, {
-            buyerFirst: thread.buyer || "",
-            myName: account.fbName || account.name || "",
-          });
+          const bubbles = await readChatBubbles(
+            bot.page,
+            {
+              buyerFirst: thread.buyer || "",
+              myName: account.fbName,
+            },
+            thread.href,
+          );
           for (const b of bubbles) {
             if (!b.sys && (!b.directionVerified || b.duplicateText)) {
               ambiguous++;
@@ -387,12 +380,13 @@ class ChatController {
 
       res.json({ success: true, ...result });
     } catch (err) {
-      const status =
-        err.code === "INVALID_ENGINE" || err.code === "MISSING_MESSAGE"
-          ? 400
-          : err.code === "HARNESS_TIMEOUT"
-            ? 504
-            : 502;
+      const status = ["INVALID_ENGINE", "MISSING_MESSAGE", "CHAT_LISTING_UNVERIFIED"].includes(
+        err.code,
+      )
+        ? 400
+        : err.code === "HARNESS_TIMEOUT"
+          ? 504
+          : 502;
       res.status(status).json({ error: err.message });
     }
   }

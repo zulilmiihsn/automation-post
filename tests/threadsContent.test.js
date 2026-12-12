@@ -3,11 +3,21 @@ const {
   LISTING_PROMO_REPLY,
   getThreadsContentFingerprint,
   buildThreadsText,
+  resolveThreadsImage,
   normalizeListingIds,
   selectListingsForThreads,
 } = require("../src/services/threadsContent");
 
 describe("Threads listing content", () => {
+  test("does not replace an unavailable primary image or invent a title", () => {
+    const { resolveAssetPath } = require("../src/utils/assetFiles");
+    resolveAssetPath.mockClear().mockReturnValueOnce(null);
+    expect(resolveThreadsImage({ photos: ["missing.jpg", "other.jpg"] })).toBeNull();
+    expect(resolveAssetPath).toHaveBeenCalledTimes(1);
+    expect(resolveAssetPath).toHaveBeenCalledWith("missing.jpg", { mustExist: true });
+    expect(() => buildThreadsText({})).toThrow("Judul listing Threads wajib diisi.");
+    expect(buildThreadsText({ title: "Honda Beat" })).toBe("Honda Beat");
+  });
   test("builds price, location, and description text", () => {
     const text = buildThreadsText({
       title: "Honda Beat 2024",

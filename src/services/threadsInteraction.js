@@ -28,8 +28,11 @@ async function targetCard(page, url) {
       ...document.querySelectorAll('a[href*="/post/"]'),
     ]).filter((a) => {
       try {
+        const link = new URL(a.href);
         return (
-          new URL(a.href).pathname.replace(/\/$/, "") === path &&
+          /^(?:www\.)?threads\.(?:com|net)$/.test(link.hostname) &&
+          link.protocol === "https:" &&
+          link.pathname.replace(/\/$/, "") === path &&
           a.querySelector("time[datetime]") &&
           !a.closest('[role="dialog"]') &&
           visible(a)
@@ -61,52 +64,42 @@ async function unique(locator) {
     throw new Error("Kontrol Threads tidak unik atau tidak tersedia.");
   return locator;
 }
-async function checkReplyTarget(dialog, url, original) {
-  const matches = await dialog.evaluate(
-    (element, target) =>
-      [...element.querySelectorAll('a[href*="/post/"]')].filter((anchor) => {
-        try {
-          const link = new URL(anchor.href);
-          return (
-            /^(?:www\.)?threads\.(?:com|net)$/.test(link.hostname) &&
-            link.protocol === "https:" &&
-            `https://www.threads.com${link.pathname.replace(/\/$/, "")}` === target &&
-            anchor.querySelector("time[datetime]")
-          );
-        } catch {
-          return false;
-        }
-      }).length,
-    url,
-  );
-  if (matches === 1) return;
-  // Expanded composers omit the permalink; bind author, time, body and placeholder.
-  const bound =
-    original &&
-    (await dialog.evaluate((element, post) => {
-      const norm = (value) =>
-        String(value || "")
-          .replace(/\s+/g, " ")
-          .trim();
-      if (element.querySelector('a[href*="/post/"]')) return false;
-      const profile = [...element.querySelectorAll("a[href]")].some((a) => {
-        try {
-          return new URL(a.href).pathname.replace(/\/$/, "") === `/@${post.author}`;
-        } catch {
-          return false;
-        }
-      });
-      const times = [...element.querySelectorAll("time[datetime]")];
-      const editor = element.querySelector('[contenteditable="true"][role="textbox"]');
+async function openRepostMenu(page, card) {
+  const menus = page.getByRole("menu").filter({ visible: true });
+  if (await menus.count()) throw new Error("Menu lain sedang terbuka.");
+  const button = await unique(card.getByRole("button", { name: LABELS.repost }));
+  if ((await button.getAttribute("aria-haspopup")) !== "menu")
+    throw new Error("Kontrol menu repost tidak dapat dipastikan; tidak diklik.");
+  await button.click({ timeout: 10_000 });
+  await menus.waitFor({ state: "visible", timeout: 10_000 });
+  const menu = await unique(menus);
+  const add = menu.getByRole("menuitem", { name: LABELS.repost });
+  const remove = menu.getByRole("menuitem", { name: DONE.repost });
+  const [addCount, removeCount] = await Promise.all([add.count(), remove.count()]);
+  if (addCount + removeCount !== 1) throw new Error("Status repost di menu tidak unik.");
+  return { menu, add, active: removeCount === 1 };
+}
+async function checkReplyTarget(dialog, post) {
+  const bound = await dialog.evaluate((element, expected) => {
+    const times = element.querySelectorAll("time[datetime]");
+    const editor = element.querySelectorAll('[contenteditable="true"][role="textbox"]');
+    const normalize = (text) => text.replace(/\s+/g, " ").trim();
+    const author = [...element.querySelectorAll("a[href]")].some((anchor) => {
+      const link = new URL(anchor.href);
       return (
-        profile &&
-        times.length === 1 &&
-        times[0].getAttribute("datetime") === post.publishedAt &&
-        Boolean(post.body) &&
-        norm(element.innerText).includes(norm(post.body)) &&
-        editor?.getAttribute("aria-placeholder") === `Reply to ${post.author}...`
+        link.origin === location.origin &&
+        link.pathname.replace(/\/$/, "") === `/@${expected.author}`
       );
-    }, original));
+    });
+    return (
+      author &&
+      times.length === 1 &&
+      Date.parse(times[0].getAttribute("datetime")) === Date.parse(expected.publishedAt) &&
+      editor.length === 1 &&
+      editor[0].getAttribute("aria-placeholder") === `Reply to ${expected.author}...` &&
+      normalize(element.innerText).includes(normalize(expected.body))
+    );
+  }, post);
   if (!bound) throw new Error("Target balasan dalam composer tidak dapat dipastikan.");
 }
 async function performThreadsInteraction({
@@ -156,32 +149,33 @@ async function performThreadsInteraction({
       await column.locator('[contenteditable="true"][role="textbox"]').waitFor({ timeout: 25_000 });
     await checkAccount();
     let card = await targetCard(page, url);
-    if (DONE[action] && (await card.getByRole("button", { name: DONE[action] }).count()) === 1) {
+    if (action === "like" && (await card.getByRole("button", { name: DONE.like }).count()) === 1) {
       // No click: a pre-existing like/repost must never be toggled off.
       if (!store.markInteractionSubmitted(id)) throw new Error("Reservasi interaksi hilang.");
       store.finishInteraction(id, "verified");
       return { id, status: "verified", message: "Interaksi sudah aktif; tidak diklik ulang." };
     }
     let replyDialog = null;
-    let original = null;
+    let replyTarget = null;
+    let repostMenu = null;
     let beforeUrls = [];
-    let control = await unique(card.getByRole("button", { name: LABELS[action] }));
+    let control;
     if (action === "reply") {
       const before = (await readThreadsPage(page, false)).results;
-      original = before.find((post) => post.url === url);
+      replyTarget = before.find((post) => post.url === url && post.body);
+      if (!replyTarget) throw new Error("Identitas postingan induk belum lengkap.");
       beforeUrls = before.map((post) => post.url);
       if (!store.saveReplyBaseline(id, beforeUrls))
         throw new Error("Baseline balasan tidak dapat disimpan.");
-      await control.click({ timeout: 10_000 });
-      if ((await page.getByRole("dialog").count()) === 0 && (await column.count()) === 1) {
-        await column
-          .getByRole("button", { name: /^(expand composer|perluas komposer)$/i })
-          .click({ timeout: 10_000 });
-      }
+      const targetColumn = await unique(column.filter({ has: card }));
+      const expand = await unique(
+        targetColumn.getByRole("button", { name: /^(expand composer|perluas komposer)$/i }),
+      );
+      await expand.click({ timeout: 10_000 });
       await page.getByRole("dialog").waitFor({ state: "visible", timeout: 10_000 });
       const dialog = await unique(page.getByRole("dialog").filter({ visible: true }));
       replyDialog = dialog;
-      await checkReplyTarget(dialog, url, original);
+      await checkReplyTarget(dialog, replyTarget);
       const editor = await unique(
         dialog.locator('[contenteditable="true"][role="textbox"]:visible'),
       );
@@ -193,21 +187,22 @@ async function performThreadsInteraction({
       if ((await editor.innerText()).trim() !== text.trim())
         throw new Error("Isi balasan tidak cocok.");
       control = await unique(dialog.getByRole("button", { name: /^(post|posting|kirim)$/i }));
-    } else if (action === "repost") {
-      await control.click({ timeout: 10_000 }); // Opens a menu, not the submitting action.
-      await page.getByRole("menu").waitFor({ state: "visible", timeout: 10_000 });
-      const menu = await unique(page.getByRole("menu").filter({ visible: true }));
-      if ((await menu.getByRole("menuitem", { name: DONE.repost }).count()) === 1) {
+    } else if (action === "like") {
+      control = await unique(card.getByRole("button", { name: LABELS[action] }));
+    }
+    if (action === "repost") {
+      repostMenu = await openRepostMenu(page, card);
+      if (repostMenu.active) {
         if (!store.markInteractionSubmitted(id)) throw new Error("Reservasi interaksi hilang.");
         store.finishInteraction(id, "verified");
-        return { id, status: "verified", message: "Repost sudah aktif; tidak dikirim ulang." };
+        return { id, status: "verified", message: "Repost sudah aktif; tidak diklik ulang." };
       }
-      control = await unique(menu.getByRole("menuitem", { name: LABELS.repost }));
+      control = repostMenu.add;
     }
     // Recheck the permalink/card and stop flag immediately before the one submit.
     card = await targetCard(page, url);
     if (replyDialog) {
-      await checkReplyTarget(replyDialog, url, original);
+      await checkReplyTarget(replyDialog, replyTarget);
       const editor = await unique(
         replyDialog.locator('[contenteditable="true"][role="textbox"]:visible'),
       );
@@ -243,17 +238,17 @@ async function performThreadsInteraction({
       store.recordInteractionUnverified(id, reason);
       return { id, status: "unverified", message: `${reason} Tidak dicoba ulang; periksa manual.` };
     }
-    if (DONE[action]) {
+    if (action === "repost") {
+      await repostMenu.menu.waitFor({ state: "hidden", timeout: 10_000 });
       card = await targetCard(page, url);
-      let evidence = card.getByRole("button", { name: DONE[action] });
-      if (action === "repost" && (await evidence.count()) === 0) {
-        await (
-          await unique(card.getByRole("button", { name: LABELS.repost }))
-        ).click({ timeout: 10_000 });
-        await page.getByRole("menu").waitFor({ state: "visible", timeout: 10_000 });
-        const menu = await unique(page.getByRole("menu").filter({ visible: true }));
-        evidence = menu.getByRole("menuitem", { name: DONE.repost });
-      }
+      const proof = await openRepostMenu(page, card);
+      if (!proof.active) throw new Error("Menu belum menunjukkan repost aktif.");
+      store.finishInteraction(id, "verified");
+      return { id, status: "verified", message: "Repost aktif pada menu kartu target." };
+    }
+    if (action === "like") {
+      card = await targetCard(page, url);
+      const evidence = card.getByRole("button", { name: DONE[action] });
       await evidence.waitFor({ timeout: 8_000 });
       await unique(evidence);
       store.finishInteraction(id, "verified");
@@ -267,30 +262,16 @@ async function performThreadsInteraction({
     );
   }
 }
-// Observation only. Repost opens its menu but never selects Repost/Remove/Quote.
+// Observation only. Opening the repost menu does not submit or undo a repost.
 async function inspectThreadsReaction(page, { target, action }) {
   if (!["like", "repost"].includes(action)) throw new Error("Jenis pemeriksaan tidak valid.");
   const card = await targetCard(page, target);
-  if ((await card.getByRole("button", { name: DONE[action] }).count()) === 1) return true;
-  if (action === "like") {
-    if ((await card.getByRole("button", { name: LABELS.like }).count()) === 1) return false;
-    throw new Error("Status like tidak dapat dibaca dengan pasti.");
+  if (action === "repost") {
+    const { active } = await openRepostMenu(page, card);
+    return active;
   }
-  const control = await unique(card.getByRole("button", { name: LABELS.repost }));
-  if (
-    (await control.getAttribute("aria-haspopup")) !== "menu" &&
-    !["true", "false"].includes(await control.getAttribute("aria-expanded"))
-  )
-    throw new Error("Kontrol menu repost tidak dapat dipastikan; tidak diklik.");
-  await control.click({ timeout: 10000 });
-  try {
-    const menu = page.getByRole("menu").filter({ visible: true });
-    await menu.waitFor({ state: "visible", timeout: 10000 });
-    if ((await menu.getByRole("menuitem", { name: DONE.repost }).count()) === 1) return true;
-    if ((await menu.getByRole("menuitem", { name: LABELS.repost }).count()) === 1) return false;
-    throw new Error("Status repost tidak dapat dibaca dengan pasti.");
-  } finally {
-    await page.keyboard.press("Escape").catch(() => {});
-  }
+  if ((await card.getByRole("button", { name: DONE.like }).count()) === 1) return true;
+  if ((await card.getByRole("button", { name: LABELS.like }).count()) === 1) return false;
+  throw new Error("Status like tidak dapat dibaca dengan pasti.");
 }
 module.exports = { performThreadsInteraction, targetCard, inspectThreadsReaction };

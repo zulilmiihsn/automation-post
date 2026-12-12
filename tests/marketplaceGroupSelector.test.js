@@ -1,4 +1,8 @@
-const { parseMemberCount, selectGroups } = require("../src/services/marketplace/groupSelector");
+const {
+  parseGroupNames,
+  parseMemberCount,
+  selectGroups,
+} = require("../src/services/marketplace/groupSelector");
 
 test.each([
   ["110.1K members", 110100],
@@ -41,4 +45,12 @@ test("discovers groups in batches and selects the actual largest match", async (
   expect(page.getByText).toHaveBeenCalledWith("Berau B", { exact: true });
   expect(filter).toHaveBeenCalledWith({ has: { name: "Berau B", options: { exact: true } } });
   expect(click).toHaveBeenCalledTimes(1);
+});
+
+test("rejects malformed JSON group configuration instead of treating it as comma-separated names", () => {
+  expect(parseGroupNames("Berau, Samarinda")).toEqual(["Berau", "Samarinda"]);
+  expect(parseGroupNames('["Berau", "Samarinda"]')).toEqual(["Berau", "Samarinda"]);
+  expect(() => parseGroupNames('["Berau", Samarinda]')).toThrow();
+  expect(() => parseGroupNames('["Berau"')).toThrow();
+  expect(() => parseGroupNames('["Berau", 3]')).toThrow();
 });

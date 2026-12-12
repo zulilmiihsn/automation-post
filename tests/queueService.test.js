@@ -76,6 +76,29 @@ describe("QueueService exclusive automation lock", () => {
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 
+  test("does not launch a browser if configuration cannot be read", () => {
+    const queue = QueueService.getQueue("all");
+    DataService.getAppConfig.mockImplementationOnce(() => {
+      throw new Error("database offline");
+    });
+    expect(queue.startFullAutomation()).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(queue.getLogs().join("\n")).toContain("konfigurasi tidak bisa dibaca: database offline");
+  });
+
+  test("logs a failed state write and releases the lock when the child closes", () => {
+    const queue = QueueService.getQueue("threads");
+    expect(queue.startThreads({ accountId: 1 })).toBe(true);
+    DataService.setQueueState.mockImplementationOnce(() => {
+      throw new Error("disk penuh");
+    });
+    procs[0].emit("close", 0);
+    expect(queue.getLogs().join("\n")).toContain(
+      "Gagal menyimpan status antrean threads: disk penuh",
+    );
+    expect(queue.getStatus().isRunning).toBe(false);
+  });
+
   test("keeps the lock until the child process closes after stop", () => {
     const marketplace = QueueService.getQueue("marketplace");
 

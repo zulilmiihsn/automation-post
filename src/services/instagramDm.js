@@ -12,9 +12,6 @@ function logInfo(log, message) {
   if (log && typeof log.info === "function") log.info(message);
 }
 
-function logFallback(log, message) {
-  if (log && typeof log.warn === "function") log.warn(`[FALLBACK] ${message}`);
-}
 const THREAD_MESSAGES_JS = `
   (() => {
     const nodes = Array.from(
@@ -23,7 +20,7 @@ const THREAD_MESSAGES_JS = `
     const senderButtons = Array.from(document.querySelectorAll('[aria-label]'))
       .map((node) => {
         const label = node.getAttribute('aria-label') || '';
-        const match = label.match(/(?:from|dari)\\s+@?([a-z0-9._]{1,30})/i);
+        const match = label.match(/(?:message\\s+from|pesan\\s+dari)\\s+@?([a-z0-9._]{1,30})/i);
         if (!match) return null;
         const rect = node.getBoundingClientRect();
         return { sender: match[1].toLowerCase(), top: rect.top, bottom: rect.bottom };
@@ -40,27 +37,10 @@ const THREAD_MESSAGES_JS = `
       }
       return senders.size === 1 ? [...senders][0] : '';
     };
-    const sideOf = (node) => {
-      let list = node.parentElement;
-      while (list) {
-        const overflow = getComputedStyle(list).overflowY;
-        if (overflow === 'scroll' || overflow === 'auto') break;
-        list = list.parentElement;
-      }
-      if (!list) return '';
-      const rect = node.getBoundingClientRect();
-      const listRect = list.getBoundingClientRect();
-      if (!listRect.width) return '';
-      const center = rect.x + rect.width / 2;
-      const listCenter = listRect.x + listRect.width / 2;
-      if (Math.abs(center - listCenter) <= 12) return '';
-      return center > listCenter ? 'out' : 'in';
-    };
     return nodes
       .map((node) => ({
         text: (node.innerText || '').trim().slice(0, 2000),
         sender: senderOf(node),
-        side: sideOf(node),
       }))
       .filter((item) => item.text);
   })()
@@ -79,18 +59,15 @@ function normalizeInstagramUsername(value) {
 }
 
 /**
- * Direction comes from the per-message action labels ("React to message from
- * <username>") so it is exact. Layout alone is kept only as an unverified
- * fallback, never enough to authorize an automatic reply.
- * @param {{sender?: string, side?: string}} row
+ * Direction comes strictly from the per-message action labels ("React to message from
+ * <username>"). Without an exact sender label, direction stays unverified (no geometry fallback).
+ * @param {{sender?: string}} row
  * @param {string} username
  */
 function classifyInstagramMessage(row, username) {
   const expected = normalizeInstagramUsername(username);
   const sender = normalizeInstagramUsername(row?.sender);
   if (sender && expected) return { isOutgoing: sender === expected, directionVerified: true };
-  const side = row?.side === "out" ? "out" : row?.side === "in" ? "in" : null;
-  if (side) return { isOutgoing: side === "out", directionVerified: false };
   return { isOutgoing: false, directionVerified: false };
 }
 
@@ -110,10 +87,10 @@ async function assertInstagramThreadReady(page, threadUrl) {
 }
 
 async function composerState(page) {
-  const composer = page.locator(SELECTORS.composer.join(", ")).first();
+  const composer = page.locator(SELECTORS.composer);
   const count = await composer.count();
   if (count !== 1) throw new Error("INSTAGRAM_COMPOSER_AMBIGUOUS");
-  return composer;
+  return composer.first();
 }
 
 async function composerText(composer) {
@@ -189,21 +166,19 @@ async function readInstagramThread(page, { threadUrl, username = "", log = null 
     .waitFor({ state: "attached", timeout: 15000 })
     .catch(() => {});
   // Action labels (which carry the sender username) paint a few seconds after
-  // the bubbles. Wait for them so direction does not fall back to bubble sides.
+  // the bubbles. Wait for them so sender identity is verified cleanly.
   await page
-    .locator('[aria-label*="message from"], [aria-label*="message dari"]')
+    .locator('[aria-label*="message from"], [aria-label*="pesan dari"]')
     .first()
     .waitFor({ state: "attached", timeout: 6000 })
     .catch(() => {});
   const rows = await page.evaluate(THREAD_MESSAGES_JS);
   const occurrences = new Map();
   let senderVerified = 0;
-  let geometryFallback = 0;
   let unknown = 0;
   const messages = rows.map((row) => {
     const { isOutgoing, directionVerified } = classifyInstagramMessage(row, username);
     if (directionVerified) senderVerified += 1;
-    else if (row.side === "out" || row.side === "in") geometryFallback += 1;
     else unknown += 1;
     const base = `${isOutgoing ? "out" : "in"}\0${row.text}`;
     const occurrence = occurrences.get(base) || 0;
@@ -217,13 +192,8 @@ async function readInstagramThread(page, { threadUrl, username = "", log = null 
   });
   logInfo(
     log,
-    `[FLOW] thread ${normalized}: ${rows.length} pesan, arah terverifikasi=${senderVerified}, fallback posisi=${geometryFallback}, tidak dikenal=${unknown}`,
+    `[FLOW] thread ${normalized}: ${rows.length} pesan, arah terverifikasi=${senderVerified}, tidak dikenal=${unknown}`,
   );
-  if (geometryFallback > 0)
-    logFallback(
-      log,
-      `thread ${normalized}: ${geometryFallback} pesan memakai posisi bubble, tidak boleh memicu balasan otomatis`,
-    );
   return messages;
 }
 

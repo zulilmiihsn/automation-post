@@ -4,6 +4,7 @@ const {
   openThreadByBuyer,
   sendTextToThread,
   BUBBLES_JS,
+  readChatBubbles,
   resolveInboxThreadUrl,
   collectResolvedInboxRows,
   assertChatPageReady,
@@ -49,7 +50,7 @@ test("resolver panel memakai link Messenger dan menolak identitas ambigu", async
   }
 }, 30000);
 
-test("sinkronisasi mempertahankan link valid dan menolak baris yang tidak dapat diikat", async () => {
+test("sinkronisasi tetap mewajibkan panel terikat walau baris sudah memuat URL", async () => {
   const row = {
     buyer: "Pembeli",
     topic: "2019 Honda Scoopy",
@@ -63,11 +64,6 @@ test("sinkronisasi mempertahankan link valid dan menolak baris yang tidak dapat 
     waitForFunction: jest.fn(),
     evaluate: jest.fn().mockResolvedValue([row]),
   };
-  await expect(collectResolvedInboxRows(page, 1)).resolves.toEqual([
-    { ...row, href: "https://www.facebook.com/messages/t/123" },
-  ]);
-  expect(page.goto).toHaveBeenCalledTimes(1);
-  page.evaluate.mockResolvedValue([{ ...row, href: "" }]);
   page.locator = jest.fn(() => ({ filter: () => ({ evaluateAll: async () => [] }) }));
   await expect(collectResolvedInboxRows(page, 1)).rejects.toThrow("Baris inbox tidak unik");
 });
@@ -199,7 +195,7 @@ test("identifikasi arah ambigu dan teks duplikat tidak diklaim aman", async () =
   try {
     const page = await browser.newPage();
     await page.setContent(
-      '<main role="main"><div role="presentation" aria-label="at 12:00, Pembeli:">Pesan sama</div><div role="presentation">Tanpa nama</div><div role="presentation" aria-label="at 12:01, Pembeli:">Pesan sama</div></main>',
+      '<main role="main"><section role="log"><div role="article" data-message-id="a" aria-label="Pukul 12:00, Pembeli:">Pesan sama</div><div role="article" data-message-id="unknown">Tanpa nama</div><div role="article" data-message-id="b" aria-label="Pukul 12:01, Pembeli:">Pesan sama</div></section></main>',
     );
     const messages = await page.evaluate(BUBBLES_JS, { buyerFirst: "pembeli", myName: "penjual" });
     expect(messages.find((item) => item.text === "Pesan sama")).toMatchObject({
@@ -223,7 +219,7 @@ test("label pesan Facebook Indonesia mengenali Anda, tetapi pengirim kosong teta
   try {
     const page = await browser.newPage();
     await page.setContent(
-      '<main role="main"><div role="button" aria-label="Masukkan, Pesan dikirim pukul Kamis 12:57 oleh Anda: Balasan"><div role="presentation">Balasan</div></div><div role="button" aria-label="Masukkan, Pesan dikirim pukul 06.20 oleh : Pertanyaan"><div role="presentation">Pertanyaan</div></div></main>',
+      '<main role="main"><section role="log"><div role="article" data-message-id="m1" aria-label="Pukul Kamis 12:57, Anda: Balasan"><div role="presentation">Balasan</div></div><div role="article" data-message-id="m2" aria-label="Pukul 06.20, : Pertanyaan"><div role="presentation" aria-label="Masukkan, Pesan dikirim pukul 06.20 oleh Pembeli: Pertanyaan">Pertanyaan</div></div></section></main>',
     );
     const messages = await page.evaluate(BUBBLES_JS, { buyerFirst: "pembeli", myName: "penjual" });
     expect(messages.find((m) => m.text === "Balasan")).toMatchObject({
@@ -244,7 +240,7 @@ test("pembungkus pesan bersarang tidak dihitung duplikat dan label dalam article
     const page = await browser.newPage();
     const wrappers = '<div role="presentation">'.repeat(9) + "Balasan lama" + "</div>".repeat(9);
     await page.setContent(
-      `<main role="main"><div role="article"><div data-message-id="mid.test-123" aria-label="Pukul 2 November 2026 19.30, Anda: Balasan lama">${wrappers}</div></div></main>`,
+      `<main role="main"><section role="log"><div role="article"><div data-message-id="mid.test-123" aria-label="Pukul 2 November 2026 19.30, Anda: Balasan lama">${wrappers}</div></div></section></main>`,
     );
     const messages = await page.evaluate(BUBBLES_JS, { buyerFirst: "pembeli", myName: "penjual" });
     expect(messages).toHaveLength(1);
@@ -274,14 +270,14 @@ test("nama depan mirip, awalan Anda, dan posisi bubble tidak membuktikan identit
       "",
     ];
     await page.setContent(
-      '<main role="main">' +
+      '<main role="main"><section role="log">' +
         authors
           .map(
             (author, index) =>
-              `<div role="article"><div aria-label="at 12:00, ${author}: Pesan ${index}"><div role="presentation">Pesan ${index}</div></div></div>`,
+              `<div role="article"><div data-message-id="mid.${index}" aria-label="Pukul 12:00, ${author}: Pesan ${index}"><div role="presentation">Pesan ${index}</div></div></div>`,
           )
           .join("") +
-        "</main>",
+        "</section></main>",
     );
     const messages = await page.evaluate(BUBBLES_JS, {
       buyerFirst: "Rayyan Isan",
@@ -327,18 +323,22 @@ test("rekonstruksi log mempertahankan pesan pendek/nonteks dan tidak menebak pen
       out: null,
       directionVerified: false,
     });
-    expect(messages[1]).toMatchObject({ out: true, directionVerified: true, duplicateText: false });
+    expect(messages[1]).toMatchObject({
+      out: true,
+      directionVerified: true,
+      duplicateText: false,
+    });
     expect(messages[2]).toMatchObject({ text: "P", out: false, directionVerified: true });
-    expect(messages[3]).toMatchObject({ sys: false, out: false });
+    expect(messages[3]).toMatchObject({ sys: false, out: false, directionVerified: true });
     expect(messages[4]).toMatchObject({
       messageId: "mid.fixture.media",
       out: null,
       directionVerified: false,
     });
     await page.setContent(
-      '<div data-message-id="mid.long" aria-label="at 12:00, Buyer: Long"><div role="presentation">' +
+      '<main role="main"><section role="log"><div role="article" data-message-id="mid.long" aria-label="Pukul 12:00, Buyer: Long"><div role="presentation">' +
         "x".repeat(700) +
-        "</div></div>",
+        "</div></div></section></main>",
     );
     expect(
       (await page.evaluate(BUBBLES_JS, { buyerFirst: "Buyer", myName: "Seller" }))[0].text,
@@ -375,14 +375,77 @@ test("gate PIN/restriksi hanya membaca DOM lokal, tidak mengisi atau menutup dia
   }
 });
 
+test("sender hydration is read from the same message in the active thread log", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const url = "https://www.facebook.com/messages/t/123";
+    const identity = { buyerFirst: "Buyer", myName: "Seller" };
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body:
+          '<main role="main"><div data-message-id="other" aria-label="Pukul 12.00, Anda: sidebar">sidebar</div>' +
+          '<section role="log"><div role="presentation">Hari ini</div><div role="article" data-message-id="mid.1" aria-label="Pukul 12.00, : Hello">Hello</div></section></main>',
+      }),
+    );
+    await page.goto(url);
+    const before = await readChatBubbles(page, identity, url, 0);
+    expect(before).toEqual([expect.objectContaining({ messageId: "mid.1", out: null })]);
+    await page.evaluate(() => {
+      setTimeout(
+        () =>
+          document
+            .querySelector('[data-message-id="mid.1"]')
+            .setAttribute("aria-label", "Pukul 12.00, Buyer: Hello"),
+        100,
+      );
+    });
+    await expect(readChatBubbles(page, identity, url)).resolves.toEqual([
+      expect.objectContaining({ messageId: "mid.1", out: false, directionVerified: true }),
+    ]);
+    await page.locator('[role="log"]').evaluate((log) => {
+      const latest = document.createElement("div");
+      latest.setAttribute("role", "article");
+      latest.textContent = "Pesan baru";
+      log.appendChild(latest);
+    });
+    const incomplete = await readChatBubbles(page, identity, url, 0);
+    expect(incomplete.at(-1)).toMatchObject({
+      messageId: null,
+      out: null,
+      directionVerified: false,
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("polling aborts when the open thread changes before a sender is hydrated", async () => {
+  const url = "https://www.facebook.com/messages/t/123";
+  let current = url;
+  const page = {
+    url: () => current,
+    evaluate: jest.fn().mockResolvedValue([{ senderPending: true, messageId: "m1" }]),
+    waitForTimeout: async () => {
+      current = "https://www.facebook.com/messages/t/456";
+    },
+  };
+  await expect(
+    readChatBubbles(page, { buyerFirst: "Buyer", myName: "Seller" }, url),
+  ).rejects.toThrow(/thread/i);
+  expect(page.evaluate).toHaveBeenCalledTimes(1);
+});
+
 test("arah pesan tanpa bukti nama tidak dianggap berasal dari kita", async () => {
   const page = {
+    url: () => "https://www.facebook.com/messages/t/123",
     evaluate: jest
       .fn()
       .mockResolvedValue([{ text: "Pesan", out: true, sys: false, directionVerified: false }]),
   };
   const service = new ChatService(page, "Akun Sendiri");
-  await expect(service._readHistory("Pembeli")).resolves.toEqual([
+  await expect(service._readHistory("Pembeli", "", page.url())).resolves.toEqual([
     { text: "Pesan", messageId: null, isOutgoing: null },
   ]);
 });
