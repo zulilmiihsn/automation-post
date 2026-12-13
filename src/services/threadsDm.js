@@ -25,7 +25,9 @@ const THREADS_DM_INBOX_JS = `
   }
   return {
     rows: [...byHref.values()],
-    empty: (document.body.innerText || '').includes('No messages yet'),
+    empty:
+      (document.body.innerText || '').includes('No messages yet') ||
+      (document.body.innerText || '').includes('No message requests yet'),
   };
 })()
 `;
@@ -103,13 +105,10 @@ const THREADS_DM_MESSAGES_JS = `
     const text = (el.innerText || '').trim();
     if (!text || isTimestampOnly(text)) continue;
     if (typeof el.closest === 'function' && el.closest('button, [role="button"], a')) continue;
-    // Standalone @handle near the top of the pane is the profile header,
-    // not a message row.
-    if (
-      /^@[a-z0-9._]+$/i.test(text) &&
-      el.getBoundingClientRect().top - grid.getBoundingClientRect().top < 140
-    )
-      continue;
+    // The profile header occupies the top band of the pane; unknown leaves
+    // there (name, subtitle) are header chrome, not message rows. Verified
+    // carriers in that band are unaffected (they are not unknown leaves).
+    if (el.getBoundingClientRect().top - grid.getBoundingClientRect().top < 140) continue;
     if (carriers.some((c) => c.contains(el))) continue;
     rows.push({ text: text.slice(0, 2000), justify: 'unknown', _o: order.get(el) });
   }
@@ -422,8 +421,8 @@ async function openThreadsDmByUsername(page, username, { log = null } = {}) {
   return expected;
 }
 
-async function readThreadsDmInbox(page, { log = null } = {}) {
-  await page.goto(THREADS_DM_BASE_URL, { waitUntil: "domcontentloaded" });
+async function readInboxTab(page, tabUrl) {
+  await page.goto(tabUrl, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2500);
   await dismissOnboarding(page);
   assertDmPageReady(page);
@@ -435,11 +434,25 @@ async function readThreadsDmInbox(page, { log = null } = {}) {
       if (href && row.username)
         resolved.push({ href, username: row.username, preview: row.preview || "" });
     }
-    if (resolved.length || empty) {
-      logInfo(log, `[FLOW] DM Threads inbox: ${resolved.length} thread`);
-      return resolved;
-    }
+    if (resolved.length || empty) return { rows: resolved, empty: Boolean(empty) };
     await page.waitForTimeout(2000);
+  }
+  return { rows: [], empty: false };
+}
+
+async function readThreadsDmInbox(page, { log = null } = {}) {
+  // Non-follower messages land in Requests, not Inbox (live-probed), so
+  // sync reads both tabs and merges by canonical thread URL.
+  const inbox = await readInboxTab(page, THREADS_DM_BASE_URL);
+  const requests = await readInboxTab(page, `${THREADS_DM_BASE_URL}/requests`);
+  const byHref = new Map();
+  for (const row of [...inbox.rows, ...requests.rows]) {
+    if (!byHref.has(row.href)) byHref.set(row.href, row);
+  }
+  const resolved = [...byHref.values()];
+  if (resolved.length || (inbox.empty && requests.empty)) {
+    logInfo(log, `[FLOW] DM Threads inbox: ${resolved.length} thread`);
+    return resolved;
   }
   throw new Error("THREADS_DM_INBOX_UNRESOLVED");
 }
@@ -508,6 +521,25 @@ async function composerState(page) {
   return composer.first();
 }
 
+// A conversation still sitting in Requests has no composer until its
+// request is accepted (live-probed: only Block/Delete/Accept). Accepting
+// is part of replying to such a thread; anything else stays ambiguous.
+async function ensureComposerState(page, { log = null } = {}) {
+  const composer = page.locator('div[contenteditable="true"][role="textbox"]');
+  let count = await composer.count();
+  if (count === 0) {
+    const accept = page.getByRole("button", { name: /^Accept$/i });
+    if ((await accept.count()) === 1) {
+      logInfo(log, "[FLOW] DM Threads: terima message request sebelum membalas");
+      await accept.first().click();
+      await page.waitForTimeout(2500);
+      count = await composer.count();
+    }
+  }
+  if (count !== 1) throw new Error("THREADS_DM_COMPOSER_AMBIGUOUS");
+  return composer.first();
+}
+
 async function composerText(composer) {
   return String(
     await composer.evaluate((node) => {
@@ -544,7 +576,7 @@ async function sendThreadsDmText(
   if (!(await assertThreadsDmRecipient(page, expected)))
     throw new Error("THREADS_DM_RECIPIENT_MISMATCH");
 
-  let composer = await composerState(page);
+  let composer = await ensureComposerState(page, { log });
   if ((await composerText(composer)).trim()) throw new Error("THREADS_DM_COMPOSER_NOT_EMPTY");
 
   const reserved = await beforeSubmit();
@@ -557,7 +589,7 @@ async function sendThreadsDmText(
       throw new Error("THREADS_DM_THREAD_MISMATCH");
     if (!(await assertThreadsDmRecipient(page, expected)))
       throw new Error("THREADS_DM_RECIPIENT_MISMATCH");
-    composer = await composerState(page);
+    composer = await ensureComposerState(page, { log });
     if ((await composerText(composer)).trim()) throw new Error("THREADS_DM_COMPOSER_NOT_EMPTY");
 
     // Snapshot messages before typing so post-send verification proves a NEW
@@ -667,6 +699,8 @@ module.exports = {
   THREADS_DM_MESSAGES_JS,
   assertThreadsDmRecipient,
   classifyThreadsDmMessage,
+  composerState,
+  ensureComposerState,
   isValidThreadsDmUsername,
   normalizeThreadsDmThreadUrl,
   normalizeThreadsUsername,

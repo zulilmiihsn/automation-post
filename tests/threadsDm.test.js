@@ -169,6 +169,9 @@ function makePage({
   rows = null,
   recipientOk = true,
   inbox = null,
+  inboxRequests = null,
+  acceptRequest = false,
+  composerAvailable = true,
   appendOnEnter = true,
   urlAfterEnter = null,
   recipientAfterEnter = null,
@@ -181,10 +184,15 @@ function makePage({
     rows: rows
       ? rows.map((row) => ({ ...row }))
       : [{ text: "Apa masih ada?", justify: "flex-start" }],
-    inbox: inbox || { rows: [], empty: true },
+    inboxDefault: inbox || { rows: [], empty: true },
+    inboxRequests: inboxRequests || inbox || { rows: [], empty: true },
+    inbox: null,
+    composerAvailable,
+    accepted: false,
   };
+  state.inbox = state.inboxDefault;
   const composer = {
-    count: async () => 1,
+    count: async () => (state.composerAvailable ? 1 : 0),
     first: () => composer,
     click: async () => {},
     evaluate: async (fn) => fn({ innerText: state.typed }),
@@ -195,6 +203,7 @@ function makePage({
     url: () => state.url,
     goto: async (nextUrl) => {
       state.url = nextUrl;
+      state.inbox = nextUrl.includes("/requests") ? state.inboxRequests : state.inboxDefault;
     },
     waitForTimeout: async () => {},
     waitForFunction: async () => {},
@@ -214,7 +223,22 @@ function makePage({
       },
     },
     locator: () => composer,
-    getByRole: () => ({ count: async () => 0, first: () => ({ click: async () => {} }) }),
+    getByRole: (_role, options) => {
+      const name = options?.name;
+      const isAccept = name instanceof RegExp && name.test("Accept");
+      if (acceptRequest && isAccept) {
+        return {
+          count: async () => (state.accepted ? 0 : 1),
+          first: () => ({
+            click: async () => {
+              state.accepted = true;
+              state.composerAvailable = true;
+            },
+          }),
+        };
+      }
+      return { count: async () => 0, first: () => ({ click: async () => {} }) };
+    },
     evaluate: async (script) => {
       const source = typeof script === "function" ? script.toString() : String(script);
       if (source.includes("THREADS_DM_RECIPIENT")) {
@@ -517,6 +541,36 @@ describe("Threads DM guards", () => {
     await expect(readThreadsDmInbox(brokenPage)).rejects.toThrow("THREADS_DM_INBOX_UNRESOLVED");
   });
 
+  test("merges message-request rows into the inbox sync", async () => {
+    const page = makePage({
+      inbox: { rows: [], empty: true },
+      inboxRequests: {
+        rows: [{ href: "/messages/t/99/", username: "requser", preview: "halo" }],
+        empty: false,
+      },
+    });
+    await expect(readThreadsDmInbox(page)).resolves.toEqual([
+      {
+        href: "https://www.threads.com/messages/t/99",
+        username: "requser",
+        preview: "halo",
+      },
+    ]);
+  });
+
+  test("accepts a message request before replying when no composer exists", async () => {
+    const page = makePage({ acceptRequest: true, composerAvailable: false });
+    const result = await sendThreadsDmText(page, "Halo kak, masih ada", {
+      threadUrl: "https://www.threads.com/messages/t/42",
+      username: "buyer123",
+      beforeSubmit: async () => true,
+      onSubmitted: async () => true,
+    });
+    expect(page.state.accepted).toBe(true);
+    expect(result.deliveryVerified).toBe(true);
+    expect(page.state.presses).toBe(1);
+  });
+
   test("header discovery accepts only agreeing visible top-header links in active conversation pane", async () => {
     const grid = makeNode({
       attrs: { role: "grid" },
@@ -765,7 +819,12 @@ describe("Threads DM guards", () => {
             // Unknown-direction row (neither leaf nor direct parent is flex-start/flex-end)
             makeNode({
               style: { justifyContent: "normal" },
-              children: [makeNode({ text: "Pesan arah tidak jelas" })],
+              children: [
+                makeNode({
+                  text: "Pesan arah tidak jelas",
+                  rect: { top: 320, left: 460, width: 200, height: 24 },
+                }),
+              ],
             }),
           ],
         }),
