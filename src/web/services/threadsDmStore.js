@@ -15,10 +15,11 @@ function reserveThreadsDm(accountId, threadUrl, incomingHash) {
         `INSERT OR IGNORE INTO threads_dm_attempts (account_id, thread_url, incoming_hash)
          SELECT ?, ?, ? WHERE NOT EXISTS (
            SELECT 1 FROM threads_dm_attempts
-           WHERE account_id = ? AND thread_url = ? AND status IN ('unverified', 'submitted')
+           WHERE account_id = ? AND thread_url = ? AND incoming_hash = ?
+             AND status IN ('unverified', 'submitted')
          )`,
       )
-      .run(accountId, threadUrl, incomingHash, accountId, threadUrl).changes,
+      .run(accountId, threadUrl, incomingHash, accountId, threadUrl, incomingHash).changes,
   );
 }
 
@@ -93,33 +94,64 @@ function addThreadsDmMessage(
 ) {
   if (!text || !String(text).trim()) return null;
   const id = messageId ? String(messageId).slice(0, 200) : null;
-  const result = db
-    .prepare(
-      `INSERT INTO threads_dm_messages
-       (thread_key, sender, text, message_id, direction_verified, sent_at)
-       SELECT ?, ?, ?, ?, ?, ?
-       WHERE ? IS NULL OR NOT EXISTS (
-         SELECT 1 FROM threads_dm_messages WHERE thread_key = ? AND message_id = ?
-       )`,
-    )
-    .run(
-      key,
-      sender,
-      String(text).slice(0, 2000),
-      id,
-      directionVerified ? 1 : 0,
-      sentAt ? String(sentAt).slice(0, 60) : null,
-      id,
-      key,
-      id,
-    );
-  if (!result.changes) return null;
+  const cleanText = String(text).slice(0, 2000);
+  const lastDirection =
+    sender === "bot" || sender === "out"
+      ? "out"
+      : sender === "human" || sender === "in"
+        ? "in"
+        : sender;
+  let messageRowId = null;
+  if (id) {
+    const existing = db
+      .prepare("SELECT id FROM threads_dm_messages WHERE thread_key = ? AND message_id = ?")
+      .get(key, id);
+    if (existing) return null;
+    const provisional = db
+      .prepare(
+        `SELECT id FROM threads_dm_messages
+         WHERE thread_key = ? AND sender = ? AND text = ? AND message_id IS NULL
+         ORDER BY id ASC LIMIT 1`,
+      )
+      .get(key, sender, cleanText);
+    if (provisional) {
+      db.prepare(
+        "UPDATE threads_dm_messages SET message_id = ?, direction_verified = ? WHERE id = ?",
+      ).run(id, directionVerified ? 1 : 0, provisional.id);
+      messageRowId = provisional.id;
+    }
+  }
+  if (!messageRowId) {
+    const result = db
+      .prepare(
+        `INSERT INTO threads_dm_messages
+         (thread_key, sender, text, message_id, direction_verified, sent_at)
+         SELECT ?, ?, ?, ?, ?, ?
+         WHERE ? IS NULL OR NOT EXISTS (
+           SELECT 1 FROM threads_dm_messages WHERE thread_key = ? AND message_id = ?
+         )`,
+      )
+      .run(
+        key,
+        sender,
+        cleanText,
+        id,
+        directionVerified ? 1 : 0,
+        sentAt ? String(sentAt).slice(0, 60) : null,
+        id,
+        key,
+        id,
+      );
+    if (!result.changes) return null;
+    messageRowId = Number(result.lastInsertRowid);
+  }
   db.prepare(
     `UPDATE threads_dm_threads
-     SET last_message = ?, last_direction = ?, last_verified = ?, updated_at = CURRENT_TIMESTAMP
+     SET last_message = ?, last_direction = ?, last_verified = ?,
+       last_activity_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
      WHERE key = ?`,
-  ).run(String(text).slice(0, 500), sender, directionVerified ? 1 : 0, key);
-  return Number(result.lastInsertRowid);
+  ).run(String(text).slice(0, 500), lastDirection, directionVerified ? 1 : 0, key);
+  return Number(messageRowId);
 }
 
 function getThreadsDmMessages(key, limit = 50) {
@@ -138,7 +170,7 @@ function getThreadsDmFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 
          AND last_direction = 'out'
          AND last_verified = 1
          AND followup_count < ?
-         AND COALESCE(followup_at, updated_at) <= datetime('now', ?)
+         AND COALESCE(followup_at, last_activity_at, updated_at) <= datetime('now', ?)
        ORDER BY updated_at ASC LIMIT ?`,
     )
     .all(clamp(maxFollowups, 2, 1, 10), `-${clamp(days, 2, 1, 30)} days`, clamp(limit, 3, 1, 20));

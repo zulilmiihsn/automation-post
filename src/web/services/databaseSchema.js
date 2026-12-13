@@ -238,6 +238,7 @@ function ensureSchema(db) {
 			href TEXT NOT NULL, last_message TEXT DEFAULT '',
 			last_direction TEXT DEFAULT '', last_verified INTEGER DEFAULT 0,
 			followup_count INTEGER DEFAULT 0, followup_at DATETIME,
+			last_activity_at DATETIME,
 			status TEXT DEFAULT 'open',
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
@@ -400,6 +401,14 @@ function ensureSchema(db) {
       db.exec("ALTER TABLE chat_threads ADD COLUMN followup_count INTEGER DEFAULT 0");
     if (!tcols.includes("followup_at"))
       db.exec("ALTER TABLE chat_threads ADD COLUMN followup_at TEXT");
+  } catch (_e) {}
+  try {
+    const dmThreadCols = db
+      .prepare("PRAGMA table_info(threads_dm_threads)")
+      .all()
+      .map((c) => c.name);
+    if (!dmThreadCols.includes("last_activity_at"))
+      db.exec("ALTER TABLE threads_dm_threads ADD COLUMN last_activity_at DATETIME");
   } catch (_e) {}
 }
 

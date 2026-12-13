@@ -30,35 +30,241 @@ const THREADS_DM_INBOX_JS = `
 })()
 `;
 
-// Direction comes from the bubble wrapper alignment computed style
-// (flex-end = own message on the right, flex-start = counterpart). Bubble
-// carriers are the deepest flex-aligned elements inside the grid; group
-// containers above them also carry flex alignment and are excluded because
-// they contain a carrier. Anything else stays unverified instead of
-// guessing from geometry.
+// Direction comes from the bubble carrier alignment computed style
+// (flex-end = own message on the right, flex-start = counterpart). Verified
+// rows are the deepest flex-aligned carriers in the grid (group containers
+// above them also carry flex alignment and are excluded because they
+// contain a carrier). Leaf texts inside the grid that belong to no carrier
+// are retained as unknown-direction rows so callers fail closed instead of
+// silently dropping the newest message. Header links, action buttons, and
+// timestamp-only lines are not message rows.
 const THREADS_DM_MESSAGES_JS = `
 (() => {
   /*THREADS_DM_MESSAGES*/
   const grid = document.querySelector('[role="grid"]');
   if (!grid) return [];
   const visible = (el) => {
+    if (!el || typeof el.getBoundingClientRect !== 'function') return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
-  const carriers = [];
-  for (const el of grid.querySelectorAll('*')) {
-    if (!visible(el)) continue;
+  const isTimestampOnly = (text) => {
+    const normalized = String(text || '').replace(/\\s+/g, ' ').trim();
+    if (!normalized || normalized.length > 48) return false;
+    const patterns = [
+      /^\\d{1,2}:\\d{2}(?:\\s*[ap]m)?$/i,
+      /^(?:today|yesterday|hari ini|kemarin|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|sen(?:in)?|sel(?:asa)?|rab(?:u)?|kam(?:is)?|jum(?:at)?|sab(?:tu)?|min(?:ggu)?)(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^(?:just now|baru saja|\\d+\\s*(?:s|sec|secs|second|seconds|detik|m|min|mins|minute|minutes|menit|h|hr|hrs|hour|hours|jam|d|day|days|hari|w|wk|wks|week|weeks|minggu)(?:\\s+(?:ago|lalu))?)$/i,
+      /^(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)\\s+\\d{1,2}(?:,\\s*\\d{4})?(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^\\d{1,2}\\s+(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)(?:\\s+\\d{4})?(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+    ];
+    return patterns.some((re) => re.test(normalized));
+  };
+  const all = [...grid.querySelectorAll('*')];
+  const order = new Map(all.map((el, i) => [el, i]));
+  const flexEls = all.filter((el) => {
+    if (!visible(el)) return false;
     const justify = getComputedStyle(el).justifyContent;
-    if (justify !== 'flex-end' && justify !== 'flex-start') continue;
+    if (justify !== 'flex-end' && justify !== 'flex-start') return false;
     const text = (el.innerText || '').trim();
-    if (!text) continue;
-    carriers.push({ el, text, justify });
+    return Boolean(text) && !isTimestampOnly(text);
+  });
+  const carriers = flexEls.filter((el) => !flexEls.some((o) => o !== el && el.contains(o)));
+  const stripEdgeTimestamps = (text, el) => {
+    const hasTimestampChild = [...el.querySelectorAll('*')].some((child) =>
+      isTimestampOnly((child.innerText || '').trim()),
+    );
+    if (!hasTimestampChild) return text;
+    let out = text;
+    const lead = out.match(/^\\d{1,2}:\\d{2}(?:\\s*[ap]m)?\\s+/i);
+    if (lead && out.slice(lead[0].length).trim()) out = out.slice(lead[0].length).trim();
+    const trail = out.match(/\\s*\\d{1,2}:\\d{2}(?:\\s*[ap]m)?\\s*$/i);
+    if (trail && out.slice(0, out.length - trail[0].length).trim()) {
+      out = out.slice(0, out.length - trail[0].length).trim();
+    }
+    return out;
+  };
+  const rows = carriers.map((el) => ({
+    text: stripEdgeTimestamps(
+      (el.innerText || '')
+        .split('\\n')
+        .map((line) => line.trim())
+        .filter((line) => line && !isTimestampOnly(line))
+        .join('\\n'),
+      el,
+    ).slice(0, 2000),
+    justify: getComputedStyle(el).justifyContent,
+    _o: order.get(el),
+  }));
+  for (const el of all) {
+    if (el.children.length || !visible(el)) continue;
+    const text = (el.innerText || '').trim();
+    if (!text || isTimestampOnly(text)) continue;
+    if (typeof el.closest === 'function' && el.closest('button, [role="button"], a')) continue;
+    // Standalone @handle near the top of the pane is the profile header,
+    // not a message row.
+    if (
+      /^@[a-z0-9._]+$/i.test(text) &&
+      el.getBoundingClientRect().top - grid.getBoundingClientRect().top < 140
+    )
+      continue;
+    if (carriers.some((c) => c.contains(el))) continue;
+    rows.push({ text: text.slice(0, 2000), justify: 'unknown', _o: order.get(el) });
   }
-  return carriers
-    .filter((c) => !carriers.some((o) => o !== c && c.el.contains(o.el)))
-    .map((c) => ({ text: c.text.slice(0, 2000), justify: c.justify }));
+  rows.sort((a, b) => a._o - b._o);
+  return rows.map(({ text, justify }) => ({ text, justify }));
 })()
 `;
+
+// Shared browser helpers for conversation top-header identity discovery.
+// Accepts only visible /@username profile links in the top header of the
+// active conversation pane (outside nav, aside, inbox rows, and message grid)
+// that all agree on a single username.
+const THREADS_DM_HEADER_FINDER_JS = `
+  const isVisible = (el) => {
+    if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    if (r.top < 0 || r.bottom <= 0 || r.left < 0 || r.right <= 0) return false;
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth > 0 && r.left >= window.innerWidth) return false;
+      if (window.innerHeight > 0 && r.top >= window.innerHeight) return false;
+    }
+    if (typeof getComputedStyle === 'function') {
+      const style = getComputedStyle(el);
+      if (
+        style &&
+        (style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          Number(style.opacity) === 0)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const extractProfileUsername = (href) => {
+    const raw = String(href || '').trim();
+    if (!raw) return null;
+    const rel = raw.match(/^\\/@([a-z0-9._]{1,30})\\/?(?:[?#].*)?$/i);
+    if (rel) return rel[1].toLowerCase();
+    try {
+      const parsed = new URL(raw, 'https://www.threads.com');
+      if (!/(^|\\.)threads\\.(com|net)$/i.test(parsed.hostname)) return null;
+      const abs = parsed.pathname.match(/^\\/@([a-z0-9._]{1,30})\\/?$/i);
+      return abs ? abs[1].toLowerCase() : null;
+    } catch (_e) {
+      return null;
+    }
+  };
+  const findConversationPane = () => {
+    const composers = [
+      ...document.querySelectorAll('div[contenteditable="true"][role="textbox"]'),
+    ].filter(isVisible);
+    const composer = composers[0] || null;
+    const composerRect = composer ? composer.getBoundingClientRect() : null;
+    const grids = [...document.querySelectorAll('[role="grid"]')].filter(isVisible);
+    const grid =
+      (grids.length > 1 && composerRect
+        ? grids.find((candidate) => {
+            const r = candidate.getBoundingClientRect();
+            return r.right >= composerRect.left && r.left <= composerRect.right;
+          })
+        : grids[0]) || null;
+    const gridRect = grid ? grid.getBoundingClientRect() : null;
+    if (!gridRect && !composerRect) return null;
+    let paneLeft = gridRect ? gridRect.left - 24 : Math.max(0, composerRect.left - 80);
+    let paneRight = gridRect ? gridRect.right + 24 : composerRect.right + 80;
+    if (!gridRect && composerRect) {
+      for (const anchor of document.querySelectorAll('a[href*="/messages/t/"]')) {
+        if (!isVisible(anchor) || (typeof anchor.closest === 'function' && anchor.closest('nav'))) {
+          continue;
+        }
+        const r = anchor.getBoundingClientRect();
+        if (r.right <= composerRect.left + 8 && r.right - 4 > paneLeft) {
+          paneLeft = r.right - 4;
+        }
+      }
+    }
+    const headerMaxBottom = gridRect && gridRect.top > 20 ? Math.min(180, gridRect.top + 8) : 180;
+    return { grid, gridRect, composerRect, paneLeft, paneRight, headerMaxBottom };
+  };
+  const readHeaderUsername = (pane) => {
+    if (!pane) return null;
+    const found = new Set();
+    for (const link of document.querySelectorAll('a[href]')) {
+      if (!isVisible(link)) continue;
+      // The conversation header lives INSIDE the right-pane grid on the
+      // real Threads web UI (live-probed), so pane geometry below scopes
+      // the search; nav/aside/inbox anchors are excluded structurally.
+      if (
+        typeof link.closest === 'function' &&
+        (link.closest('nav') ||
+          link.closest('aside') ||
+          link.closest('a[href*="/messages/t/"]'))
+      ) {
+        continue;
+      }
+      const user = extractProfileUsername(link.getAttribute('href'));
+      if (!user) continue;
+      const r = link.getBoundingClientRect();
+      if (r.top < 0 || r.top >= 140 || r.bottom > pane.headerMaxBottom) continue;
+      if (r.left < pane.paneLeft || r.right > pane.paneRight) continue;
+      found.add(user);
+    }
+    return found.size === 1 ? [...found][0] : null;
+  };
+`;
+
+const THREADS_DM_HEADER_JS = `
+(() => {
+  /*THREADS_DM_HEADER*/
+  ${THREADS_DM_HEADER_FINDER_JS}
+  return readHeaderUsername(findConversationPane());
+})()
+`;
+
+function buildThreadsDmRecipientJs(expected) {
+  return `
+(() => {
+  /*THREADS_DM_RECIPIENT*/
+  const wanted = ${JSON.stringify(expected)};
+  ${THREADS_DM_HEADER_FINDER_JS}
+  const pane = findConversationPane();
+  const chips = [];
+  for (const el of document.querySelectorAll('[aria-label]')) {
+    if (!isVisible(el)) continue;
+    if (
+      typeof el.closest === 'function' &&
+      (el.closest('nav') || el.closest('aside') || el.closest('[role="grid"]'))
+    ) {
+      continue;
+    }
+    const label = (el.getAttribute('aria-label') || '').trim();
+    const match = label.match(/^remove\\s+@?(.+)$/i);
+    if (!match) continue;
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.top >= 200) continue;
+    if (pane) {
+      if (r.left < pane.paneLeft || r.right > pane.paneRight) continue;
+      if (pane.composerRect && pane.composerRect.top > 200 && r.bottom > pane.composerRect.top) {
+        continue;
+      }
+    }
+    chips.push(match[1].trim().toLowerCase());
+  }
+  if (chips.length > 0) {
+    if (chips.length !== 1 || chips[0] !== wanted) return false;
+    const headerUser = readHeaderUsername(pane);
+    if (headerUser && headerUser !== wanted) return false;
+    return true;
+  }
+  return readHeaderUsername(pane) === wanted;
+})()
+`;
+}
 
 function logInfo(log, message) {
   if (log && typeof log.info === "function") log.info(message);
@@ -102,8 +308,7 @@ function classifyThreadsDmMessage(row) {
   return { isOutgoing: false, directionVerified: false };
 }
 
-function buildMessageId(threadUrl, row, occurrence, isOutgoing) {
-  const direction = isOutgoing ? "out" : "in";
+function buildMessageId(threadUrl, row, occurrence, direction) {
   return crypto
     .createHash("sha1")
     .update(`${threadUrl}\0${direction}\0${row.text}\0${occurrence}`, "utf8")
@@ -129,36 +334,13 @@ async function dismissOnboarding(page) {
 async function assertThreadsDmRecipient(page, username) {
   const expected = normalizeThreadsUsername(username);
   if (!isValidThreadsDmUsername(expected)) return false;
-  return Boolean(
-    await page.evaluate((value) => {
-      /*THREADS_DM_RECIPIENT*/
-      const wanted = String(value || "").toLowerCase();
-      const chip = [...document.querySelectorAll("[aria-label]")].some(
-        (el) => (el.getAttribute("aria-label") || "").toLowerCase() === `remove ${wanted}`,
-      );
-      if (chip) return true;
-      return [...document.querySelectorAll('a[href^="/@"]')].some((link) => {
-        const hrefUser = (link.getAttribute("href") || "").slice(2).split("/")[0].toLowerCase();
-        const rect = link.getBoundingClientRect();
-        return hrefUser === wanted && rect.top < 140 && rect.width > 0;
-      });
-    }, expected),
-  );
+  return Boolean(await page.evaluate(buildThreadsDmRecipientJs(expected)));
 }
 
 async function readThreadsDmHeaderUsername(page) {
-  return (
-    (await page.evaluate(() => {
-      /*THREADS_DM_HEADER*/
-      const links = [...document.querySelectorAll('a[href^="/@"]')];
-      for (const link of links) {
-        const rect = link.getBoundingClientRect();
-        const user = (link.getAttribute("href") || "").slice(2).split("/")[0];
-        if (rect.top < 140 && rect.width > 0 && user) return user.toLowerCase();
-      }
-      return null;
-    })) || null
-  );
+  const raw = await page.evaluate(THREADS_DM_HEADER_JS);
+  const normalized = normalizeThreadsUsername(raw);
+  return isValidThreadsDmUsername(normalized) ? normalized : null;
 }
 
 /** @param {any} page @param {{threadUrl?: string}} [options] */
@@ -268,11 +450,12 @@ function mapMessageRows(rows, effectiveUrl) {
   const messages = (rows || []).map((row) => {
     const { isOutgoing, directionVerified } = classifyThreadsDmMessage(row);
     if (directionVerified) verified += 1;
-    const base = `${isOutgoing ? "out" : "in"}\0${row.text}`;
+    const direction = directionVerified ? (isOutgoing ? "out" : "in") : "unknown";
+    const base = `${direction}\0${row.text}`;
     const occurrence = occurrences.get(base) || 0;
     occurrences.set(base, occurrence + 1);
     return {
-      messageId: buildMessageId(effectiveUrl, row, occurrence, isOutgoing),
+      messageId: buildMessageId(effectiveUrl, row, occurrence, direction),
       text: row.text,
       isOutgoing,
       directionVerified,
@@ -283,14 +466,19 @@ function mapMessageRows(rows, effectiveUrl) {
 
 /**
  * Reads the thread already positioned in the page, or opens it by URL first
- * when threadUrl is given.
+ * when threadUrl is given and not already active.
  * @param {any} page
- * @param {{threadUrl?: string, username?: string, log?: any}} options
+ * @param {{threadUrl?: string | null, username?: string, log?: any}} options
  */
 async function readThreadsDmMessages(page, { threadUrl = null, username = "", log = null } = {}) {
   let effectiveUrl = normalizeThreadsDmThreadUrl(threadUrl || page.url());
   if (threadUrl) {
-    effectiveUrl = await openThreadsDmThread(page, { threadUrl });
+    const normalized = normalizeThreadsDmThreadUrl(threadUrl);
+    if (!normalized) throw new Error("THREADS_DM_THREAD_URL_INVALID");
+    effectiveUrl =
+      normalizeThreadsDmThreadUrl(page.url()) === normalized
+        ? normalized
+        : await openThreadsDmThread(page, { threadUrl: normalized });
   }
   if (!effectiveUrl) {
     const expected = normalizeThreadsUsername(username);
@@ -300,10 +488,10 @@ async function readThreadsDmMessages(page, { threadUrl = null, username = "", lo
   }
   // Bubbles paint after the grid frame; poll briefly so a slow render is
   // not mistaken for an empty conversation.
-  let rows = await page.evaluate(THREADS_DM_MESSAGES_JS);
-  for (let attempt = 0; attempt < 6 && !(rows && rows.length); attempt += 1) {
+  let rows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
+  for (let attempt = 0; attempt < 6 && !rows.length; attempt += 1) {
     await page.waitForTimeout(1000);
-    rows = await page.evaluate(THREADS_DM_MESSAGES_JS);
+    rows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
   }
   const { messages, verified } = mapMessageRows(rows, effectiveUrl);
   logInfo(
@@ -332,10 +520,10 @@ async function composerText(composer) {
 /**
  * Sends text in the conversation already open on the page. Callers position
  * the page first (openThreadsDmThread or openThreadsDmByUsername) and pass
- * username and/or threadUrl for recipient verification.
+ * the expected username (required) and optionally threadUrl for URL binding.
  * @param {any} page
  * @param {string} text
- * @param {{threadUrl?: string, username?: string, beforeSubmit?: any, onSubmitted?: any, log?: any}} options
+ * @param {{threadUrl?: string | null, username?: string, beforeSubmit?: any, onSubmitted?: any, log?: any}} options
  */
 async function sendThreadsDmText(
   page,
@@ -346,13 +534,14 @@ async function sendThreadsDmText(
   const message = String(text || "").trim();
   if (!message || message.length > MAX_MESSAGE_CHARS) throw new Error("THREADS_DM_MESSAGE_INVALID");
   const expected = normalizeThreadsUsername(username);
+  if (!isValidThreadsDmUsername(expected)) throw new Error("THREADS_DM_USERNAME_INVALID");
   const normalizedThread = threadUrl ? normalizeThreadsDmThreadUrl(threadUrl) : null;
   if (threadUrl && !normalizedThread) throw new Error("THREADS_DM_THREAD_URL_INVALID");
 
   assertDmPageReady(page);
   if (normalizedThread && normalizeThreadsDmThreadUrl(page.url()) !== normalizedThread)
     throw new Error("THREADS_DM_THREAD_MISMATCH");
-  if (expected && !(await assertThreadsDmRecipient(page, expected)))
+  if (!(await assertThreadsDmRecipient(page, expected)))
     throw new Error("THREADS_DM_RECIPIENT_MISMATCH");
 
   let composer = await composerState(page);
@@ -366,10 +555,16 @@ async function sendThreadsDmText(
     assertDmPageReady(page);
     if (normalizedThread && normalizeThreadsDmThreadUrl(page.url()) !== normalizedThread)
       throw new Error("THREADS_DM_THREAD_MISMATCH");
-    if (expected && !(await assertThreadsDmRecipient(page, expected)))
+    if (!(await assertThreadsDmRecipient(page, expected)))
       throw new Error("THREADS_DM_RECIPIENT_MISMATCH");
     composer = await composerState(page);
     if ((await composerText(composer)).trim()) throw new Error("THREADS_DM_COMPOSER_NOT_EMPTY");
+
+    // Snapshot messages before typing so post-send verification proves a NEW
+    // outgoing bubble appeared rather than matching an older identical bubble.
+    const rawBefore = await page.evaluate(THREADS_DM_MESSAGES_JS);
+    const beforeRows = Array.isArray(rawBefore) ? rawBefore.map((row) => ({ ...row })) : [];
+
     await composer.click();
     await page.keyboard.insertText(message);
     const typed = await composerText(composer);
@@ -382,20 +577,58 @@ async function sendThreadsDmText(
       return Boolean(node && !String(node.textContent || "").trim());
     });
     // A fresh conversation resolves to /messages/t/<id> after the first send.
-    for (let attempt = 0; attempt < 10 && !normalizeThreadsDmThreadUrl(page.url()); attempt += 1) {
+    for (
+      let attempt = 0;
+      attempt < 10 && !normalizedThread && !normalizeThreadsDmThreadUrl(page.url());
+      attempt += 1
+    ) {
       await page.waitForTimeout(500);
-      if (normalizedThread) break;
     }
-    const finalUrl =
-      normalizeThreadsDmThreadUrl(page.url()) ||
-      normalizedThread ||
-      (expected ? `${THREADS_DM_BASE_URL}/new/@${expected}` : THREADS_DM_BASE_URL);
-    const after = await readThreadsDmMessages(page, { username: expected, log });
-    const last = after[after.length - 1];
-    const deliveryVerified = Boolean(
-      last && last.text === message && last.isOutgoing && last.directionVerified,
+
+    const observedUrl = normalizeThreadsDmThreadUrl(page.url());
+    const finalUrl = observedUrl || normalizedThread || `${THREADS_DM_BASE_URL}/new/@${expected}`;
+    const urlMatches = Boolean(
+      !isThreadsLoginUrl(page.url()) &&
+      (normalizedThread ? observedUrl === normalizedThread : Boolean(observedUrl)),
     );
-    const saved = await onSubmitted();
+    const recipientMatches = urlMatches && (await assertThreadsDmRecipient(page, expected));
+
+    let verifiedMessageId = null;
+    if (urlMatches && recipientMatches) {
+      const { messages: beforeMessages } = mapMessageRows(beforeRows, observedUrl);
+      const beforeIds = new Set(beforeMessages.map((item) => item.messageId));
+      const beforeOutgoingCount = beforeMessages.filter(
+        (item) => item.text === message && item.isOutgoing && item.directionVerified,
+      ).length;
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        if (normalizeThreadsDmThreadUrl(page.url()) !== observedUrl) {
+          verifiedMessageId = null;
+          break;
+        }
+        const rawAfter = await page.evaluate(THREADS_DM_MESSAGES_JS);
+        const afterRows = Array.isArray(rawAfter) ? rawAfter : [];
+        const { messages: afterMessages } = mapMessageRows(afterRows, observedUrl);
+        const afterOutgoing = afterMessages.filter(
+          (item) => item.text === message && item.isOutgoing && item.directionVerified,
+        );
+        const newBubbles = afterOutgoing.filter((item) => !beforeIds.has(item.messageId));
+        if (afterOutgoing.length > beforeOutgoingCount && newBubbles.length > 0) {
+          if (
+            normalizeThreadsDmThreadUrl(page.url()) === observedUrl &&
+            (await assertThreadsDmRecipient(page, expected))
+          ) {
+            verifiedMessageId = newBubbles[newBubbles.length - 1].messageId;
+          }
+          break;
+        }
+        if (attempt < 5) await page.waitForTimeout(500);
+      }
+    }
+
+    const deliveryVerified = Boolean(verifiedMessageId);
+    const messageId = deliveryVerified ? verifiedMessageId : null;
+    const saved = await onSubmitted(deliveryVerified);
     if (!saved) {
       const error = /** @type {Error & {code?: string}} */ (
         new Error("Pencatatan status submit tidak berhasil; reservasi harus diperiksa")
@@ -404,7 +637,12 @@ async function sendThreadsDmText(
       throw error;
     }
     logInfo(log, `[FLOW] DM Threads: submit dicatat, terverifikasi=${deliveryVerified}`);
-    return { status: "submitted", threadUrl: finalUrl, deliveryVerified };
+    return {
+      status: deliveryVerified ? "submitted" : "unverified",
+      threadUrl: finalUrl,
+      deliveryVerified,
+      messageId,
+    };
   } catch (error) {
     if (
       error &&
@@ -424,6 +662,7 @@ module.exports = {
   MAX_MESSAGE_CHARS,
   THREADS_DM_BASE_URL,
   THREADS_DM_NEW_URL,
+  THREADS_DM_HEADER_JS,
   THREADS_DM_INBOX_JS,
   THREADS_DM_MESSAGES_JS,
   assertThreadsDmRecipient,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, Send, Sparkles } from "lucide-react";
 import { api } from "../../services/api";
 import styles from "./ThreadsDmPanel.module.css";
@@ -15,6 +15,9 @@ export default function ThreadsDmPanel({ disabled = false }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const openRequestRef = useRef(0);
+  const activeKeyRef = useRef(null);
 
   const loadThreads = useCallback(async (id) => {
     if (!id) {
@@ -48,12 +51,28 @@ export default function ThreadsDmPanel({ disabled = false }) {
   }, [accountId, loadThreads]);
 
   async function openThread(thread) {
+    openRequestRef.current += 1;
+    const requestId = openRequestRef.current;
+    const isDifferentThread = activeKeyRef.current !== thread.key;
+    activeKeyRef.current = thread.key;
     setActive(thread);
+    if (isDifferentThread) {
+      setReplyText("");
+      setMessages([]);
+    }
+    setHistoryLoading(true);
     setError("");
     try {
-      setMessages(await api.getThreadsDmMessages(thread.key));
+      const result = await api.getThreadsDmMessages(thread.key);
+      if (openRequestRef.current !== requestId) return;
+      setMessages(result);
     } catch (loadError) {
+      if (openRequestRef.current !== requestId) return;
       setError(loadError.message);
+    } finally {
+      if (openRequestRef.current === requestId) {
+        setHistoryLoading(false);
+      }
     }
   }
 
@@ -128,9 +147,13 @@ export default function ThreadsDmPanel({ disabled = false }) {
           <select
             value={accountId}
             onChange={(event) => {
+              openRequestRef.current += 1;
+              activeKeyRef.current = null;
               setAccountId(event.target.value);
               setActive(null);
               setMessages([]);
+              setReplyText("");
+              setHistoryLoading(false);
             }}
             disabled={busy}
           >
@@ -252,7 +275,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
                   type="button"
                   className="btn btn-primary"
                   onClick={handleSendReply}
-                  disabled={controlsDisabled || !replyText.trim()}
+                  disabled={controlsDisabled || historyLoading || !replyText.trim()}
                 >
                   <Send size={15} aria-hidden="true" /> Balas
                 </button>
