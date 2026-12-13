@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw, Send, Sparkles } from "lucide-react";
+import { api } from "../../services/api";
+import styles from "./ThreadsDmPanel.module.css";
+
+export default function ThreadsDmPanel({ disabled = false }) {
+  const [accounts, setAccounts] = useState([]);
+  const [accountId, setAccountId] = useState("");
+  const [threads, setThreads] = useState([]);
+  const [active, setActive] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [username, setUsername] = useState("");
+  const [text, setText] = useState("");
+  const [replyText, setReplyText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  const loadThreads = useCallback(async (id) => {
+    if (!id) {
+      setThreads([]);
+      return;
+    }
+    setThreads(await api.getThreadsDmThreads(id));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const rows = await api.getThreadsAccounts();
+        if (cancelled) return;
+        const linked = (rows || []).filter((item) => item.linked);
+        setAccounts(linked);
+        setAccountId(linked[0]?.id || "");
+      } catch (loadError) {
+        if (!cancelled) setError(loadError.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadThreads(accountId).catch((loadError) => setError(loadError.message));
+  }, [accountId, loadThreads]);
+
+  async function openThread(thread) {
+    setActive(thread);
+    setError("");
+    try {
+      setMessages(await api.getThreadsDmMessages(thread.key));
+    } catch (loadError) {
+      setError(loadError.message);
+    }
+  }
+
+  async function run(action) {
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      await action();
+    } catch (runError) {
+      setError(runError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleSync() {
+    run(async () => {
+      const result = await api.syncThreadsDm();
+      setNotice(`Sinkron selesai: ${result.threads} thread, ${result.messages} pesan.`);
+      await loadThreads(accountId);
+    });
+  }
+
+  function handleFollowup() {
+    run(async () => {
+      const result = await api.runThreadsDmFollowup();
+      setNotice(`Follow-up DM Threads selesai: ${result.handled} percakapan.`);
+      await loadThreads(accountId);
+      if (active) await openThread(active);
+    });
+  }
+
+  function handleSendNew() {
+    run(async () => {
+      const result = await api.sendThreadsDm({
+        accountId,
+        username: username.trim(),
+        text: text.trim(),
+      });
+      setNotice(result.message || "Submit diamati.");
+      setText("");
+      await loadThreads(accountId);
+      const fresh = (await api.getThreadsDmThreads(accountId)).find(
+        (item) => item.href === result.threadUrl,
+      );
+      if (fresh) await openThread(fresh);
+    });
+  }
+
+  function handleSendReply() {
+    run(async () => {
+      const result = await api.sendThreadsDm({
+        accountId: active.account_id,
+        threadUrl: active.href,
+        text: replyText.trim(),
+      });
+      setNotice(result.message || "Submit diamati.");
+      setReplyText("");
+      await loadThreads(accountId);
+      await openThread(active);
+    });
+  }
+
+  const controlsDisabled = disabled || busy || !accountId;
+
+  return (
+    <div className={styles.panel}>
+      <div className={styles.toolbar}>
+        <label className={styles.field}>
+          Akun Threads
+          <select
+            value={accountId}
+            onChange={(event) => {
+              setAccountId(event.target.value);
+              setActive(null);
+              setMessages([]);
+            }}
+            disabled={busy}
+          >
+            {accounts.length === 0 && <option value="">Belum ada akun login</option>}
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.username ? `@${account.username}` : account.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={handleSync}
+          disabled={controlsDisabled}
+        >
+          <RefreshCw size={15} aria-hidden="true" /> Sinkron inbox
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={handleFollowup}
+          disabled={controlsDisabled}
+        >
+          <Sparkles size={15} aria-hidden="true" /> Follow-up AI
+        </button>
+      </div>
+
+      <div className={styles.toolbar}>
+        <label className={styles.field}>
+          Username tujuan
+          <input
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            placeholder="mis. pembeli123"
+            autoComplete="off"
+          />
+        </label>
+        <label className={styles.field}>
+          Pesan DM baru
+          <textarea
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Tulis pesan untuk memulai percakapan…"
+            maxLength={1000}
+            rows={2}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={handleSendNew}
+          disabled={controlsDisabled || !username.trim() || !text.trim()}
+        >
+          <Send size={15} aria-hidden="true" /> Kirim DM
+        </button>
+      </div>
+
+      {notice && (
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className={styles.layout}>
+        <div className={styles.threadList} aria-label="Daftar DM Threads">
+          {threads.length === 0 && (
+            <p className={styles.empty}>Belum ada thread tersimpan. Tekan Sinkron inbox.</p>
+          )}
+          {threads.map((thread) => (
+            <button
+              key={thread.key}
+              type="button"
+              className={styles.threadItem}
+              aria-pressed={active?.key === thread.key}
+              onClick={() => openThread(thread)}
+            >
+              <span className={styles.threadUser}>@{thread.username}</span>
+              <span className={styles.threadPreview}>{thread.last_message || "Tanpa pesan"}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className={styles.conversation}>
+          {!active && <p className={styles.empty}>Pilih thread untuk membaca dan membalas.</p>}
+          {active && (
+            <>
+              <strong>@{active.username}</strong>
+              <div className={styles.bubbles}>
+                {messages.length === 0 && (
+                  <p className={styles.empty}>Belum ada pesan tersimpan.</p>
+                )}
+                {messages.map((message) => (
+                  <div
+                    key={message.id}
+                    className={`${styles.bubble} ${message.sender === "bot" ? styles.bubbleOut : ""}`}
+                  >
+                    {message.text}
+                  </div>
+                ))}
+              </div>
+              <div className={styles.replyRow}>
+                <label className={styles.field}>
+                  Balasan
+                  <input
+                    value={replyText}
+                    onChange={(event) => setReplyText(event.target.value)}
+                    placeholder="Balas pesan pembeli terakhir…"
+                    maxLength={1000}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSendReply}
+                  disabled={controlsDisabled || !replyText.trim()}
+                >
+                  <Send size={15} aria-hidden="true" /> Balas
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

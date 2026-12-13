@@ -228,6 +228,27 @@ function ensureSchema(db) {
 			status TEXT NOT NULL, message TEXT,
 			FOREIGN KEY(post_id) REFERENCES threads_posts(id)
 		);
+		CREATE TABLE IF NOT EXISTS threads_dm_attempts (
+			account_id TEXT NOT NULL, thread_url TEXT NOT NULL, incoming_hash TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'unverified', started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (account_id, thread_url, incoming_hash)
+		);
+		CREATE TABLE IF NOT EXISTS threads_dm_threads (
+			key TEXT PRIMARY KEY, account_id TEXT NOT NULL, username TEXT NOT NULL,
+			href TEXT NOT NULL, last_message TEXT DEFAULT '',
+			last_direction TEXT DEFAULT '', last_verified INTEGER DEFAULT 0,
+			followup_count INTEGER DEFAULT 0, followup_at DATETIME,
+			status TEXT DEFAULT 'open',
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_threads_dm_threads_account ON threads_dm_threads(account_id, updated_at);
+		CREATE TABLE IF NOT EXISTS threads_dm_messages (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, thread_key TEXT NOT NULL,
+			sender TEXT NOT NULL, text TEXT NOT NULL, message_id TEXT,
+			direction_verified INTEGER DEFAULT 0, sent_at TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_threads_dm_messages_thread ON threads_dm_messages(thread_key, id);
 		CREATE TABLE IF NOT EXISTS instagram_accounts (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL,
 			account_type TEXT NOT NULL DEFAULT 'personal' CHECK (account_type IN ('personal','business')),

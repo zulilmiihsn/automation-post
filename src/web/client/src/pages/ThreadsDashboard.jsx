@@ -4,6 +4,7 @@ import ThreadsAgentPanel from "../components/ThreadsAgentPanel";
 import ThreadsInteractionHistory from "../components/ThreadsInteractionHistory";
 import ThreadsSearchModal from "../components/ThreadsSearchModal";
 import ThreadsConversationModal from "../components/ThreadsConversationModal";
+import ThreadsDmPanel from "../components/threads/ThreadsDmPanel";
 import { ThreadsIcon } from "../components/ui/BrandIcons";
 import styles from "./ThreadsDashboard.module.css";
 
@@ -109,6 +110,9 @@ export default function ThreadsDashboard({ automation, onManageAccounts, onManag
           <button type="button" aria-pressed={tab === "history"} onClick={() => setTab("history")}>
             Riwayat Threads
           </button>
+          <button type="button" aria-pressed={tab === "dm"} onClick={() => setTab("dm")}>
+            DM Threads
+          </button>
         </div>
         <div className={styles.readerActions} aria-label="Alat baca Threads">
           <button type="button" disabled={unavailable} onClick={() => setReader("feed")}>
@@ -123,6 +127,7 @@ export default function ThreadsDashboard({ automation, onManageAccounts, onManag
         <ThreadsAgentPanel automation={automation} onManageAccounts={onManageAccounts} />
       </div>
       {tab === "history" && <ThreadsInteractionHistory />}
+      {tab === "dm" && <ThreadsDmPanel disabled={unavailable} />}
       {reader === "feed" && (
         <ThreadsSearchModal source="feed" onClose={() => setReader(null)} busy={unavailable} />
       )}

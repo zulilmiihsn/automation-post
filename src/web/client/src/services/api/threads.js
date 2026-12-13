@@ -95,4 +95,30 @@ export const threadsApi = {
 
   loginThreads: () =>
     requestJson("/api/threads/login", { method: "POST" }, "Failed to open Threads login"),
+
+  getThreadsDmThreads: (accountId) => {
+    const params = new URLSearchParams();
+    if (accountId) params.set("accountId", accountId);
+    return requestJson(`/api/threads/dm/threads?${params}`, {}, "Gagal memuat DM Threads");
+  },
+
+  getThreadsDmMessages: (key) =>
+    requestJson(
+      `/api/threads/dm/threads/${encodeURIComponent(key)}/messages`,
+      {},
+      "Gagal memuat pesan DM Threads",
+    ),
+
+  syncThreadsDm: () =>
+    requestJson("/api/threads/dm/sync", { method: "POST" }, "Gagal menyinkronkan DM Threads"),
+
+  sendThreadsDm: (data) =>
+    requestJson(
+      "/api/threads/dm/send",
+      { method: "POST", body: data },
+      "Gagal mengirim DM Threads",
+    ),
+
+  runThreadsDmFollowup: () =>
+    requestJson("/api/threads/dm/followup", { method: "POST" }, "Follow-up DM Threads terhenti"),
 };

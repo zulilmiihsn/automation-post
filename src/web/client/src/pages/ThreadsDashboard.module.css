@@ -736,6 +736,9 @@
   }
   .platformSwitch button {
     flex: 1;
+    min-width: 0;
+    gap: 6px;
+    padding: 11px 8px;
   }
   .pageHeading {
     margin-bottom: 22px;

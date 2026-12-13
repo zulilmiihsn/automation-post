@@ -7,6 +7,7 @@ const OperationDataService = require("./operationDataService");
 const ReportDataService = require("./reportDataService");
 const RuntimeDataService = require("./runtimeDataService");
 const ThreadsStore = require("./threadsStore");
+const ThreadsDmStore = require("./threadsDmStore");
 const ThreadsSearchStore = require("./threadsSearchStore");
 const ThreadsAgentStore = require("./threadsAgentStore");
 const ThreadsScheduleStore = require("./threadsScheduleStore");
@@ -26,6 +27,7 @@ const WorkspaceDataService = require("./workspaceDataService");
  *   typeof ReportDataService &
  *   typeof RuntimeDataService &
  *   typeof ThreadsStore &
+ *   typeof ThreadsDmStore &
  *   typeof ThreadsSearchStore &
  *   typeof ThreadsAgentStore &
  *   typeof ThreadsScheduleStore &
@@ -45,6 +47,7 @@ const DataService = Object.assign(
   ReportDataService,
   RuntimeDataService,
   ThreadsStore,
+  ThreadsDmStore,
   ThreadsSearchStore,
   ThreadsAgentStore,
   ThreadsScheduleStore,
