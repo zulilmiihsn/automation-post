@@ -1,0 +1,165 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filterGroup {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.filterBtn {
+  text-transform: capitalize;
+}
+
+.actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.actionBtn {
+  font-size: 0.78rem;
+  padding: 6px 12px;
+}
+
+.loadingList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeletonRow {
+  height: 70px;
+  border-radius: var(--radius-md);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.itemUnread {
+  background: var(--info-soft);
+  border-color: var(--info-border);
+  cursor: pointer;
+}
+
+.itemUnread:hover {
+  border-color: var(--border-hover);
+}
+
+.iconWrap {
+  margin-top: 2px;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.iconWarning {
+  color: var(--warning);
+}
+
+.iconError {
+  color: var(--danger);
+}
+
+.iconSuccess {
+  color: var(--success);
+}
+
+.iconInfo {
+  color: var(--info);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 3px;
+}
+
+.titleUnread {
+  font-weight: 600;
+}
+
+.message {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.timestamp {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.unreadDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--info);
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
+.empty {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.emptyText {
+  font-size: 0.875rem;
+}
+
+@media (max-width: 640px) {
+  .actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .item {
+    flex-wrap: wrap;
+  }
+}

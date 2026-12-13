@@ -3,6 +3,7 @@ import { useAutomationStatus } from "../hooks/useAutomationStatus";
 import ThreadsDashboard from "./ThreadsDashboard";
 import InstagramDashboard from "./InstagramDashboard";
 import FacebookAgentPanel from "./FacebookAgentPanel";
+import { FacebookIcon, InstagramIcon, ThreadsIcon } from "../components/ui/BrandIcons";
 import styles from "./ThreadsDashboard.module.css";
 
 export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
@@ -26,21 +27,21 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
             aria-pressed={platform === "threads"}
             onClick={() => selectPlatform("threads")}
           >
-            Threads
+            <ThreadsIcon size={15} /> Threads
           </button>
           <button
             type="button"
             aria-pressed={platform === "instagram"}
             onClick={() => setPlatform("instagram")}
           >
-            Instagram
+            <InstagramIcon size={15} /> Instagram
           </button>
           <button
             type="button"
             aria-pressed={platform === "facebook"}
             onClick={() => selectPlatform("facebook")}
           >
-            Facebook
+            <FacebookIcon size={15} /> Facebook
           </button>
         </div>
       </div>

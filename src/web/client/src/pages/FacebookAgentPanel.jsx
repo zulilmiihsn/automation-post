@@ -3,6 +3,7 @@ import { Bot, MessageCircle, Users, Brain, Search, Activity, Play, Square } from
 import { api } from "../services/api";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
+import { FacebookIcon } from "../components/ui/BrandIcons";
 
 export default function FacebookAgentPanel({ automation }) {
   const [stats, setStats] = useState(null);
@@ -123,7 +124,10 @@ export default function FacebookAgentPanel({ automation }) {
         }}
       >
         <div>
-          <h2 style={{ marginBottom: 12 }}>Agent Facebook</h2>
+          <h2 style={{ marginBottom: 12 }}>
+            <FacebookIcon size={20} style={{ verticalAlign: "-4px", marginRight: 8 }} />
+            Agent Facebook
+          </h2>
           <p style={{ color: "var(--text-muted)" }}>
             Ringkasan, interaksi, dan memori di bagian ini khusus Facebook.
           </p>

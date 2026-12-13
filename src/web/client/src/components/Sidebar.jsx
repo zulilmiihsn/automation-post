@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { api } from "../services/api";
+import { FacebookIcon, InstagramIcon, ThreadsIcon } from "./ui/BrandIcons";
 
 export default function Sidebar({ activeTab, setActiveTab }) {
   const [unreadCount, setUnreadCount] = useState(0);
@@ -65,17 +66,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
       </div>
 
       <nav ref={navRef} className="nav-menu" aria-label="Menu utama">
-        <div
-          style={{
-            fontSize: "10px",
-            fontWeight: 700,
-            color: "#71717A",
-            letterSpacing: "0.08em",
-            padding: "4px 14px 2px 14px",
-          }}
-        >
-          LANGKAH
-        </div>
+        <div className="nav-group-label">LANGKAH</div>
         {steps.map((item) => {
           const Icon = item.icon;
           return (
@@ -91,17 +82,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
             </button>
           );
         })}
-        <div
-          style={{
-            fontSize: "10px",
-            fontWeight: 700,
-            color: "#71717A",
-            letterSpacing: "0.08em",
-            padding: "10px 14px 2px 14px",
-          }}
-        >
-          LANJUTAN
-        </div>
+        <div className="nav-group-label nav-group-label--spaced">LANJUTAN</div>
         {advanced.map((item) => {
           const Icon = item.icon;
           return (
@@ -119,49 +100,31 @@ export default function Sidebar({ activeTab, setActiveTab }) {
       </nav>
 
       <div className="sidebar-footer">
+        <div
+          className="platform-badges"
+          role="img"
+          aria-label="Platform: Facebook, Threads, Instagram"
+          title="Facebook, Threads & Instagram"
+        >
+          <FacebookIcon size={16} />
+          <ThreadsIcon size={16} />
+          <InstagramIcon size={16} />
+        </div>
         <button
           type="button"
           className="nav-item"
           onClick={() => window.dispatchEvent(new Event("autopost:open-console"))}
-          style={{
-            marginBottom: "8px",
-            position: "relative",
-            width: "100%",
-            background: "transparent",
-            border: "none",
-            textAlign: "left",
-            fontFamily: "inherit",
-            fontSize: "inherit",
-            cursor: "pointer",
-          }}
         >
-          <Terminal size={18} /> Konsol
+          <Terminal size={18} aria-hidden="true" /> Konsol
         </button>
         <button
           type="button"
           aria-current={activeTab === "notifications" ? "page" : undefined}
-          className="nav-item notif-item"
+          className={`nav-item notif-item ${activeTab === "notifications" ? "active" : ""}`}
           onClick={() => setActiveTab("notifications")}
-          style={{ marginBottom: "8px", position: "relative" }}
         >
-          <Bell size={18} /> Notifikasi
-          {unreadCount > 0 && (
-            <span
-              style={{
-                background: "var(--danger)",
-                color: "#fff",
-                fontSize: "11px",
-                fontWeight: 600,
-                padding: "1px 6px",
-                borderRadius: "10px",
-                marginLeft: "auto",
-                minWidth: "20px",
-                textAlign: "center",
-              }}
-            >
-              {unreadCount}
-            </span>
-          )}
+          <Bell size={18} aria-hidden="true" /> Notifikasi
+          {unreadCount > 0 && <span className="nav-badge">{unreadCount}</span>}
         </button>
         <button
           type="button"

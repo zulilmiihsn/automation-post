@@ -33,7 +33,8 @@ const TAB_INFO = {
   },
   agent: {
     title: "AI Agent",
-    subtitle: "Ruang kerja Facebook dan Threads, dengan akun, kontrol, dan hasil yang terpisah.",
+    subtitle:
+      "Ruang kerja Facebook, Threads, dan Instagram dengan akun, kontrol, dan hasil terpisah.",
   },
   chat: {
     title: "Balas Chat",
@@ -215,45 +216,25 @@ function App() {
       subtitle={tabInfo.subtitle}
       onRefresh={fetchData}
     >
-      <Suspense
-        fallback={<div style={{ padding: "20px", color: "var(--text-muted)" }}>Loading...</div>}
-      >
+      <Suspense fallback={<div className="suspense-fallback">Memuat halaman...</div>}>
         {!loading &&
           !loadError &&
           activeTab !== "agent" &&
           (data.accounts.length === 0 || data.listings.length === 0) && (
-            <div
-              role="note"
-              aria-label="Panduan mulai"
-              style={{
-                padding: "14px 18px",
-                borderRadius: 12,
-                marginBottom: 4,
-                background: "rgba(59,130,246,0.08)",
-                border: "1px solid rgba(59,130,246,0.3)",
-                color: "var(--info-strong)",
-                fontSize: 13,
-                display: "flex",
-                gap: 12,
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
+            <div role="note" aria-label="Panduan mulai" className="quick-start-banner">
               <strong>Mulai cepat:</strong>
-              <span>
-                1. {data.accounts.length === 0 ? "Tambah akun di tab Akun" : "Akun siap ✓"}
-              </span>
+              <span>1. {data.accounts.length === 0 ? "Tambah akun di tab Akun" : "Akun siap"}</span>
               <span>
                 2.{" "}
                 {data.listings.length === 0
                   ? "Tambah produk / Scrape FB di Workspace"
-                  : "Produk siap ✓"}
+                  : "Produk siap"}
               </span>
               <span>3. Jalankan Post / Viral dari bar aksi</span>
               {data.accounts.length === 0 && (
                 <button
+                  type="button"
                   className="btn btn-primary"
-                  style={{ fontSize: 12 }}
                   onClick={() => setActiveTab("accounts")}
                 >
                   Ke Akun

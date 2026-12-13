@@ -1,0 +1,67 @@
+.bar {
+  position: fixed;
+  bottom: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  border: 1px solid var(--warning-border);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  font-size: 0.8125rem;
+  max-width: 92vw;
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50vw;
+}
+
+.undoBtn {
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--warning);
+  color: #09090b;
+  font-weight: 700;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition:
+    opacity 0.15s,
+    transform 0.12s;
+}
+
+.undoBtn:hover {
+  opacity: 0.92;
+}
+
+.undoBtn:active {
+  transform: scale(0.97);
+}
+
+.dismissBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+
+.dismissBtn:hover {
+  color: var(--text);
+  background: var(--surface-tint);
+}

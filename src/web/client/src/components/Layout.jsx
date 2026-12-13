@@ -14,12 +14,9 @@ export default function Layout({ activeTab, setActiveTab, title, subtitle, onRef
             <p>{subtitle}</p>
           </div>
           {activeTab !== "agent" && (
-            <div
-              className="top-bar-actions"
-              style={{ display: "flex", alignItems: "center", gap: "10px" }}
-            >
-              <button className="btn btn-outline" onClick={onRefresh}>
-                <RefreshCw size={16} /> Refresh
+            <div className="top-bar-actions">
+              <button type="button" className="btn btn-outline" onClick={onRefresh}>
+                <RefreshCw size={16} aria-hidden="true" /> Refresh
               </button>
             </div>
           )}

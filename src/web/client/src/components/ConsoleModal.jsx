@@ -245,8 +245,8 @@ export default function ConsoleModal({
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
-          height: "min(700px, 85vh)",
-          maxHeight: "85vh",
+          height: "min(700px, 85dvh)",
+          maxHeight: "85dvh",
         }}
       >
         {/* Header */}

@@ -4,6 +4,7 @@ import ThreadsAgentPanel from "../components/ThreadsAgentPanel";
 import ThreadsInteractionHistory from "../components/ThreadsInteractionHistory";
 import ThreadsSearchModal from "../components/ThreadsSearchModal";
 import ThreadsConversationModal from "../components/ThreadsConversationModal";
+import { ThreadsIcon } from "../components/ui/BrandIcons";
 import styles from "./ThreadsDashboard.module.css";
 
 const modeLabels = {
@@ -36,7 +37,10 @@ export default function ThreadsDashboard({ automation, onManageAccounts, onManag
     <section aria-labelledby="threads-workspace-title" className={styles.threads}>
       <header className={styles.pageHeading}>
         <div>
-          <h2 id="threads-workspace-title">Ruang kerja Threads</h2>
+          <h2 id="threads-workspace-title">
+            <ThreadsIcon size={20} style={{ verticalAlign: "-4px", marginRight: 8 }} />
+            Ruang kerja Threads
+          </h2>
           <p>Siapkan tujuan, pantau langkah agent, dan periksa bukti hasilnya di satu tempat.</p>
         </div>
         <div className={styles.quickLinks}>

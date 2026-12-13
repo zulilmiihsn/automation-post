@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../services/api";
+import { InstagramIcon } from "../components/ui/BrandIcons";
 import styles from "./InstagramDashboard.module.css";
 
 const emptyAnalytics = { totals: { likes: 0, comments: 0 }, posts: [], dm: [], metrics: [] };
@@ -97,7 +98,10 @@ export default function InstagramDashboard({ automation }) {
     <section aria-labelledby="instagram-title" className={styles.page}>
       <header className={styles.heading}>
         <div>
-          <h2 id="instagram-title">Ruang kerja Instagram</h2>
+          <h2 id="instagram-title">
+            <InstagramIcon size={20} style={{ verticalAlign: "-4px", marginRight: 8 }} />
+            Ruang kerja Instagram
+          </h2>
           <p>
             Posting, jadwal, DM, dan insight lewat browser lokal. Akun personal dan business memakai
             jalur yang sama.

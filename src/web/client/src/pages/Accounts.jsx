@@ -7,12 +7,12 @@ import {
   X,
   Star,
   Trash,
-  AtSign,
   Loader2,
   AlertCircle,
   RefreshCw,
 } from "lucide-react";
 import { api } from "../services/api";
+import { FacebookIcon, ThreadsIcon } from "../components/ui/BrandIcons";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
@@ -53,10 +53,14 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
           minHeight: 14,
           color: isAndalan ? "#F59E0B" : "transparent",
           userSelect: "none",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "4px",
         }}
         aria-hidden={!isAndalan}
       >
-        ★ ANDALAN
+        <Star size={11} fill="currentColor" aria-hidden="true" />
+        <span>ANDALAN</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
         <div className="account-avatar">
@@ -244,7 +248,7 @@ function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelet
     <article className={`${styles.accountRow} ${isLoggingIn ? styles.accountRowActive : ""}`}>
       <div className={styles.identity}>
         <span className={styles.avatar} aria-hidden="true">
-          <AtSign size={17} />
+          <ThreadsIcon size={16} />
         </span>
         <div className={styles.identityText}>
           <div className={styles.nameLine}>
@@ -585,6 +589,7 @@ export default function Accounts({
 
       <div className="section-header">
         <h2>
+          <FacebookIcon size={20} style={{ verticalAlign: "-4px", marginRight: 8 }} />
           {activeGroup && showGroupOnly ? `Akun Grup (${activeGroup.name})` : "Akun Facebook"}
         </h2>
         <button className="btn btn-primary" onClick={handleCreateAccount}>
@@ -632,10 +637,18 @@ export default function Accounts({
           fontSize: "0.78rem",
           color: "var(--text-muted)",
           textAlign: "center",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "5px",
+          flexWrap: "wrap",
         }}
       >
-        ★ adalah akun andalan untuk pengambilan data dan pengujian. Klik bintang pada kartu untuk
-        memilih.
+        <Star size={12} fill="currentColor" aria-hidden="true" />
+        <span>
+          adalah akun andalan untuk pengambilan data dan pengujian. Klik bintang pada kartu untuk
+          memilih.
+        </span>
       </p>
 
       <section
@@ -646,7 +659,7 @@ export default function Accounts({
         <header className={styles.threadsHeader}>
           <div className={styles.threadsHeading}>
             <span className={styles.threadsMark} aria-hidden="true">
-              <AtSign size={19} />
+              <ThreadsIcon size={18} />
             </span>
             <div>
               <div className={styles.eyebrow}>Threads</div>
@@ -728,7 +741,7 @@ export default function Accounts({
         ) : threadsAccounts.length === 0 ? (
           <div className={styles.emptyState}>
             <span className={styles.emptyIcon} aria-hidden="true">
-              <AtSign size={20} />
+              <ThreadsIcon size={22} />
             </span>
             <h3 className={styles.emptyTitle}>Belum ada akun Threads</h3>
             <p className={styles.emptyDescription}>
