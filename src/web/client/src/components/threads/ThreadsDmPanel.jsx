@@ -97,8 +97,12 @@ export default function ThreadsDmPanel({ disabled = false }) {
 
   function handleSync() {
     run(async () => {
-      const result = await api.syncThreadsDm();
-      setNotice(`Sinkron selesai: ${result.threads} thread, ${result.messages} pesan.`);
+      const result = await api.syncThreadsDm(accountId);
+      const partialErrorNote =
+        result.errors?.length > 0 ? ` (${result.errors.length} akun gagal disinkronkan)` : "";
+      setNotice(
+        `Sinkron selesai: ${result.threads} thread, ${result.messages} pesan.${partialErrorNote}`,
+      );
       const rows = await loadThreads(accountId);
       if (active) {
         const fresh = rows.find((item) => item.key === active.key) || active;
@@ -109,7 +113,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
 
   function handleFollowup() {
     run(async () => {
-      const result = await api.runThreadsDmFollowup();
+      const result = await api.runThreadsDmFollowup(accountId);
       setNotice(
         `Follow-up DM Threads selesai: ${result.handled} percakapan.${
           result.uncertain

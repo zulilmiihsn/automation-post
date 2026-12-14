@@ -233,7 +233,36 @@ function getThreadsDmMessages(key, limit = 50) {
     .reverse();
 }
 
-function getThreadsDmFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 } = {}) {
+function getThreadsDmFollowupCandidates({
+  maxFollowups = 2,
+  days = 2,
+  limit = 3,
+  accountId = null,
+} = {}) {
+  const safeMax = clamp(maxFollowups, 2, 1, 10);
+  const safeDays = `-${clamp(days, 2, 1, 30)} days`;
+  const safeLimit = clamp(limit, 3, 1, 25);
+  if (accountId) {
+    return db
+      .prepare(
+        `SELECT * FROM threads_dm_threads
+         WHERE status = 'open'
+           AND account_id = ?
+           AND last_direction = 'out'
+           AND last_verified = 1
+           AND followup_count < ?
+           AND (followup_skip_at IS NULL OR followup_skip_at <= datetime('now', '-1 day'))
+           AND (CASE
+             WHEN followup_at IS NOT NULL AND last_activity_at IS NOT NULL
+               THEN MAX(followup_at, last_activity_at)
+             WHEN followup_at IS NOT NULL THEN followup_at
+             WHEN last_activity_at IS NOT NULL THEN last_activity_at
+             ELSE updated_at
+           END) <= datetime('now', ?)
+         ORDER BY updated_at ASC LIMIT ?`,
+      )
+      .all(String(accountId), safeMax, safeDays, safeLimit);
+  }
   return db
     .prepare(
       `SELECT * FROM threads_dm_threads
@@ -251,7 +280,7 @@ function getThreadsDmFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 
          END) <= datetime('now', ?)
        ORDER BY updated_at ASC LIMIT ?`,
     )
-    .all(clamp(maxFollowups, 2, 1, 10), `-${clamp(days, 2, 1, 30)} days`, clamp(limit, 3, 1, 25));
+    .all(safeMax, safeDays, safeLimit);
 }
 
 function bumpThreadsDmFollowup(key) {

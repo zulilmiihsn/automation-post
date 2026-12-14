@@ -403,6 +403,46 @@ describe("Threads DM store", () => {
     ).toBe(true);
   });
 
+  test("getThreadsDmFollowupCandidates scopes strictly by accountId when provided", () => {
+    const keyA = DataService.upsertThreadsDmThread({
+      accountId: "threads-scope-a",
+      username: "buyerscopea",
+      href: "https://www.threads.com/messages/t/601",
+    });
+    const keyB = DataService.upsertThreadsDmThread({
+      accountId: "threads-scope-b",
+      username: "buyerscopeb",
+      href: "https://www.threads.com/messages/t/602",
+    });
+    DataService.addThreadsDmMessage(keyA, "bot", "halo dari akun A", {
+      messageId: "mscope-a",
+      directionVerified: true,
+    });
+    DataService.addThreadsDmMessage(keyB, "bot", "halo dari akun B", {
+      messageId: "mscope-b",
+      directionVerified: true,
+    });
+    db.prepare(
+      "UPDATE threads_dm_threads SET last_activity_at = datetime('now', '-4 days') WHERE key IN (?, ?)",
+    ).run(keyA, keyB);
+
+    const onlyA = DataService.getThreadsDmFollowupCandidates({
+      limit: 20,
+      accountId: "threads-scope-a",
+    });
+    expect(onlyA.map((row) => row.key)).toEqual([keyA]);
+
+    const onlyB = DataService.getThreadsDmFollowupCandidates({
+      limit: 20,
+      accountId: "threads-scope-b",
+    });
+    expect(onlyB.map((row) => row.key)).toEqual([keyB]);
+
+    const all = DataService.getThreadsDmFollowupCandidates({ limit: 50 }).map((row) => row.key);
+    expect(all).toContain(keyA);
+    expect(all).toContain(keyB);
+  });
+
   test("rejects invalid thread identity", () => {
     expect(() =>
       DataService.upsertThreadsDmThread({

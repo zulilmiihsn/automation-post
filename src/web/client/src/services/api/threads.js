@@ -109,8 +109,12 @@ export const threadsApi = {
       "Gagal memuat pesan DM Threads",
     ),
 
-  syncThreadsDm: () =>
-    requestJson("/api/threads/dm/sync", { method: "POST" }, "Gagal menyinkronkan DM Threads"),
+  syncThreadsDm: (accountId = "") =>
+    requestJson(
+      "/api/threads/dm/sync",
+      { method: "POST", body: accountId ? { accountId } : {} },
+      "Gagal menyinkronkan DM Threads",
+    ),
 
   sendThreadsDm: (data) =>
     requestJson(
@@ -119,6 +123,10 @@ export const threadsApi = {
       "Gagal mengirim DM Threads",
     ),
 
-  runThreadsDmFollowup: () =>
-    requestJson("/api/threads/dm/followup", { method: "POST" }, "Follow-up DM Threads terhenti"),
+  runThreadsDmFollowup: (accountId = "") =>
+    requestJson(
+      "/api/threads/dm/followup",
+      { method: "POST", body: accountId ? { accountId } : {} },
+      "Follow-up DM Threads terhenti",
+    ),
 };
