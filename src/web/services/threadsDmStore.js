@@ -68,6 +68,7 @@ function upsertThreadsDmThread({
   href = "",
   lastMessage = "",
   source = "inbox",
+  overwriteUsername = false,
 }) {
   const account = String(accountId);
   const url = normalizeThreadsDmThreadUrl(href);
@@ -77,6 +78,7 @@ function upsertThreadsDmThread({
   const cleanUsername = typeof username === "string" ? username.trim().slice(0, 100) : "";
   const handle = cleanUsername.replace(/^@+/, "").trim();
   const isValidHandle = /^[a-z0-9._]{1,30}$/i.test(handle);
+  const canOverwriteUsername = overwriteUsername === true && isValidHandle;
   const cleanSource = source === "requests" ? "requests" : "inbox";
   return db
     .transaction(() => {
@@ -86,7 +88,7 @@ function upsertThreadsDmThread({
       if (matches.length > 1) throw new Error("URL DM Threads terhubung ke beberapa riwayat.");
       const [existing] = matches;
       if (existing) {
-        if (isValidHandle) {
+        if (canOverwriteUsername) {
           if (message)
             db.prepare(
               `UPDATE threads_dm_threads

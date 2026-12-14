@@ -4,6 +4,7 @@ const {
   THREADS_DM_FIND_ACCEPT_JS,
   THREADS_DM_INBOX_JS,
   THREADS_DM_MESSAGES_JS,
+  THREADS_DM_SCROLL_BOTTOM_JS,
   assertThreadsDmRecipient,
   classifyThreadsDmMessage,
   isValidThreadsDmUsername,
@@ -25,6 +26,10 @@ function makeNode({
   directText = null,
   childNodes = null,
   onClick = null,
+  scrollHeight = null,
+  clientHeight = null,
+  scrollTop = 0,
+  clampScrollTop = null,
 } = {}) {
   const fullRect = {
     top: rect.top,
@@ -34,6 +39,7 @@ function makeNode({
     right: rect.right ?? rect.left + rect.width,
     bottom: rect.bottom ?? rect.top + rect.height,
   };
+  let currentScrollTop = scrollTop;
   const node = {
     tagName: tag.toUpperCase(),
     attrs: { ...attrs },
@@ -43,9 +49,23 @@ function makeNode({
       visibility: "visible",
       opacity: "1",
       justifyContent: "normal",
+      overflowY: "visible",
       ...style,
     },
     rect: fullRect,
+    scrollHeight: scrollHeight ?? fullRect.height,
+    clientHeight: clientHeight ?? fullRect.height,
+    get scrollTop() {
+      return currentScrollTop;
+    },
+    set scrollTop(value) {
+      if (typeof clampScrollTop === "function") {
+        currentScrollTop = clampScrollTop(value, this);
+        return;
+      }
+      const maxScroll = Math.max(0, this.scrollHeight - this.clientHeight);
+      currentScrollTop = Math.max(0, Math.min(Number(value) || 0, maxScroll));
+    },
     parentElement: null,
     children: [],
     childNodes: [],
@@ -2023,18 +2043,200 @@ describe("Threads DM guards", () => {
     expect(evalInDom(hiddenGridRoot, THREADS_DM_MESSAGES_JS)).toEqual([]);
   });
 
-  test("polls briefly before returning empty when bubbles render slowly", async () => {
-    let calls = 0;
+  test("retains incoming and multi-line status words while excluding outgoing-side read receipts", () => {
+    const grid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 420, width: 760, height: 540 },
+      children: [
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+          rect: { top: 220, left: 420, width: 760, height: 30 },
+          children: [
+            makeNode({
+              text: "Boleh kirim bukti transfernya kak?",
+              rect: { top: 220, left: 860, width: 280, height: 30 },
+            }),
+          ],
+        }),
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+          rect: { top: 256, left: 1080, width: 80, height: 18 },
+          children: [
+            makeNode({
+              text: "Seen",
+              rect: { top: 256, left: 1080, width: 80, height: 18 },
+            }),
+          ],
+        }),
+        makeNode({
+          text: "Seen 2d ago",
+          rect: { top: 278, left: 1060, width: 100, height: 18 },
+        }),
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          rect: { top: 306, left: 440, width: 120, height: 28 },
+          children: [
+            makeNode({
+              text: "Terkirim",
+              rect: { top: 306, left: 440, width: 120, height: 28 },
+            }),
+          ],
+        }),
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          rect: { top: 342, left: 440, width: 100, height: 28 },
+          children: [
+            makeNode({
+              text: "Seen",
+              rect: { top: 342, left: 440, width: 100, height: 28 },
+            }),
+          ],
+        }),
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          rect: { top: 380, left: 440, width: 320, height: 60 },
+          children: [
+            makeNode({
+              text: "Sudah saya transfer ya\nTerkirim\nResi 9981",
+              rect: { top: 380, left: 440, width: 320, height: 60 },
+            }),
+          ],
+        }),
+        makeNode({
+          text: "Terkirim",
+          rect: { top: 450, left: 440, width: 100, height: 24 },
+        }),
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+          rect: { top: 484, left: 860, width: 280, height: 28 },
+          children: [
+            makeNode({
+              text: "Terkirim ke alamat kantor",
+              rect: { top: 484, left: 860, width: 280, height: 28 },
+            }),
+          ],
+        }),
+      ],
+    });
+    const root = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [grid],
+    });
+
+    expect(evalInDom(root, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Boleh kirim bukti transfernya kak?", justify: "flex-end" },
+      { text: "Terkirim", justify: "flex-start" },
+      { text: "Seen", justify: "flex-start" },
+      { text: "Sudah saya transfer ya\nTerkirim\nResi 9981", justify: "flex-start" },
+      { text: "Terkirim", justify: "unknown" },
+      { text: "Terkirim ke alamat kantor", justify: "flex-end" },
+    ]);
+  });
+
+  test("scrolls inner overflow-y:auto child inside grid, skips overflow:hidden wrapper, and supports column-reverse", () => {
+    const innerScroller = makeNode({
+      style: { overflowY: "auto" },
+      rect: { top: 120, left: 420, width: 760, height: 480 },
+      scrollHeight: 1600,
+      clientHeight: 480,
+      scrollTop: 0,
+    });
+    const hiddenOuter = makeNode({
+      style: { overflowY: "hidden" },
+      rect: { top: 80, left: 420, width: 760, height: 540 },
+      scrollHeight: 1800,
+      clientHeight: 540,
+      scrollTop: 0,
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          style: { overflowY: "hidden" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          scrollHeight: 1700,
+          clientHeight: 540,
+          scrollTop: 0,
+          children: [innerScroller],
+        }),
+      ],
+    });
+    const root = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [hiddenOuter],
+    });
+
+    expect(evalInDom(root, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      scrollable: true,
+      atBottom: true,
+    });
+    expect(innerScroller.scrollTop).toBe(1120);
+    expect(hiddenOuter.scrollTop).toBe(0);
+
+    const reverseScroller = makeNode({
+      style: { display: "flex", flexDirection: "column-reverse", overflowY: "scroll" },
+      rect: { top: 120, left: 420, width: 760, height: 480 },
+      scrollHeight: 1400,
+      clientHeight: 480,
+      scrollTop: 300,
+    });
+    const reverseRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [reverseScroller],
+        }),
+      ],
+    });
+
+    expect(evalInDom(reverseRoot, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      scrollable: true,
+      atBottom: true,
+    });
+    expect(reverseScroller.scrollTop).toBe(0);
+  });
+
+  test("readThreadsDmMessages fails closed with THREADS_DM_SCROLL_NOT_BOTTOM when requireBottom is true", async () => {
     const page = {
       url: () => "https://www.threads.com/messages/t/42",
       waitForTimeout: async () => {},
-      evaluate: async () => {
-        calls += 1;
-        return calls < 3 ? [] : [{ text: "Baru muncul", justify: "flex-start" }];
+      evaluate: async (script) => {
+        const source = String(script);
+        if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+          return { scrollable: true, atBottom: false };
+        }
+        return [{ text: "Pesan lama", justify: "flex-end" }];
+      },
+    };
+
+    await expect(
+      readThreadsDmMessages(page, { username: "buyer123", requireBottom: true }),
+    ).rejects.toMatchObject({ code: "THREADS_DM_SCROLL_NOT_BOTTOM" });
+
+    const bestEffort = await readThreadsDmMessages(page, {
+      username: "buyer123",
+      requireBottom: false,
+    });
+    expect(bestEffort).toHaveLength(1);
+    expect(bestEffort[0].text).toBe("Pesan lama");
+  });
+
+  test("polls briefly before returning empty when bubbles render slowly", async () => {
+    let messageCalls = 0;
+    const page = {
+      url: () => "https://www.threads.com/messages/t/42",
+      waitForTimeout: async () => {},
+      evaluate: async (script) => {
+        const source = String(script);
+        if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+          return { scrollable: false, atBottom: true };
+        }
+        messageCalls += 1;
+        return messageCalls < 3 ? [] : [{ text: "Baru muncul", justify: "flex-start" }];
       },
     };
     const messages = await readThreadsDmMessages(page, { username: "buyer123" });
-    expect(calls).toBe(3);
+    expect(messageCalls).toBe(3);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       text: "Baru muncul",
@@ -2479,6 +2681,175 @@ describe("ThreadsController DM guards", () => {
         directionVerified: true,
       },
     );
+    expect(mockDataService.bumpThreadsDmFollowup).toHaveBeenCalledWith("k42");
+  });
+
+  test("syncDmThreads reads header username before scrolling and sets overwriteUsername accordingly", async () => {
+    const callOrder = [];
+    const page = makePage({
+      url: "https://www.threads.com/messages",
+      inbox: {
+        rows: [
+          { href: "/messages/t/71", username: "Budi Display", preview: "Halo 1" },
+          { href: "/messages/t/72", username: "Siti", preview: "Halo 2" },
+        ],
+        emptyInbox: false,
+        emptyRequests: true,
+      },
+      rows: [{ text: "Halo kak", justify: "flex-start" }],
+    });
+    const origEval = page.evaluate;
+    page.evaluate = async (script, arg) => {
+      const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_HEADER")) {
+        callOrder.push(`header:${page.url()}`);
+        return page.url().endsWith("/71") ? "budi_canonical" : null;
+      }
+      if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+        callOrder.push(`scroll:${page.url()}`);
+        return { scrollable: false, atBottom: true };
+      }
+      return origEval(script, arg);
+    };
+
+    const { ThreadsController, mockDataService } = loadController({
+      openThreadsSession: jest.fn().mockResolvedValue({
+        page,
+        browser: { close: async () => {} },
+      }),
+      dataService: {
+        getThreadsAccounts: jest
+          .fn()
+          .mockResolvedValue([{ id: "acc1", name: "Threads 1", profile: "p1", linked: 1 }]),
+        listThreadsDmThreads: jest.fn().mockReturnValue([]),
+      },
+    });
+
+    const res = makeRes();
+    await ThreadsController.syncDmThreads({}, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(callOrder.indexOf("header:https://www.threads.com/messages/t/71")).toBeLessThan(
+      callOrder.indexOf("scroll:https://www.threads.com/messages/t/71"),
+    );
+    expect(mockDataService.upsertThreadsDmThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        href: "https://www.threads.com/messages/t/71",
+        username: "budi_canonical",
+        overwriteUsername: true,
+      }),
+    );
+    expect(mockDataService.upsertThreadsDmThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        href: "https://www.threads.com/messages/t/72",
+        username: "Siti",
+        overwriteUsername: false,
+      }),
+    );
+  });
+
+  test("username mode blocks duplicate retry via URL-independent guardHash even on verified incoming", async () => {
+    const crypto = require("node:crypto");
+    const page = makePage({
+      url: "https://www.threads.com/messages/t/42",
+      rows: [{ text: "Apa masih ada?", justify: "flex-start" }],
+      recipientOk: true,
+      appendOnEnter: true,
+    });
+    const origEval = page.evaluate;
+    page.evaluate = async (script) => {
+      const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_HEADER")) return "buyer123";
+      return origEval(script);
+    };
+    const guardHash = crypto
+      .createHash("sha256")
+      .update("u\0buyer123\0Apa masih ada?\0Masih ada kak", "utf8")
+      .digest("hex");
+
+    const { ThreadsController, mockDataService } = loadController({
+      openThreadsSession: jest.fn().mockResolvedValue({
+        page,
+        browser: { close: async () => {} },
+      }),
+      dataService: {
+        getThreadsDmThreadByUsername: jest.fn().mockReturnValue({
+          thread: { href: "https://www.threads.com/messages/t/42", username: "buyer123" },
+          ambiguous: false,
+        }),
+        hasThreadsDmAttempt: jest.fn((_acc, hash) => hash === guardHash),
+      },
+    });
+
+    const res = makeRes();
+    await ThreadsController.sendDmMessage(
+      {
+        body: {
+          accountId: "acc1",
+          username: "buyer123",
+          text: "Masih ada kak",
+        },
+      },
+      res,
+    );
+
+    expect(res.statusCode).toBe(409);
+    expect(mockDataService.reserveThreadsDm).not.toHaveBeenCalled();
+  });
+
+  test("runDmFollowup skips candidate on THREADS_DM_SCROLL_NOT_BOTTOM without uncertain and continues batch", async () => {
+    const page = makePage({
+      url: "https://www.threads.com/messages/t/41",
+      rows: [{ text: "Masih berminat kak?", justify: "flex-end" }],
+      appendOnEnter: true,
+      recipientOk: true,
+    });
+    const origEval = page.evaluate;
+    page.evaluate = async (script) => {
+      const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_HEADER")) {
+        return page.url().endsWith("/41") ? "buyer41" : "buyer42";
+      }
+      if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+        return page.url().endsWith("/41")
+          ? { scrollable: true, atBottom: false }
+          : { scrollable: true, atBottom: true };
+      }
+      return origEval(script);
+    };
+
+    const touchThreadsDmFollowupSkip = jest.fn().mockReturnValue(true);
+    const { ThreadsController, mockDataService } = loadController({
+      openThreadsSession: jest.fn().mockResolvedValue({
+        page,
+        browser: { close: async () => {} },
+      }),
+      generateReply: jest.fn().mockResolvedValue({ reply: "Halo kak, unit masih ready" }),
+      dataService: {
+        touchThreadsDmFollowupSkip,
+        getThreadsDmFollowupCandidates: jest.fn().mockReturnValue([
+          {
+            key: "k41",
+            account_id: "acc1",
+            username: "buyer41",
+            href: "https://www.threads.com/messages/t/41",
+          },
+          {
+            key: "k42",
+            account_id: "acc1",
+            username: "buyer42",
+            href: "https://www.threads.com/messages/t/42",
+          },
+        ]),
+      },
+    });
+
+    const res = makeRes();
+    await ThreadsController.runDmFollowup({}, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ success: true, handled: 1, uncertain: false });
+    expect(touchThreadsDmFollowupSkip).toHaveBeenCalledWith("k41");
     expect(mockDataService.bumpThreadsDmFollowup).toHaveBeenCalledWith("k42");
   });
 });

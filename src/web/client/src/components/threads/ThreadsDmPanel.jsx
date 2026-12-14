@@ -25,11 +25,12 @@ export default function ThreadsDmPanel({ disabled = false }) {
     const requestId = threadsRequestRef.current;
     if (!id) {
       setThreads([]);
-      return;
+      return [];
     }
     const rows = await api.getThreadsDmThreads(id);
-    if (threadsRequestRef.current !== requestId) return;
+    if (threadsRequestRef.current !== requestId) return [];
     setThreads(rows);
+    return rows;
   }, []);
 
   useEffect(() => {
@@ -112,8 +113,11 @@ export default function ThreadsDmPanel({ disabled = false }) {
             : ""
         }`,
       );
-      await loadThreads(accountId);
-      if (active) await openThread(active);
+      const rows = await loadThreads(accountId);
+      if (active) {
+        const fresh = rows.find((item) => item.key === active.key) || active;
+        await openThread(fresh);
+      }
     });
   }
 
@@ -126,10 +130,8 @@ export default function ThreadsDmPanel({ disabled = false }) {
       });
       setNotice(result.message || "Submit diamati.");
       setText("");
-      await loadThreads(accountId);
-      const fresh = (await api.getThreadsDmThreads(accountId)).find(
-        (item) => item.href === result.threadUrl,
-      );
+      const rows = await loadThreads(accountId);
+      const fresh = rows.find((item) => item.href === result.threadUrl);
       if (fresh) await openThread(fresh);
     });
   }
@@ -143,8 +145,9 @@ export default function ThreadsDmPanel({ disabled = false }) {
       });
       setNotice(result.message || "Submit diamati.");
       setReplyText("");
-      await loadThreads(accountId);
-      await openThread(active);
+      const rows = await loadThreads(accountId);
+      const fresh = rows.find((item) => item.key === active.key) || active;
+      await openThread(fresh);
     });
   }
 

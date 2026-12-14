@@ -226,4 +226,16 @@ describe("QueueService exclusive automation lock", () => {
     expect(spawnCall[2].env.SCRAPER_PROFILE_DIR).toBe("profiles/akun_1");
     expect(spawnCall[2].env.SCRAPER_GROUP_ID).toBe("9");
   });
+
+  test("setExternalBusy marks automation running with dm mode and resets when cleared", () => {
+    QueueService.setExternalBusy(true);
+    try {
+      expect(QueueService.isAnyRunning()).toBe(true);
+      expect(QueueService.getRunningModes()).toContain("dm");
+    } finally {
+      QueueService.setExternalBusy(false);
+    }
+    expect(QueueService.isAnyRunning()).toBe(false);
+    expect(QueueService.getRunningModes()).not.toContain("dm");
+  });
 });

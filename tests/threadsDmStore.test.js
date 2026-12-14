@@ -166,6 +166,7 @@ describe("Threads DM store", () => {
       username: "@CanonicalUser",
       href: "https://www.threads.com/messages/t/46",
       source: "inbox",
+      overwriteUsername: true,
     });
     expect(again).toBe(srcKey);
     row = db.prepare("SELECT * FROM threads_dm_threads WHERE key = ?").get(srcKey);
@@ -227,7 +228,7 @@ describe("Threads DM store", () => {
     });
   });
 
-  test("display-name or empty re-upsert does not clobber stored username, valid handle does", () => {
+  test("re-upsert preserves stored username unless overwriteUsername is true with a valid handle", () => {
     const key = DataService.upsertThreadsDmThread({
       accountId: "threads",
       username: "canonicalbuyer",
@@ -245,11 +246,33 @@ describe("Threads DM store", () => {
     expect(row.username).toBe("canonicalbuyer");
     expect(row.last_message).toBe("halo lagi");
 
+    // Single-word display name matching handle syntax does NOT clobber without overwriteUsername: true
+    DataService.upsertThreadsDmThread({
+      accountId: "threads",
+      username: "Budi",
+      href: "https://www.threads.com/messages/t/51",
+      lastMessage: "halo budi",
+    });
+    row = db.prepare("SELECT * FROM threads_dm_threads WHERE key = ?").get(key);
+    expect(row.username).toBe("canonicalbuyer");
+    expect(row.last_message).toBe("halo budi");
+
+    // Multi-word display name never overwrites even when overwriteUsername: true
+    DataService.upsertThreadsDmThread({
+      accountId: "threads",
+      username: "Budi Santoso",
+      href: "https://www.threads.com/messages/t/51",
+      overwriteUsername: true,
+    });
+    row = db.prepare("SELECT * FROM threads_dm_threads WHERE key = ?").get(key);
+    expect(row.username).toBe("canonicalbuyer");
+
     DataService.upsertThreadsDmThread({
       accountId: "threads",
       username: "",
       href: "https://www.threads.com/messages/t/51",
       lastMessage: "halo lagi 2",
+      overwriteUsername: true,
     });
     row = db.prepare("SELECT * FROM threads_dm_threads WHERE key = ?").get(key);
     expect(row.username).toBe("canonicalbuyer");
@@ -258,6 +281,7 @@ describe("Threads DM store", () => {
       accountId: "threads",
       username: "@NewCanonical",
       href: "https://www.threads.com/messages/t/51",
+      overwriteUsername: true,
     });
     row = db.prepare("SELECT * FROM threads_dm_threads WHERE key = ?").get(key);
     expect(row.username).toBe("@NewCanonical");

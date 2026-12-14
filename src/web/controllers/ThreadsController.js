@@ -581,40 +581,25 @@ class ThreadsController {
             ...inbox.filter((row) => row.source === "requests").slice(0, 10),
           ];
           for (const row of budgetedRows) {
-            const rows = await readThreadsDmMessages(page, {
-              threadUrl: row.href,
-              username: normalizeThreadsUsername(row.username),
-              log: dmLogger,
-            });
+            await openThreadsDmThread(page, { threadUrl: row.href });
             const headerUsername = normalizeThreadsUsername(
               await readThreadsDmHeaderUsername(page),
             );
+            const rows = await readThreadsDmMessages(page, {
+              threadUrl: row.href,
+              username: headerUsername || normalizeThreadsUsername(row.username),
+              log: dmLogger,
+            });
             let storedUsername = null;
-            if (!headerUsername) {
-              if (typeof DataService.listThreadsDmThreads === "function") {
-                const storedRows =
-                  DataService.listThreadsDmThreads({ accountId: account.id, limit: 200 }) || [];
-                const byHref = storedRows.find(
-                  (item) =>
-                    normalizeThreadsDmThreadUrl(item.href) ===
-                    normalizeThreadsDmThreadUrl(row.href),
-                );
-                const candidate = normalizeThreadsUsername(byHref?.username);
-                if (isValidThreadsDmUsername(candidate)) storedUsername = candidate;
-              }
-              if (!storedUsername) {
-                const byUsernameResult =
-                  typeof DataService.getThreadsDmThreadByUsername === "function"
-                    ? DataService.getThreadsDmThreadByUsername(
-                        account.id,
-                        normalizeThreadsUsername(row.username),
-                      )
-                    : null;
-                const candidate = normalizeThreadsUsername(
-                  storedThreadFromResult(byUsernameResult)?.username,
-                );
-                if (isValidThreadsDmUsername(candidate)) storedUsername = candidate;
-              }
+            if (!headerUsername && typeof DataService.listThreadsDmThreads === "function") {
+              const storedRows =
+                DataService.listThreadsDmThreads({ accountId: account.id, limit: 200 }) || [];
+              const byHref = storedRows.find(
+                (item) =>
+                  normalizeThreadsDmThreadUrl(item.href) === normalizeThreadsDmThreadUrl(row.href),
+              );
+              const candidate = normalizeThreadsUsername(byHref?.username);
+              if (isValidThreadsDmUsername(candidate)) storedUsername = candidate;
             }
             const key = DataService.upsertThreadsDmThread({
               accountId: account.id,
@@ -622,6 +607,7 @@ class ThreadsController {
               href: row.href,
               lastMessage: row.preview,
               source: row.source === "requests" ? "requests" : "inbox",
+              overwriteUsername: Boolean(headerUsername),
             });
             for (const item of rows) {
               const saved = DataService.addThreadsDmMessage(
@@ -731,6 +717,7 @@ class ThreadsController {
             username: counterpart,
             href: threadUrl,
             lastMessage: text,
+            overwriteUsername: true,
           });
           DataService.addThreadsDmMessage(key, "bot", text, {
             messageId: outcome.deliveryVerified ? outcome.messageId || null : null,
@@ -801,7 +788,11 @@ class ThreadsController {
         const attemptHash = isReplyingToVerifiedIncoming
           ? hashText(`${last.messageId}\0${last.text}`)
           : hashText(`new\0${username}\0${last?.messageId || ""}\0${text}`);
-        if (!isReplyingToVerifiedIncoming && safeHasThreadsDmAttempt(account.id, attemptHash)) {
+        const guardHash = hashText(`u\0${username}\0${last?.text || ""}\0${text}`);
+        if (
+          safeHasThreadsDmAttempt(account.id, guardHash) ||
+          (!isReplyingToVerifiedIncoming && safeHasThreadsDmAttempt(account.id, attemptHash))
+        ) {
           return {
             skipped:
               "Pesan yang sama sudah pernah dikirim ke username ini. Periksa kembali sebelum mengulang.",
@@ -829,20 +820,40 @@ class ThreadsController {
                 return false;
               }
               if (
-                !isReplyingToVerifiedIncoming &&
-                safeHasThreadsDmAttempt(account.id, attemptHash)
+                safeHasThreadsDmAttempt(account.id, guardHash) ||
+                (!isReplyingToVerifiedIncoming && safeHasThreadsDmAttempt(account.id, attemptHash))
               ) {
                 return false;
               }
-              return DataService.reserveThreadsDm(account.id, attemptUrl, attemptHash);
-            },
-            onSubmitted: (deliveryVerified) =>
-              DataService.updateThreadsDmAttempt(
+              const reservedPrimary = DataService.reserveThreadsDm(
                 account.id,
                 attemptUrl,
                 attemptHash,
-                deliveryVerified ? "submitted" : "unverified",
-              ),
+              );
+              if (!reservedPrimary) return false;
+              const reservedGuard = DataService.reserveThreadsDm(account.id, attemptUrl, guardHash);
+              if (!reservedGuard) {
+                safeDeleteThreadsDmAttempt(account.id, attemptUrl, attemptHash);
+                return false;
+              }
+              return true;
+            },
+            onSubmitted: (deliveryVerified) => {
+              const status = deliveryVerified ? "submitted" : "unverified";
+              const updatedPrimary = DataService.updateThreadsDmAttempt(
+                account.id,
+                attemptUrl,
+                attemptHash,
+                status,
+              );
+              const updatedGuard = DataService.updateThreadsDmAttempt(
+                account.id,
+                attemptUrl,
+                guardHash,
+                status,
+              );
+              return Boolean(updatedPrimary && updatedGuard);
+            },
             log: dmLogger,
           });
         } catch (error) {
@@ -851,6 +862,7 @@ class ThreadsController {
             error?.message === "THREADS_DM_ACCEPT_FAILED"
           ) {
             safeDeleteThreadsDmAttempt(account.id, attemptUrl, attemptHash);
+            safeDeleteThreadsDmAttempt(account.id, attemptUrl, guardHash);
           }
           throw error;
         }
@@ -871,6 +883,7 @@ class ThreadsController {
             username,
             href: persistUrl,
             lastMessage: text,
+            overwriteUsername: true,
           });
           DataService.addThreadsDmMessage(key, "bot", text, {
             messageId: outcome.deliveryVerified ? outcome.messageId || null : null,
@@ -949,6 +962,7 @@ class ThreadsController {
             threadUrl,
             username: counterpart,
             log: dmLogger,
+            requireBottom: true,
           });
           const last = rows[rows.length - 1];
           if (!last) {
@@ -956,14 +970,17 @@ class ThreadsController {
             continue;
           }
           if (!last.isOutgoing) {
+            let savedAny = false;
             for (const item of rows) {
-              DataService.addThreadsDmMessage(
+              const saved = DataService.addThreadsDmMessage(
                 thread.key,
                 item.isOutgoing ? "bot" : "human",
                 item.text,
                 { messageId: item.messageId, directionVerified: item.directionVerified },
               );
+              if (saved) savedAny = true;
             }
+            if (!savedAny) safeTouchThreadsDmFollowupSkip(thread.key);
             continue;
           }
           if (!last.directionVerified || !last.messageId) {
@@ -991,7 +1008,10 @@ class ThreadsController {
             allowAccept: false,
             beforeSubmit: async () => {
               if (normalizeThreadsDmThreadUrl(page.url()) !== threadUrl) return false;
-              const current = await readThreadsDmMessages(page, { username: counterpart });
+              const current = await readThreadsDmMessages(page, {
+                username: counterpart,
+                requireBottom: true,
+              });
               const latest = current[current.length - 1];
               if (!latest || latest.messageId !== last.messageId) return false;
               return DataService.reserveThreadsDm(account.id, threadUrl, previousHash);
@@ -1035,7 +1055,8 @@ class ThreadsController {
             code === "THREADS_DM_COMPOSER_AMBIGUOUS" ||
             code === "THREADS_DM_RECIPIENT_MISMATCH" ||
             code === "THREADS_DM_USERNAME_INVALID" ||
-            code === "THREADS_DM_THREAD_URL_INVALID"
+            code === "THREADS_DM_THREAD_URL_INVALID" ||
+            code === "THREADS_DM_SCROLL_NOT_BOTTOM"
           ) {
             safeTouchThreadsDmFollowupSkip(thread.key);
             continue;
