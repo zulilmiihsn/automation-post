@@ -150,6 +150,112 @@ describe("Threads DM store", () => {
     expect(DataService.getThreadsDmMessages(syncKey)).toHaveLength(1);
   });
 
+  test("persists source and updates source and username on re-upsert", () => {
+    const srcKey = DataService.upsertThreadsDmThread({
+      accountId: "threads",
+      username: "Display Name",
+      href: "https://www.threads.com/messages/t/46",
+      source: "requests",
+    });
+    let row = db.prepare("SELECT * FROM threads_dm_threads WHERE key = ?").get(srcKey);
+    expect(row.source).toBe("requests");
+    expect(row.username).toBe("Display Name");
+
+    const again = DataService.upsertThreadsDmThread({
+      accountId: "threads",
+      username: "@CanonicalUser",
+      href: "https://www.threads.com/messages/t/46",
+      source: "inbox",
+    });
+    expect(again).toBe(srcKey);
+    row = db.prepare("SELECT * FROM threads_dm_threads WHERE key = ?").get(srcKey);
+    expect(row.source).toBe("inbox");
+    expect(row.username).toBe("@CanonicalUser");
+
+    const defaultKey = DataService.upsertThreadsDmThread({
+      accountId: "threads",
+      username: "defaultsource",
+      href: "https://www.threads.com/messages/t/47",
+    });
+    expect(
+      db.prepare("SELECT source FROM threads_dm_threads WHERE key = ?").get(defaultKey).source,
+    ).toBe("inbox");
+  });
+
+  test("getThreadsDmThreadByUsername matches case/@-insensitively and misses unknown", () => {
+    const key = DataService.upsertThreadsDmThread({
+      accountId: "threads-lookup",
+      username: "@BuyerLookup",
+      href: "https://www.threads.com/messages/t/48",
+    });
+    expect(DataService.getThreadsDmThreadByUsername("threads-lookup", "buyerlookup")?.key).toBe(
+      key,
+    );
+    expect(DataService.getThreadsDmThreadByUsername("threads-lookup", "@BUYERLOOKUP")?.key).toBe(
+      key,
+    );
+    expect(DataService.getThreadsDmThreadByUsername("threads-lookup", " @BuyerLookup ")?.key).toBe(
+      key,
+    );
+    expect(DataService.getThreadsDmThreadByUsername("threads-lookup", "nope")).toBeNull();
+    expect(DataService.getThreadsDmThreadByUsername("other-account", "buyerlookup")).toBeNull();
+  });
+
+  test("stale followup_at does not override fresh last_activity_at for eligibility", () => {
+    const key = DataService.upsertThreadsDmThread({
+      accountId: "threads",
+      username: "buyerfresh",
+      href: "https://www.threads.com/messages/t/49",
+    });
+    DataService.addThreadsDmMessage(key, "bot", "follow up?", {
+      messageId: "mfresh1",
+      directionVerified: true,
+    });
+    db.prepare(
+      `UPDATE threads_dm_threads
+       SET followup_at = datetime('now', '-4 days'),
+           last_activity_at = datetime('now')
+       WHERE key = ?`,
+    ).run(key);
+    expect(
+      DataService.getThreadsDmFollowupCandidates({ limit: 20 }).some((row) => row.key === key),
+    ).toBe(false);
+
+    db.prepare(
+      "UPDATE threads_dm_threads SET last_activity_at = datetime('now', '-4 days') WHERE key = ?",
+    ).run(key);
+    expect(
+      DataService.getThreadsDmFollowupCandidates({ limit: 20 }).some((row) => row.key === key),
+    ).toBe(true);
+  });
+
+  test("legacy bot direction becomes candidate after migration update", () => {
+    const key = DataService.upsertThreadsDmThread({
+      accountId: "threads",
+      username: "buyerlegacy",
+      href: "https://www.threads.com/messages/t/50",
+    });
+    DataService.addThreadsDmMessage(key, "bot", "legacy halo", {
+      messageId: "mlegacy1",
+      directionVerified: true,
+    });
+    db.prepare(
+      `UPDATE threads_dm_threads
+       SET last_direction = 'bot', followup_at = NULL,
+           last_activity_at = datetime('now', '-4 days')
+       WHERE key = ?`,
+    ).run(key);
+    expect(
+      DataService.getThreadsDmFollowupCandidates({ limit: 20 }).some((row) => row.key === key),
+    ).toBe(false);
+
+    db.exec("UPDATE threads_dm_threads SET last_direction = 'out' WHERE last_direction = 'bot'");
+    db.exec("UPDATE threads_dm_threads SET last_direction = 'in' WHERE last_direction = 'human'");
+    expect(
+      DataService.getThreadsDmFollowupCandidates({ limit: 20 }).some((row) => row.key === key),
+    ).toBe(true);
+  });
+
   test("rejects invalid thread identity", () => {
     expect(() =>
       DataService.upsertThreadsDmThread({

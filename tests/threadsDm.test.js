@@ -1,5 +1,8 @@
 const vm = require("node:vm");
 const {
+  THREADS_DM_CLICK_ACCEPT_JS,
+  THREADS_DM_FIND_ACCEPT_JS,
+  THREADS_DM_INBOX_JS,
   THREADS_DM_MESSAGES_JS,
   assertThreadsDmRecipient,
   classifyThreadsDmMessage,
@@ -20,6 +23,8 @@ function makeNode({
   style = {},
   children = [],
   directText = null,
+  childNodes = null,
+  onClick = null,
 } = {}) {
   const fullRect = {
     top: rect.top,
@@ -34,6 +39,7 @@ function makeNode({
     attrs: { ...attrs },
     style: {
       display: "block",
+      flexDirection: "row",
       visibility: "visible",
       opacity: "1",
       justifyContent: "normal",
@@ -43,6 +49,9 @@ function makeNode({
     parentElement: null,
     children: [],
     childNodes: [],
+    click() {
+      if (typeof onClick === "function") onClick(this);
+    },
     getAttribute(name) {
       return Object.hasOwn(this.attrs, name) ? this.attrs[name] : null;
     },
@@ -94,18 +103,36 @@ function makeNode({
       return text;
     },
     get innerText() {
-      return this.textContent;
+      if (this.tagName === "BR") return "\n";
+      if (this.childNodes.length) {
+        return this.childNodes
+          .map((item) => (item.nodeType === 3 ? item.textContent : item.innerText))
+          .join("");
+      }
+      return text;
     },
   };
-  if (directText !== null) {
-    node.childNodes.push({ nodeType: 3, textContent: directText });
-  } else if (text && children.length === 0) {
-    node.childNodes.push({ nodeType: 3, textContent: text });
-  }
-  for (const child of children) {
-    child.parentElement = node;
-    node.children.push(child);
-    node.childNodes.push(child);
+  if (Array.isArray(childNodes)) {
+    for (const item of childNodes) {
+      if (typeof item === "string") {
+        node.childNodes.push({ nodeType: 3, textContent: item });
+      } else if (item) {
+        item.parentElement = node;
+        node.children.push(item);
+        node.childNodes.push(item);
+      }
+    }
+  } else {
+    if (directText !== null) {
+      node.childNodes.push({ nodeType: 3, textContent: directText });
+    } else if (text && children.length === 0) {
+      node.childNodes.push({ nodeType: 3, textContent: text });
+    }
+    for (const child of children) {
+      child.parentElement = node;
+      node.children.push(child);
+      node.childNodes.push(child);
+    }
   }
   return node;
 }
@@ -171,10 +198,15 @@ function makePage({
   inbox = null,
   inboxRequests = null,
   acceptRequest = false,
+  scopedAcceptCount = null,
   composerAvailable = true,
   appendOnEnter = true,
   urlAfterEnter = null,
   recipientAfterEnter = null,
+  urlAfterAccept = null,
+  recipientAfterAccept = null,
+  rowsAfterAccept = null,
+  events = null,
 } = {}) {
   const state = {
     url,
@@ -184,11 +216,12 @@ function makePage({
     rows: rows
       ? rows.map((row) => ({ ...row }))
       : [{ text: "Apa masih ada?", justify: "flex-start" }],
-    inboxDefault: inbox || { rows: [], empty: true },
-    inboxRequests: inboxRequests || inbox || { rows: [], empty: true },
+    inboxDefault: inbox || { rows: [], emptyInbox: true, emptyRequests: false },
+    inboxRequests: inboxRequests || { rows: [], emptyInbox: false, emptyRequests: true },
     inbox: null,
     composerAvailable,
     accepted: false,
+    acceptClicks: 0,
   };
   state.inbox = state.inboxDefault;
   const composer = {
@@ -197,6 +230,10 @@ function makePage({
     click: async () => {},
     evaluate: async (fn) => fn({ innerText: state.typed }),
     waitFor: async () => {},
+  };
+  const currentAcceptCount = () => {
+    if (typeof scopedAcceptCount === "number") return state.accepted ? 0 : scopedAcceptCount;
+    return acceptRequest && !state.accepted ? 1 : 0;
   };
   return {
     state,
@@ -209,10 +246,12 @@ function makePage({
     waitForFunction: async () => {},
     keyboard: {
       insertText: async (value) => {
+        if (events) events.push("type");
         state.typed = value;
       },
       press: async (key) => {
         if (key !== "Enter") return;
+        if (events) events.push("enter");
         state.presses += 1;
         if (appendOnEnter) {
           state.rows.push({ text: state.typed, justify: "flex-end" });
@@ -223,22 +262,7 @@ function makePage({
       },
     },
     locator: () => composer,
-    getByRole: (_role, options) => {
-      const name = options?.name;
-      const isAccept = name instanceof RegExp && name.test("Accept");
-      if (acceptRequest && isAccept) {
-        return {
-          count: async () => (state.accepted ? 0 : 1),
-          first: () => ({
-            click: async () => {
-              state.accepted = true;
-              state.composerAvailable = true;
-            },
-          }),
-        };
-      }
-      return { count: async () => 0, first: () => ({ click: async () => {} }) };
-    },
+    getByRole: () => ({ count: async () => 0, first: () => ({ click: async () => {} }) }),
     evaluate: async (script) => {
       const source = typeof script === "function" ? script.toString() : String(script);
       if (source.includes("THREADS_DM_RECIPIENT")) {
@@ -246,7 +270,24 @@ function makePage({
           ? state.recipientOk(source, state)
           : state.recipientOk;
       }
-      if (source.includes("THREADS_DM_MESSAGES")) return state.rows.map((row) => ({ ...row }));
+      if (source.includes("THREADS_DM_ACCEPT_COUNT")) {
+        return currentAcceptCount();
+      }
+      if (source.includes("THREADS_DM_ACCEPT_CLICK")) {
+        if (currentAcceptCount() !== 1) return false;
+        if (events) events.push("accept");
+        state.accepted = true;
+        state.acceptClicks += 1;
+        state.composerAvailable = true;
+        if (urlAfterAccept !== null) state.url = urlAfterAccept;
+        if (recipientAfterAccept !== null) state.recipientOk = recipientAfterAccept;
+        if (rowsAfterAccept !== null) state.rows = rowsAfterAccept.map((row) => ({ ...row }));
+        return true;
+      }
+      if (source.includes("THREADS_DM_MESSAGES")) {
+        if (events) events.push("messages");
+        return state.rows.map((row) => ({ ...row }));
+      }
       if (source.includes("THREADS_DM_INBOX")) return state.inbox;
       return null;
     },
@@ -519,11 +560,24 @@ describe("Threads DM guards", () => {
     expect(wrongRecipient.messageId).toBeNull();
   });
 
-  test("reads inbox rows and accepts a genuinely empty inbox", async () => {
+  test("reads inbox rows, enforces per-tab empty markers, tags sources, and dedupes with inbox precedence", async () => {
     const page = makePage({
       inbox: {
         rows: [{ href: "/messages/t/42/", username: "buyer123", preview: "Apa masih ada?" }],
-        empty: false,
+        emptyInbox: false,
+        emptyRequests: false,
+      },
+      inboxRequests: {
+        rows: [
+          {
+            href: "https://www.threads.com/messages/t/42",
+            username: "buyer123_req",
+            preview: "duplicate",
+          },
+          { href: "/messages/t/99/", username: "requser", preview: "halo" },
+        ],
+        emptyInbox: false,
+        emptyRequests: false,
       },
     });
     await expect(readThreadsDmInbox(page)).resolves.toEqual([
@@ -531,44 +585,469 @@ describe("Threads DM guards", () => {
         href: "https://www.threads.com/messages/t/42",
         username: "buyer123",
         preview: "Apa masih ada?",
+        source: "inbox",
       },
-    ]);
-
-    const emptyPage = makePage({ inbox: { rows: [], empty: true } });
-    await expect(readThreadsDmInbox(emptyPage)).resolves.toEqual([]);
-
-    const brokenPage = makePage({ inbox: { rows: [], empty: false } });
-    await expect(readThreadsDmInbox(brokenPage)).rejects.toThrow("THREADS_DM_INBOX_UNRESOLVED");
-  });
-
-  test("merges message-request rows into the inbox sync", async () => {
-    const page = makePage({
-      inbox: { rows: [], empty: true },
-      inboxRequests: {
-        rows: [{ href: "/messages/t/99/", username: "requser", preview: "halo" }],
-        empty: false,
-      },
-    });
-    await expect(readThreadsDmInbox(page)).resolves.toEqual([
       {
         href: "https://www.threads.com/messages/t/99",
         username: "requser",
         preview: "halo",
+        source: "requests",
       },
     ]);
+
+    const emptyPage = makePage({
+      inbox: { rows: [], emptyInbox: true, emptyRequests: false },
+      inboxRequests: { rows: [], emptyInbox: false, emptyRequests: true },
+    });
+    await expect(readThreadsDmInbox(emptyPage)).resolves.toEqual([]);
+
+    // Inbox empty + requests rows works
+    const reqOnlyPage = makePage({
+      inbox: { rows: [], emptyInbox: true, emptyRequests: false },
+      inboxRequests: {
+        rows: [{ href: "/messages/t/99/", username: "requser", preview: "halo" }],
+        emptyInbox: false,
+        emptyRequests: false,
+      },
+    });
+    await expect(readThreadsDmInbox(reqOnlyPage)).resolves.toEqual([
+      {
+        href: "https://www.threads.com/messages/t/99",
+        username: "requser",
+        preview: "halo",
+        source: "requests",
+      },
+    ]);
+
+    // Requests unresolved throws even when inbox has rows
+    const unresolvedReqPage = makePage({
+      inbox: {
+        rows: [{ href: "/messages/t/42/", username: "buyer123", preview: "Apa masih ada?" }],
+        emptyInbox: false,
+        emptyRequests: false,
+      },
+      inboxRequests: { rows: [], emptyInbox: false, emptyRequests: false },
+    });
+    await expect(readThreadsDmInbox(unresolvedReqPage)).rejects.toThrow(
+      "THREADS_DM_INBOX_UNRESOLVED",
+    );
+
+    // Wrong empty marker on requests tab ('No messages yet' instead of 'No message requests yet') fails closed
+    const wrongReqMarkerPage = makePage({
+      inbox: {
+        rows: [{ href: "/messages/t/42/", username: "buyer123", preview: "Apa masih ada?" }],
+        emptyInbox: false,
+        emptyRequests: false,
+      },
+      inboxRequests: { rows: [], emptyInbox: true, emptyRequests: false },
+    });
+    await expect(readThreadsDmInbox(wrongReqMarkerPage)).rejects.toThrow(
+      "THREADS_DM_INBOX_UNRESOLVED",
+    );
+
+    // Wrong empty marker on inbox tab ('No message requests yet') fails closed even when requests has rows
+    const wrongInboxMarkerPage = makePage({
+      inbox: { rows: [], emptyInbox: false, emptyRequests: true },
+      inboxRequests: {
+        rows: [{ href: "/messages/t/99/", username: "requser", preview: "halo" }],
+        emptyInbox: false,
+        emptyRequests: false,
+      },
+    });
+    await expect(readThreadsDmInbox(wrongInboxMarkerPage)).rejects.toThrow(
+      "THREADS_DM_INBOX_UNRESOLVED",
+    );
+
+    // THREADS_DM_INBOX_JS exposes separate per-tab empty booleans from real DOM text
+    const inboxOnlyDom = makeNode({ text: "No messages yet" });
+    expect(evalInDom(inboxOnlyDom, THREADS_DM_INBOX_JS)).toEqual({
+      rows: [],
+      emptyInbox: true,
+      emptyRequests: false,
+    });
+    const reqOnlyDom = makeNode({ text: "No message requests yet" });
+    expect(evalInDom(reqOnlyDom, THREADS_DM_INBOX_JS)).toEqual({
+      rows: [],
+      emptyInbox: false,
+      emptyRequests: true,
+    });
   });
 
-  test("accepts a message request before replying when no composer exists", async () => {
-    const page = makePage({ acceptRequest: true, composerAvailable: false });
+  test("clicks Accept only AFTER beforeSubmit resolves true, snapshots after Accept, and never clicks when beforeSubmit fails", async () => {
+    const events = [];
+    const page = makePage({
+      acceptRequest: true,
+      composerAvailable: false,
+      rows: [{ text: "Permintaan pesan", justify: "flex-start" }],
+      rowsAfterAccept: [
+        { text: "Permintaan pesan", justify: "flex-start" },
+        { text: "Halo kak, masih ada", justify: "flex-end" },
+      ],
+      events,
+    });
     const result = await sendThreadsDmText(page, "Halo kak, masih ada", {
       threadUrl: "https://www.threads.com/messages/t/42",
       username: "buyer123",
-      beforeSubmit: async () => true,
-      onSubmitted: async () => true,
+      beforeSubmit: async () => {
+        events.push("reserve");
+        expect(page.state.accepted).toBe(false);
+        return true;
+      },
+      onSubmitted: async (deliveryVerified) => {
+        events.push(`submitted:${deliveryVerified}`);
+        return true;
+      },
     });
     expect(page.state.accepted).toBe(true);
+    expect(page.state.acceptClicks).toBe(1);
     expect(result.deliveryVerified).toBe(true);
     expect(page.state.presses).toBe(1);
+    expect(events.slice(0, 5)).toEqual(["reserve", "accept", "messages", "type", "enter"]);
+    expect(events[events.length - 1]).toBe("submitted:true");
+
+    // When beforeSubmit returns false, Accept MUST NOT be clicked
+    const blockedEvents = [];
+    const blockedPage = makePage({
+      acceptRequest: true,
+      composerAvailable: false,
+      events: blockedEvents,
+    });
+    await expect(
+      sendThreadsDmText(blockedPage, "Halo kak", {
+        threadUrl: "https://www.threads.com/messages/t/42",
+        username: "buyer123",
+        beforeSubmit: async () => {
+          blockedEvents.push("reserve:false");
+          return false;
+        },
+        onSubmitted: async () => true,
+      }),
+    ).rejects.toThrow("THREADS_DM_ATTEMPT_BLOCKED");
+    expect(blockedPage.state.accepted).toBe(false);
+    expect(blockedPage.state.acceptClicks).toBe(0);
+    expect(blockedPage.state.presses).toBe(0);
+    expect(blockedEvents).toEqual(["reserve:false"]);
+  });
+
+  test("allowAccept:false never clicks Accept even when a scoped Accept button exists", async () => {
+    const page = makePage({ acceptRequest: true, composerAvailable: false });
+    let reserved = false;
+    await expect(
+      sendThreadsDmText(page, "Follow-up", {
+        threadUrl: "https://www.threads.com/messages/t/42",
+        username: "buyer123",
+        allowAccept: false,
+        beforeSubmit: async () => {
+          reserved = true;
+          return true;
+        },
+        onSubmitted: async () => true,
+      }),
+    ).rejects.toThrow("THREADS_DM_COMPOSER_AMBIGUOUS");
+    expect(reserved).toBe(false);
+    expect(page.state.accepted).toBe(false);
+    expect(page.state.acceptClicks).toBe(0);
+    expect(page.state.presses).toBe(0);
+  });
+
+  test("scopes Accept strictly to the active conversation pane and ignores document-wide stray Accept buttons", async () => {
+    let strayCookieClicks = 0;
+    let strayModalClicks = 0;
+    let straySidebarClicks = 0;
+    let scopedClicks = 0;
+
+    const makeStrayNodes = () => [
+      // Cookie banner at bottom full-width
+      makeNode({
+        rect: { top: 720, left: 0, width: 1280, height: 80 },
+        children: [
+          makeNode({
+            tag: "button",
+            text: "Accept",
+            rect: { top: 740, left: 900, width: 90, height: 34 },
+            onClick: () => {
+              strayCookieClicks += 1;
+            },
+          }),
+        ],
+      }),
+      // Modal dialog overlapping the grid
+      makeNode({
+        attrs: { role: "dialog" },
+        rect: { top: 200, left: 500, width: 320, height: 220 },
+        children: [
+          makeNode({
+            tag: "button",
+            text: "Accept",
+            rect: { top: 360, left: 600, width: 90, height: 34 },
+            onClick: () => {
+              strayModalClicks += 1;
+            },
+          }),
+        ],
+      }),
+      // Left sidebar button outside right pane
+      makeNode({
+        rect: { top: 200, left: 40, width: 260, height: 200 },
+        children: [
+          makeNode({
+            tag: "button",
+            text: "Accept",
+            rect: { top: 260, left: 80, width: 90, height: 34 },
+            onClick: () => {
+              straySidebarClicks += 1;
+            },
+          }),
+        ],
+      }),
+    ];
+
+    const grid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 420, width: 760, height: 540 },
+    });
+
+    // Only document-wide stray Accept buttons present -> count === 0, click returns false
+    const strayOnlyRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [...makeStrayNodes(), grid],
+    });
+    expect(evalInDom(strayOnlyRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(0);
+    expect(evalInDom(strayOnlyRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(false);
+    expect(strayCookieClicks + strayModalClicks + straySidebarClicks).toBe(0);
+
+    // Scoped Accept in right pane sharing container with Block/Delete works despite strays
+    const scopedActionBar = makeNode({
+      rect: { top: 640, left: 440, width: 700, height: 60 },
+      children: [
+        makeNode({
+          tag: "div",
+          attrs: { role: "button" },
+          text: "Block",
+          rect: { top: 650, left: 480, width: 90, height: 34 },
+        }),
+        makeNode({
+          tag: "div",
+          attrs: { role: "button" },
+          text: "Delete",
+          rect: { top: 650, left: 590, width: 90, height: 34 },
+        }),
+        makeNode({
+          tag: "div",
+          attrs: { role: "button" },
+          text: "Accept",
+          rect: { top: 650, left: 700, width: 90, height: 34 },
+          onClick: () => {
+            scopedClicks += 1;
+          },
+        }),
+      ],
+    });
+    const scopedRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [...makeStrayNodes(), grid, scopedActionBar],
+    });
+    expect(evalInDom(scopedRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(1);
+    expect(evalInDom(scopedRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(true);
+    expect(scopedClicks).toBe(1);
+    expect(strayCookieClicks + strayModalClicks + straySidebarClicks).toBe(0);
+
+    // Scoped Accept inside [role=grid] bounds also matches uniquely
+    let inGridClicks = 0;
+    const inGridRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        ...makeStrayNodes(),
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [
+            makeNode({
+              tag: "button",
+              text: "Accept",
+              rect: { top: 560, left: 700, width: 90, height: 34 },
+              onClick: () => {
+                inGridClicks += 1;
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(inGridRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(1);
+    expect(evalInDom(inGridRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(true);
+    expect(inGridClicks).toBe(1);
+
+    // Two scoped Accept buttons -> ambiguous, never clicks
+    let dupClicks = 0;
+    const dupRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [
+            makeNode({
+              tag: "button",
+              text: "Accept",
+              rect: { top: 520, left: 600, width: 90, height: 34 },
+              onClick: () => {
+                dupClicks += 1;
+              },
+            }),
+            makeNode({
+              tag: "button",
+              text: "Accept",
+              rect: { top: 560, left: 700, width: 90, height: 34 },
+              onClick: () => {
+                dupClicks += 1;
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(dupRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(2);
+    expect(evalInDom(dupRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(false);
+    expect(dupClicks).toBe(0);
+
+    // End-to-end sendThreadsDmText with DOM-backed Accept scoping:
+    // (a) stray-only fails preflight without reserving or clicking any stray button
+    let strayOnlyReserved = false;
+    const strayOnlyPage = {
+      url: () => "https://www.threads.com/messages/t/42",
+      waitForTimeout: async () => {},
+      waitForFunction: async () => {},
+      locator: () => ({ count: async () => 0 }),
+      keyboard: { insertText: async () => {}, press: async () => {} },
+      evaluate: async (script) => {
+        const source = typeof script === "function" ? script.toString() : String(script);
+        if (source.includes("THREADS_DM_RECIPIENT")) return true;
+        return evalInDom(strayOnlyRoot, source);
+      },
+    };
+    await expect(
+      sendThreadsDmText(strayOnlyPage, "Halo kak", {
+        threadUrl: "https://www.threads.com/messages/t/42",
+        username: "buyer123",
+        beforeSubmit: async () => {
+          strayOnlyReserved = true;
+          return true;
+        },
+        onSubmitted: async () => true,
+      }),
+    ).rejects.toThrow("THREADS_DM_COMPOSER_AMBIGUOUS");
+    expect(strayOnlyReserved).toBe(false);
+    expect(strayCookieClicks + strayModalClicks + straySidebarClicks).toBe(0);
+
+    // (b) scoped Accept + stray buttons: reserves first, clicks only scoped Accept, sends cleanly
+    const domEvents = [];
+    let domComposerReady = false;
+    let domTyped = "";
+    const domMessages = [{ text: "Permintaan pesan", justify: "flex-start" }];
+    const e2eScopedRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        ...makeStrayNodes(),
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+        }),
+        makeNode({
+          rect: { top: 640, left: 440, width: 700, height: 60 },
+          children: [
+            makeNode({
+              tag: "button",
+              text: "Block",
+              rect: { top: 650, left: 480, width: 90, height: 34 },
+            }),
+            makeNode({
+              tag: "button",
+              text: "Accept",
+              rect: { top: 650, left: 700, width: 90, height: 34 },
+              onClick: () => {
+                domEvents.push("scoped-accept-click");
+                domComposerReady = true;
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    const domComposer = {
+      count: async () => (domComposerReady ? 1 : 0),
+      first: () => domComposer,
+      click: async () => {},
+      evaluate: async (fn) => fn({ innerText: domTyped }),
+    };
+    const e2eScopedPage = {
+      url: () => "https://www.threads.com/messages/t/42",
+      waitForTimeout: async () => {},
+      waitForFunction: async () => {},
+      locator: () => domComposer,
+      keyboard: {
+        insertText: async (value) => {
+          domEvents.push("type");
+          domTyped = value;
+        },
+        press: async (key) => {
+          if (key !== "Enter") return;
+          domEvents.push("enter");
+          domMessages.push({ text: domTyped, justify: "flex-end" });
+          domTyped = "";
+        },
+      },
+      evaluate: async (script) => {
+        const source = typeof script === "function" ? script.toString() : String(script);
+        if (source.includes("THREADS_DM_RECIPIENT")) return true;
+        if (source.includes("THREADS_DM_MESSAGES")) {
+          domEvents.push("messages");
+          return domMessages.map((row) => ({ ...row }));
+        }
+        return evalInDom(e2eScopedRoot, source);
+      },
+    };
+    const e2eResult = await sendThreadsDmText(e2eScopedPage, "Halo siap kak", {
+      threadUrl: "https://www.threads.com/messages/t/42",
+      username: "buyer123",
+      beforeSubmit: async () => {
+        domEvents.push("reserve");
+        expect(domComposerReady).toBe(false);
+        return true;
+      },
+      onSubmitted: async (verified) => {
+        domEvents.push(`submitted:${verified}`);
+        return true;
+      },
+    });
+    expect(e2eResult.deliveryVerified).toBe(true);
+    expect(strayCookieClicks + strayModalClicks + straySidebarClicks).toBe(0);
+    expect(domEvents.slice(0, 5)).toEqual([
+      "reserve",
+      "scoped-accept-click",
+      "messages",
+      "type",
+      "enter",
+    ]);
+    expect(domEvents[domEvents.length - 1]).toBe("submitted:true");
+  });
+
+  test("fails closed when recipient or URL drifts after clicking Accept", async () => {
+    const driftedPage = makePage({
+      acceptRequest: true,
+      composerAvailable: false,
+      recipientAfterAccept: false,
+    });
+    await expect(
+      sendThreadsDmText(driftedPage, "Halo kak", {
+        threadUrl: "https://www.threads.com/messages/t/42",
+        username: "buyer123",
+        beforeSubmit: async () => true,
+        onSubmitted: async () => true,
+      }),
+    ).rejects.toMatchObject({ code: "THREADS_DM_SUBMIT_UNCERTAIN" });
+    expect(driftedPage.state.accepted).toBe(true);
+    expect(driftedPage.state.presses).toBe(0);
   });
 
   test("header discovery accepts only agreeing visible top-header links in active conversation pane", async () => {
@@ -792,33 +1271,37 @@ describe("Threads DM guards", () => {
             makeNode({ tag: "span", text: "Dec 12, 2026" }),
           ],
         }),
-        // Outer message list wrapper with flex-start must NOT leak onto unknown rows
+        // Outer message list wrapper with column-direction flex must NOT create
+        // or override direction evidence
         makeNode({
-          style: { justifyContent: "flex-start" },
+          style: { display: "flex", flexDirection: "column", justifyContent: "flex-start" },
           children: [
-            // Verified incoming bubble (direct parent flex-start)
+            // Verified incoming bubble (horizontal flex-start)
             makeNode({
-              style: { justifyContent: "flex-start" },
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
               children: [makeNode({ text: "Apa masih ada?" })],
             }),
             // Verified outgoing bubble; in the real Threads DOM the text
             // span carries no alignment of its own (live-probed).
             makeNode({
-              style: { justifyContent: "flex-end" },
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
               directText: "Masih ",
               children: [makeNode({ tag: "span", text: "kak" })],
             }),
             // Outgoing carrier wrapping leaf text plus a sibling nested flex-start timestamp
             makeNode({
-              style: { justifyContent: "flex-end" },
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
               children: [
                 makeNode({ text: "Bisa COD hari ini" }),
-                makeNode({ text: "10:31 AM", style: { justifyContent: "flex-start" } }),
+                makeNode({
+                  text: "10:31 AM",
+                  style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+                }),
               ],
             }),
-            // Unknown-direction row (neither leaf nor direct parent is flex-start/flex-end)
+            // Unknown-direction row (neither leaf nor direct parent is horizontal flex-start/flex-end)
             makeNode({
-              style: { justifyContent: "normal" },
+              style: { display: "block", justifyContent: "flex-end" },
               children: [
                 makeNode({
                   text: "Pesan arah tidak jelas",
@@ -868,6 +1351,170 @@ describe("Threads DM guards", () => {
     ]);
   });
 
+  test("fails closed on nested opposite-direction carriers, ignores column flex, retains non-leaf/media/top-band unknowns, and preserves carrier links", async () => {
+    const grid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 420, width: 760, height: 540 },
+      children: [
+        // Confirmed header chrome in top band (<140px from grid top) -> excluded
+        makeNode({
+          children: [
+            makeNode({
+              tag: "a",
+              attrs: { href: "/@buyer123" },
+              children: [
+                makeNode({
+                  tag: "img",
+                  attrs: { "aria-label": "Profile photo" },
+                  rect: { top: 90, left: 600, width: 40, height: 40 },
+                }),
+              ],
+              rect: { top: 90, left: 600, width: 40, height: 40 },
+            }),
+            makeNode({
+              text: "@buyer123",
+              rect: { top: 120, left: 650, width: 100, height: 20 },
+            }),
+            makeNode({
+              text: "View profile",
+              rect: { top: 145, left: 650, width: 100, height: 20 },
+            }),
+          ],
+        }),
+        // Unknown leaf in top band (<140px from grid top) OUTSIDE header chrome -> retained
+        makeNode({
+          text: "Pesan pertama di top band",
+          rect: { top: 110, left: 460, width: 220, height: 24 },
+        }),
+        // Nested opposite-direction horizontal carriers -> unknown (fail closed)
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              children: [makeNode({ text: "Konflik arah luar-dalam" })],
+            }),
+          ],
+        }),
+        // Reverse disagreement (outer flex-start, inner flex-end) -> unknown
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+              children: [makeNode({ text: "Konflik arah masuk-keluar" })],
+            }),
+          ],
+        }),
+        // Column-direction flex alone does NOT create verified direction -> unknown
+        makeNode({
+          style: { display: "flex", flexDirection: "column", justifyContent: "flex-end" },
+          children: [makeNode({ text: "Kolom saja bukan carrier" })],
+        }),
+        // Column-direction child inside horizontal flex carrier does NOT override carrier
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "column", justifyContent: "flex-start" },
+              children: [makeNode({ text: "Kolom di dalam row tetap outgoing" })],
+            }),
+          ],
+        }),
+        // row-reverse horizontal carrier flips main-start/main-end visually (flex-start -> right/outgoing)
+        makeNode({
+          style: { display: "flex", flexDirection: "row-reverse", justifyContent: "flex-start" },
+          children: [makeNode({ text: "Row reverse outgoing" })],
+        }),
+        // Carrier bubble that merely contains a link stays verified
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+          childNodes: [
+            "Cek katalog ",
+            makeNode({
+              tag: "a",
+              attrs: { href: "https://example.com/item" },
+              text: "di sini",
+            }),
+          ],
+        }),
+        // Non-leaf text block split by <br> outside any carrier -> retained unknown with full innerText
+        makeNode({
+          childNodes: ["Baris satu", makeNode({ tag: "br" }), "Baris dua"],
+          rect: { top: 340, left: 460, width: 200, height: 44 },
+        }),
+        // Non-leaf text block split by inline spans outside any carrier -> retained once
+        makeNode({
+          children: [
+            makeNode({ tag: "span", text: "Harga " }),
+            makeNode({ tag: "strong", text: "15jt" }),
+          ],
+          rect: { top: 390, left: 460, width: 200, height: 24 },
+        }),
+        // Standalone control buttons inside grid -> excluded
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({ tag: "button", text: "Block" }),
+            makeNode({ tag: "button", text: "Accept" }),
+          ],
+        }),
+        // Media-only bubbles (img with aria-label, video without aria-label, audio in labeled wrapper)
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({
+              tag: "img",
+              attrs: { "aria-label": "Foto unit motor" },
+              rect: { top: 430, left: 460, width: 180, height: 120 },
+            }),
+          ],
+        }),
+        makeNode({
+          children: [
+            makeNode({
+              tag: "video",
+              rect: { top: 560, left: 460, width: 180, height: 120 },
+            }),
+          ],
+        }),
+        makeNode({
+          attrs: { "aria-label": "Voice note" },
+          children: [
+            makeNode({
+              tag: "audio",
+              rect: { top: 690, left: 460, width: 180, height: 40 },
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const root = makeNode({ children: [grid] });
+    const rawRows = evalInDom(root, THREADS_DM_MESSAGES_JS);
+    expect(rawRows).toEqual([
+      { text: "Pesan pertama di top band", justify: "unknown" },
+      { text: "Konflik arah luar-dalam", justify: "unknown" },
+      { text: "Konflik arah masuk-keluar", justify: "unknown" },
+      { text: "Kolom saja bukan carrier", justify: "unknown" },
+      { text: "Kolom di dalam row tetap outgoing", justify: "flex-end" },
+      { text: "Row reverse outgoing", justify: "flex-end" },
+      { text: "Cek katalog di sini", justify: "flex-end" },
+      { text: "Baris satu\nBaris dua", justify: "unknown" },
+      { text: "Harga 15jt", justify: "unknown" },
+      { text: "Foto unit motor", justify: "unknown" },
+      { text: "[media]", justify: "unknown" },
+      { text: "Voice note", justify: "unknown" },
+    ]);
+
+    const mapped = await readThreadsDmMessages(makeDomPage(root), { username: "buyer123" });
+    expect(mapped[mapped.length - 1]).toMatchObject({
+      text: "Voice note",
+      isOutgoing: false,
+      directionVerified: false,
+    });
+  });
+
   test("polls briefly before returning empty when bubbles render slowly", async () => {
     let calls = 0;
     const page = {
@@ -906,6 +1553,7 @@ describe("ThreadsController DM guards", () => {
       reserveThreadsDm: jest.fn().mockReturnValue(true),
       updateThreadsDmAttempt: jest.fn().mockReturnValue(true),
       upsertThreadsDmThread: jest.fn().mockReturnValue("k42"),
+      getThreadsDmThreadByUsername: jest.fn().mockReturnValue(null),
       addThreadsDmMessage: jest.fn().mockReturnValue(1),
       getThreadsDmFollowupCandidates: jest.fn().mockReturnValue([]),
       bumpThreadsDmFollowup: jest.fn().mockReturnValue(true),
@@ -1024,7 +1672,8 @@ describe("ThreadsController DM guards", () => {
       url: "https://www.threads.com/messages",
       inbox: {
         rows: [{ href: "/messages/t/42", username: "buyer123", preview: "Masih ada kak" }],
-        empty: false,
+        emptyInbox: false,
+        emptyRequests: false,
       },
       rows: [{ text: "Masih ada kak", justify: "flex-end" }],
       recipientOk: true,
@@ -1065,7 +1714,8 @@ describe("ThreadsController DM guards", () => {
       url: "https://www.threads.com/messages",
       inbox: {
         rows: [{ href: "/messages/t/42", username: "buyer123", preview: "Apa masih ada?" }],
-        empty: false,
+        emptyInbox: false,
+        emptyRequests: false,
       },
       rows: [{ text: "Apa masih ada?", justify: "flex-start" }],
       recipientOk: true,
@@ -1096,9 +1746,17 @@ describe("ThreadsController DM guards", () => {
       res,
     );
 
+    const expectedMessageId = crypto
+      .createHash("sha1")
+      .update(
+        ["https://www.threads.com/messages/t/42", "in", "Apa masih ada?", 0].join("\0"),
+        "utf8",
+      )
+      .digest("hex")
+      .slice(0, 32);
     const expectedIncomingHash = crypto
       .createHash("sha256")
-      .update("Apa masih ada?", "utf8")
+      .update(`${expectedMessageId}\0Apa masih ada?`, "utf8")
       .digest("hex");
     expect(res.statusCode).toBe(200);
     expect(res.body.deliveryVerified).toBe(true);
@@ -1136,7 +1794,7 @@ describe("ThreadsController DM guards", () => {
     const crypto = require("node:crypto");
     const page = makePage({
       url: "https://www.threads.com/messages",
-      inbox: { rows: [], empty: true },
+      inbox: { rows: [], emptyInbox: true, emptyRequests: false },
       rows: [],
       recipientOk: true,
       appendOnEnter: true,

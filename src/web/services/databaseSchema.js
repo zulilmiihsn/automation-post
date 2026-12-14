@@ -240,6 +240,7 @@ function ensureSchema(db) {
 			followup_count INTEGER DEFAULT 0, followup_at DATETIME,
 			last_activity_at DATETIME,
 			status TEXT DEFAULT 'open',
+			source TEXT NOT NULL DEFAULT 'inbox',
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 		CREATE INDEX IF NOT EXISTS idx_threads_dm_threads_account ON threads_dm_threads(account_id, updated_at);
@@ -409,6 +410,10 @@ function ensureSchema(db) {
       .map((c) => c.name);
     if (!dmThreadCols.includes("last_activity_at"))
       db.exec("ALTER TABLE threads_dm_threads ADD COLUMN last_activity_at DATETIME");
+    if (!dmThreadCols.includes("source"))
+      db.exec("ALTER TABLE threads_dm_threads ADD COLUMN source TEXT NOT NULL DEFAULT 'inbox'");
+    db.exec("UPDATE threads_dm_threads SET last_direction = 'out' WHERE last_direction = 'bot'");
+    db.exec("UPDATE threads_dm_threads SET last_direction = 'in' WHERE last_direction = 'human'");
   } catch (_e) {}
 }
 

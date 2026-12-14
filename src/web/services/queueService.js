@@ -8,6 +8,8 @@ const Logger = require("../../utils/logger");
 const stripAnsi = (str) =>
   str.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, "");
 
+let externalBusy = false;
+
 function writeTitlesFile(titles) {
   const filePath = path.join(
     os.tmpdir(),
@@ -184,6 +186,11 @@ class JobQueue extends EventEmitter {
     const busyMode = this._getBusyMode();
     if (busyMode) {
       this.addLog(`SYSTEM: ${label} tidak dimulai; mode ${busyMode} masih berjalan.`);
+      return false;
+    }
+
+    if (externalBusy) {
+      this.addLog(`SYSTEM: ${label} tidak dimulai; operasi DM Threads sedang berjalan.`);
       return false;
     }
 
@@ -577,7 +584,10 @@ module.exports = {
   },
   getAllQueues: () => queues,
   getRunningModes,
-  isAnyRunning: () => getRunningModes().length > 0,
+  isAnyRunning: () => externalBusy || getRunningModes().length > 0,
+  setExternalBusy: (busy) => {
+    externalBusy = Boolean(busy);
+  },
   // Compatibility properties for backward compat with default root tests / generic imports
   startFullAutomation: (mode, accountId) =>
     module.exports.getQueue(mode).startFullAutomation(mode, accountId),

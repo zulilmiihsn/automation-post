@@ -17,14 +17,19 @@ export default function ThreadsDmPanel({ disabled = false }) {
   const [error, setError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
   const openRequestRef = useRef(0);
+  const threadsRequestRef = useRef(0);
   const activeKeyRef = useRef(null);
 
   const loadThreads = useCallback(async (id) => {
+    threadsRequestRef.current += 1;
+    const requestId = threadsRequestRef.current;
     if (!id) {
       setThreads([]);
       return;
     }
-    setThreads(await api.getThreadsDmThreads(id));
+    const rows = await api.getThreadsDmThreads(id);
+    if (threadsRequestRef.current !== requestId) return;
+    setThreads(rows);
   }, []);
 
   useEffect(() => {
@@ -100,7 +105,13 @@ export default function ThreadsDmPanel({ disabled = false }) {
   function handleFollowup() {
     run(async () => {
       const result = await api.runThreadsDmFollowup();
-      setNotice(`Follow-up DM Threads selesai: ${result.handled} percakapan.`);
+      setNotice(
+        `Follow-up DM Threads selesai: ${result.handled} percakapan.${
+          result.uncertain
+            ? " Ada follow-up yang belum terverifikasi; periksa kembali sebelum mengulang."
+            : ""
+        }`,
+      );
       await loadThreads(accountId);
       if (active) await openThread(active);
     });
@@ -235,9 +246,26 @@ export default function ThreadsDmPanel({ disabled = false }) {
               type="button"
               className={styles.threadItem}
               aria-pressed={active?.key === thread.key}
+              disabled={busy}
               onClick={() => openThread(thread)}
             >
               <span className={styles.threadUser}>@{thread.username}</span>
+              {thread.source === "requests" && (
+                <span
+                  style={{
+                    justifySelf: "start",
+                    fontSize: "0.68rem",
+                    fontWeight: 700,
+                    lineHeight: 1.4,
+                    padding: "1px 6px",
+                    border: "1px solid var(--border)",
+                    borderRadius: "999px",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  Request
+                </span>
+              )}
               <span className={styles.threadPreview}>{thread.last_message || "Tanpa pesan"}</span>
             </button>
           ))}

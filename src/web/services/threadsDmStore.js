@@ -36,13 +36,21 @@ function updateThreadsDmAttempt(accountId, threadUrl, incomingHash, status) {
   );
 }
 
-function upsertThreadsDmThread({ accountId, username, href = "", lastMessage = "" }) {
+function upsertThreadsDmThread({
+  accountId,
+  username,
+  href = "",
+  lastMessage = "",
+  source = "inbox",
+}) {
   const account = String(accountId);
   const url = normalizeThreadsDmThreadUrl(href);
   const identity = url?.match(/^https:\/\/www\.threads\.com\/messages\/t\/([A-Za-z0-9_-]+)$/);
   if (!identity || typeof username !== "string" || !username.trim())
     throw new Error("Identitas thread DM Threads tidak valid.");
   const message = String(lastMessage || "").slice(0, 500);
+  const cleanUsername = username.trim().slice(0, 100);
+  const cleanSource = source === "requests" ? "requests" : "inbox";
   return db
     .transaction(() => {
       const matches = db
@@ -54,22 +62,37 @@ function upsertThreadsDmThread({ accountId, username, href = "", lastMessage = "
         if (message)
           db.prepare(
             `UPDATE threads_dm_threads
-             SET last_message = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
-          ).run(message, existing.key);
+             SET last_message = ?, username = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+          ).run(message, cleanUsername, cleanSource, existing.key);
         else
           db.prepare(
-            "UPDATE threads_dm_threads SET updated_at = CURRENT_TIMESTAMP WHERE key = ?",
-          ).run(existing.key);
+            `UPDATE threads_dm_threads
+             SET username = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+          ).run(cleanUsername, cleanSource, existing.key);
         return existing.key;
       }
       const key = JSON.stringify([account, identity[1]]);
       db.prepare(
-        `INSERT INTO threads_dm_threads (key, account_id, username, href, last_message, updated_at)
-         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-      ).run(key, account, username.trim().slice(0, 100), url, message);
+        `INSERT INTO threads_dm_threads (key, account_id, username, href, last_message, source, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+      ).run(key, account, cleanUsername, url, message, cleanSource);
       return key;
     })
     .immediate();
+}
+
+function getThreadsDmThreadByUsername(accountId, username) {
+  if (!accountId || typeof username !== "string") return null;
+  const clean = username.trim().replace(/^@+/, "").trim().toLowerCase();
+  if (!clean) return null;
+  const row = db
+    .prepare(
+      `SELECT * FROM threads_dm_threads
+       WHERE account_id = ? AND lower(ltrim(trim(username), '@')) = ?
+       ORDER BY updated_at DESC LIMIT 1`,
+    )
+    .get(String(accountId), clean);
+  return row || null;
 }
 
 function listThreadsDmThreads({ accountId = null, limit = 50 } = {}) {
@@ -170,7 +193,13 @@ function getThreadsDmFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 
          AND last_direction = 'out'
          AND last_verified = 1
          AND followup_count < ?
-         AND COALESCE(followup_at, last_activity_at, updated_at) <= datetime('now', ?)
+         AND (CASE
+           WHEN followup_at IS NOT NULL AND last_activity_at IS NOT NULL
+             THEN MAX(followup_at, last_activity_at)
+           WHEN followup_at IS NOT NULL THEN followup_at
+           WHEN last_activity_at IS NOT NULL THEN last_activity_at
+           ELSE updated_at
+         END) <= datetime('now', ?)
        ORDER BY updated_at ASC LIMIT ?`,
     )
     .all(clamp(maxFollowups, 2, 1, 10), `-${clamp(days, 2, 1, 30)} days`, clamp(limit, 3, 1, 20));
@@ -190,6 +219,7 @@ module.exports = {
   bumpThreadsDmFollowup,
   getThreadsDmFollowupCandidates,
   getThreadsDmMessages,
+  getThreadsDmThreadByUsername,
   listThreadsDmThreads,
   reserveThreadsDm,
   updateThreadsDmAttempt,
