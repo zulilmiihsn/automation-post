@@ -206,15 +206,6 @@ const THREADS_DM_MESSAGES_JS = `
     if (!tail) return true;
     return isTimestampOnly(tail);
   };
-  const hasDirectMeaningfulText = (node) =>
-    Boolean(
-      node &&
-        [...(node.childNodes || [])].some((child) => {
-          if (!child || child.nodeType !== 3) return false;
-          const txt = String(child.textContent || '').trim();
-          return Boolean(txt && !isTimestampOnly(txt) && !isHeaderChrome(node, txt));
-        }),
-    );
   const isStandaloneReadReceipt = (
     el,
     text,
@@ -278,7 +269,7 @@ const THREADS_DM_MESSAGES_JS = `
       if (!inspectChildren || childList.length === 0) {
         return selfBoxRight();
       }
-      if (hasDirectMeaningfulText(node) && !selfBoxRight()) {
+      if (hasMeaningfulDirectText(node) && !selfBoxRight()) {
         return false;
       }
       return childList.every((child) =>
@@ -326,11 +317,14 @@ const THREADS_DM_MESSAGES_JS = `
     return check(rootEl);
   };
   const hasMeaningfulDirectText = (el) =>
-    [...(el.childNodes || [])].some((n) => {
-      if (!n || n.nodeType !== 3) return false;
-      const txt = String(n.textContent || '').trim();
-      return Boolean(txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt));
-    });
+    Boolean(
+      el &&
+        [...(el.childNodes || [])].some((n) => {
+          if (!n || n.nodeType !== 3) return false;
+          const txt = String(n.textContent || '').trim();
+          return Boolean(txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt));
+        }),
+    );
   const directTextOf = (el) => {
     const segments = [];
     let current = '';
