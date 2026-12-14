@@ -187,6 +187,12 @@ const THREADS_DM_MESSAGES_JS = `
     ];
     return patterns.some((re) => re.test(normalized));
   };
+  // Read receipts render as bubble-like status text ("Seen") under the last
+  // outgoing message; they are chrome, not message rows.
+  const isStatusOnly = (text) =>
+    /^(seen|delivered|read|dilihat|terkirim|dibaca)$/i.test(
+      String(text || '').replace(/\\s+/g, ' ').trim(),
+    );
   const carrierDirection = (el) => {
     if (!el || typeof getComputedStyle !== 'function') return null;
     const style = getComputedStyle(el);
@@ -208,12 +214,12 @@ const THREADS_DM_MESSAGES_JS = `
       const nodes = el.childNodes && el.childNodes.length ? [...el.childNodes] : [];
       if (!nodes.length && !el.children.length) {
         const txt = (el.innerText || '').trim();
-        return Boolean(txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt));
+        return Boolean(txt && !isTimestampOnly(txt) && !isStatusOnly(txt) && !isHeaderChrome(el, txt));
       }
       for (const child of nodes) {
         if (child && child.nodeType === 3) {
           const txt = String(child.textContent || '').trim();
-          if (txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt)) return true;
+          if (txt && !isTimestampOnly(txt) && !isStatusOnly(txt) && !isHeaderChrome(el, txt)) return true;
         } else if (child && typeof child === 'object' && child.tagName) {
           if (check(child)) return true;
         }
@@ -226,7 +232,7 @@ const THREADS_DM_MESSAGES_JS = `
     [...(el.childNodes || [])].some((n) => {
       if (!n || n.nodeType !== 3) return false;
       const txt = String(n.textContent || '').trim();
-      return Boolean(txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt));
+      return Boolean(txt && !isTimestampOnly(txt) && !isStatusOnly(txt) && !isHeaderChrome(el, txt));
     });
   const directTextOf = (el) => {
     const segments = [];
@@ -244,7 +250,7 @@ const THREADS_DM_MESSAGES_JS = `
       .join('\\n')
       .split('\\n')
       .map((line) => line.trim())
-      .filter((line) => line && !isTimestampOnly(line) && !isHeaderChrome(el, line))
+      .filter((line) => line && !isTimestampOnly(line) && !isStatusOnly(line) && !isHeaderChrome(el, line))
       .join('\\n')
       .slice(0, 2000);
   };
@@ -320,7 +326,7 @@ const THREADS_DM_MESSAGES_JS = `
     if (!visible(el) || isUiChromeControl(el)) return false;
     if (!carrierDirection(el)) return false;
     const text = (el.innerText || '').trim();
-    if (!text || isTimestampOnly(text) || isHeaderChrome(el, text)) return false;
+    if (!text || isTimestampOnly(text) || isStatusOnly(text) || isHeaderChrome(el, text)) return false;
     return hasNonChromeText(el);
   });
   const carriers = flexEls.filter((el) => !flexEls.some((o) => o !== el && el.contains(o)));
@@ -354,7 +360,7 @@ const THREADS_DM_MESSAGES_JS = `
       (el.innerText || '')
         .split('\\n')
         .map((line) => line.trim())
-        .filter((line) => line && !isTimestampOnly(line))
+        .filter((line) => line && !isTimestampOnly(line) && !isStatusOnly(line))
         .join('\\n'),
       el,
     ).slice(0, 2000);
@@ -375,7 +381,7 @@ const THREADS_DM_MESSAGES_JS = `
     if (unknownTextEls.some((u) => u.contains(el))) continue;
     if (el.children.length === 0) {
       const text = (el.innerText || '').trim();
-      if (!text || isTimestampOnly(text) || isHeaderChrome(el, text)) continue;
+      if (!text || isTimestampOnly(text) || isStatusOnly(text) || isHeaderChrome(el, text)) continue;
       unknownTextEls.push(el);
       rows.push({ text: text.slice(0, 2000), justify: 'unknown', _o: order.get(el) });
       continue;
@@ -405,7 +411,7 @@ const THREADS_DM_MESSAGES_JS = `
     for (const node of el.childNodes || []) {
       if (node && node.nodeType === 3) {
         const txt = String(node.textContent || '').trim();
-        if (txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt)) {
+        if (txt && !isTimestampOnly(txt) && !isStatusOnly(txt) && !isHeaderChrome(el, txt)) {
           if (lastPrecedingCarrierMaxOrder < 0) seenMeaningfulBeforeCarrier = true;
         }
       } else if (node && typeof node === 'object' && node.tagName) {
@@ -467,6 +473,26 @@ const THREADS_DM_MESSAGES_JS = `
   }
   rows.sort((a, b) => a._o - b._o);
   return rows.map(({ text, justify }) => ({ text, justify }));
+})()
+`;
+
+// Long threads virtualize: newest bubbles render only near the bottom, so
+// reads scroll the active conversation pane to the end first.
+const THREADS_DM_SCROLL_BOTTOM_JS = `
+(() => {
+  /*THREADS_DM_SCROLL_BOTTOM*/
+  ${THREADS_DM_ACTIVE_GRID_JS}
+  const { grid } = selectActiveGrid();
+  if (!grid) return false;
+  let cur = grid;
+  while (cur && cur !== document.body) {
+    if (cur.scrollHeight > cur.clientHeight + 4) {
+      cur.scrollTop = cur.scrollHeight;
+      return true;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
 })()
 `;
 
@@ -931,7 +957,10 @@ async function readThreadsDmMessages(page, { threadUrl = null, username = "", lo
       : `${THREADS_DM_BASE_URL}/new`;
   }
   // Bubbles paint after the grid frame; poll briefly so a slow render is
-  // not mistaken for an empty conversation.
+  // not mistaken for an empty conversation. Scroll first: long threads
+  // virtualize and only render the newest bubbles near the bottom.
+  await page.evaluate(THREADS_DM_SCROLL_BOTTOM_JS).catch(() => {});
+  await page.waitForTimeout(900);
   let rows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
   for (let attempt = 0; attempt < 6 && !rows.length; attempt += 1) {
     await page.waitForTimeout(1000);
@@ -1083,6 +1112,8 @@ async function sendThreadsDmText(
     // Snapshot messages after any Accept and before typing so post-send
     // verification proves a NEW outgoing bubble appeared rather than matching
     // an older identical bubble.
+    await page.evaluate(THREADS_DM_SCROLL_BOTTOM_JS).catch(() => {});
+    await page.waitForTimeout(500);
     const rawBefore = await page.evaluate(THREADS_DM_MESSAGES_JS);
     const beforeRows = Array.isArray(rawBefore) ? rawBefore.map((row) => ({ ...row })) : [];
 
@@ -1127,6 +1158,7 @@ async function sendThreadsDmText(
           verifiedMessageId = null;
           break;
         }
+        await page.evaluate(THREADS_DM_SCROLL_BOTTOM_JS).catch(() => {});
         const rawAfter = await page.evaluate(THREADS_DM_MESSAGES_JS);
         const afterRows = Array.isArray(rawAfter) ? rawAfter : [];
         const { messages: afterMessages } = mapMessageRows(afterRows, observedUrl);
@@ -1185,6 +1217,7 @@ module.exports = {
   THREADS_DM_HEADER_JS,
   THREADS_DM_INBOX_JS,
   THREADS_DM_MESSAGES_JS,
+  THREADS_DM_SCROLL_BOTTOM_JS,
   THREADS_DM_FIND_ACCEPT_JS,
   THREADS_DM_CLICK_ACCEPT_JS,
   assertThreadsDmRecipient,
