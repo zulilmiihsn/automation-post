@@ -778,7 +778,7 @@ class ThreadsController {
           log: dmLogger,
         });
         const last = before[before.length - 1];
-        if (last && last.isOutgoing && last.text === text)
+        if (last && (last.isOutgoing || !last.directionVerified) && last.text === text)
           return { skipped: "Pesan yang sama sudah terverifikasi terkirim pada percakapan ini." };
         const isReplyingToVerifiedIncoming = Boolean(
           last && last.directionVerified && last.messageId && !last.isOutgoing,
@@ -788,7 +788,8 @@ class ThreadsController {
         const attemptHash = isReplyingToVerifiedIncoming
           ? hashText(`${last.messageId}\0${last.text}`)
           : hashText(`new\0${username}\0${last?.messageId || ""}\0${text}`);
-        const guardHash = hashText(`u\0${username}\0${last?.text || ""}\0${text}`);
+        const lastCount = last ? before.filter((item) => item.text === last.text).length : 0;
+        const guardHash = hashText(`u\0${username}\0${last?.text || ""}\0${lastCount}\0${text}`);
         if (
           safeHasThreadsDmAttempt(account.id, guardHash) ||
           (!isReplyingToVerifiedIncoming && safeHasThreadsDmAttempt(account.id, attemptHash))
@@ -812,7 +813,13 @@ class ThreadsController {
               }
               const current = await readThreadsDmMessages(page, { username });
               const latest = current[current.length - 1];
-              if (latest && latest.isOutgoing && latest.text === text) return false;
+              if (
+                latest &&
+                (latest.isOutgoing || !latest.directionVerified) &&
+                latest.text === text
+              ) {
+                return false;
+              }
               if (
                 isReplyingToVerifiedIncoming &&
                 (!latest || latest.messageId !== last.messageId || latest.text !== last.text)
@@ -831,7 +838,15 @@ class ThreadsController {
                 attemptHash,
               );
               if (!reservedPrimary) return false;
-              const reservedGuard = DataService.reserveThreadsDm(account.id, attemptUrl, guardHash);
+              let reservedGuard = false;
+              try {
+                reservedGuard = Boolean(
+                  DataService.reserveThreadsDm(account.id, attemptUrl, guardHash),
+                );
+              } catch (error) {
+                safeDeleteThreadsDmAttempt(account.id, attemptUrl, attemptHash);
+                throw error;
+              }
               if (!reservedGuard) {
                 safeDeleteThreadsDmAttempt(account.id, attemptUrl, attemptHash);
                 return false;

@@ -99,7 +99,11 @@ export default function ThreadsDmPanel({ disabled = false }) {
     run(async () => {
       const result = await api.syncThreadsDm();
       setNotice(`Sinkron selesai: ${result.threads} thread, ${result.messages} pesan.`);
-      await loadThreads(accountId);
+      const rows = await loadThreads(accountId);
+      if (active) {
+        const fresh = rows.find((item) => item.key === active.key) || active;
+        await openThread(fresh);
+      }
     });
   }
 

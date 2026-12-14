@@ -175,22 +175,26 @@ const THREADS_DM_MESSAGES_JS = `
     return false;
   };
   const isTimestampOnly = (text) => {
-    const normalized = String(text || '').replace(/\\s+/g, ' ').trim();
-    if (!normalized || normalized.length > 48) return false;
+    const normalized = String(text || '')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .replace(/^(?:at|on|pada)\\s+/i, '');
+    if (!normalized || normalized.length > 56) return false;
     const patterns = [
       /^\\d{1,2}:\\d{2}(?:\\s*[ap]m)?$/i,
-      /^(?:today|yesterday|hari ini|kemarin|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|sen(?:in)?|sel(?:asa)?|rab(?:u)?|kam(?:is)?|jum(?:at)?|sab(?:tu)?|min(?:ggu)?)(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
-      /^\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
-      /^(?:just now|baru saja|\\d+\\s*(?:s|sec|secs|second|seconds|detik|m|min|mins|minute|minutes|menit|h|hr|hrs|hour|hours|jam|d|day|days|hari|w|wk|wks|week|weeks|minggu)(?:\\s+(?:ago|lalu))?)$/i,
-      /^(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)\\s+\\d{1,2}(?:,\\s*\\d{4})?(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
-      /^\\d{1,2}\\s+(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)(?:\\s+\\d{4})?(?:[,\\s·•-]+\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^(?:today|yesterday|hari ini|kemarin|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|sen(?:in)?|sel(?:asa)?|rab(?:u)?|kam(?:is)?|jum(?:at)?|sab(?:tu)?|min(?:ggu)?)(?:(?:[,\\s·•-]+|\\s+(?:at|pada)\\s+)\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}(?:(?:[,\\s·•-]+|\\s+(?:at|pada)\\s+)\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^(?:just now|baru saja|\\d+\\s*(?:s|sec|secs|second|seconds|detik|m|min|mins|minute|minutes|menit|h|hr|hrs|hour|hours|jam|d|day|days|hari|w|wk|wks|week|weeks|minggu|mo|mos|month|months|bulan|y|yr|yrs|year|years|tahun)(?:\\s+(?:ago|lalu))?)$/i,
+      /^(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)\\s+\\d{1,2}(?:,\\s*\\d{4})?(?:(?:[,\\s·•-]+|\\s+(?:at|pada)\\s+)\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
+      /^\\d{1,2}\\s+(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)(?:\\s+\\d{4})?(?:(?:[,\\s·•-]+|\\s+(?:at|pada)\\s+)\\d{1,2}:\\d{2}(?:\\s*[ap]m)?)?$/i,
     ];
     return patterns.some((re) => re.test(normalized));
   };
   // Read receipts render as standalone status text ("Seen", "Seen 2d ago",
-  // "Delivered") on the outgoing/right side of the active grid. Never drop
-  // incoming (flex-start) bubbles, left-aligned unknown rows, or lines inside
-  // multi-line messages that happen to contain status words like "Terkirim".
+  // "Seen at 10:30 AM", "Delivered") on the outgoing/right side of the active
+  // grid and are stripped only when trailing immediately after an outgoing
+  // (flex-end) message. Incoming bubbles, left-aligned unknown rows, mid-thread
+  // outgoing replies, and multi-line messages remain intact.
   const STATUS_RECEIPT_RE =
     /^(?:seen|delivered|read|dilihat|terkirim|dibaca)(?:\\s+(.+))?$/i;
   const isReadReceiptText = (text) => {
@@ -207,11 +211,15 @@ const THREADS_DM_MESSAGES_JS = `
     if (!isReadReceiptText(text)) return false;
     const r = el.getBoundingClientRect();
     const gridMidX = gridRect.left + gridRect.width / 2;
-    const centerX = r.left + r.width / 2;
     if (justify === 'flex-end') {
-      return centerX >= gridMidX - 1;
+      // Classic Windows scrollbars shrink row width by ~15-17px, shifting
+      // centerX slightly left of gridMidX; flex-end already proves right side.
+      return r.right >= gridMidX;
     }
-    return centerX > gridMidX;
+    const style = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+    const align = String(style?.textAlign || '').toLowerCase();
+    if ((align === 'right' || align === 'end') && r.right >= gridMidX) return true;
+    return r.left + r.width / 2 > gridMidX;
   };
   const carrierDirection = (el) => {
     if (!el || typeof getComputedStyle !== 'function') return null;
@@ -349,7 +357,6 @@ const THREADS_DM_MESSAGES_JS = `
     if (!text || isTimestampOnly(text) || isHeaderChrome(el, text)) return false;
     return hasNonChromeText(el);
   });
-  const carriers = flexEls.filter((el) => !flexEls.some((o) => o !== el && el.contains(o)));
   const resolveCarrierJustify = (el) => {
     const ownDir = carrierDirection(el);
     if (!ownDir) return 'unknown';
@@ -375,24 +382,65 @@ const THREADS_DM_MESSAGES_JS = `
     }
     return out;
   };
-  const cleanText = (el) =>
-    stripEdgeTimestamps(
-      (el.innerText || '')
+  const cleanText = (el, excludedEls = null) => {
+    const readText = (node) => {
+      if (!node) return '';
+      if (excludedEls && excludedEls.includes(node)) return '';
+      if (node.nodeType === 3) return String(node.textContent || '');
+      if (node.tagName === 'BR') return '\\n';
+      if (excludedEls && excludedEls.some((ex) => node.contains(ex))) {
+        const parts = [];
+        for (const child of node.childNodes || []) {
+          const chunk = readText(child);
+          if (chunk) parts.push(chunk);
+        }
+        return parts.join('\\n');
+      }
+      return String(node.innerText || '');
+    };
+    return stripEdgeTimestamps(
+      readText(el)
         .split('\\n')
         .map((line) => line.trim())
         .filter((line) => line && !isTimestampOnly(line))
         .join('\\n'),
       el,
     ).slice(0, 2000);
+  };
+  // Identify standalone flex-end read-receipt nodes BEFORE computing carriers
+  // so a nested receipt inside an outgoing wrapper never steals carrier status
+  // and demotes the real message bubble to 'unknown'.
+  const receiptFlexEls = flexEls.filter((el) => {
+    const txt = cleanText(el);
+    return Boolean(txt && isStandaloneReadReceipt(el, txt, resolveCarrierJustify(el)));
+  });
+  const messageFlexEls = flexEls.filter((el) => !receiptFlexEls.includes(el));
+  const carriers = messageFlexEls.filter(
+    (el) => !messageFlexEls.some((o) => o !== el && el.contains(o)),
+  );
   const rows = [];
   for (const el of carriers) {
-    const text = cleanText(el);
+    const text = cleanText(el, receiptFlexEls);
     if (!text) continue;
     const justify = resolveCarrierJustify(el);
-    if (isStandaloneReadReceipt(el, text, justify)) continue;
     rows.push({
       text,
       justify,
+      _receipt: isStandaloneReadReceipt(el, text, justify),
+      _o: order.get(el),
+    });
+  }
+  const leafReceiptFlexEls = receiptFlexEls.filter(
+    (el) => !receiptFlexEls.some((o) => o !== el && el.contains(o)),
+  );
+  for (const el of leafReceiptFlexEls) {
+    const text = cleanText(el);
+    if (!text) continue;
+    const justify = resolveCarrierJustify(el);
+    rows.push({
+      text,
+      justify,
+      _receipt: true,
       _o: order.get(el),
     });
   }
@@ -400,13 +448,18 @@ const THREADS_DM_MESSAGES_JS = `
   for (const el of all) {
     if (!visible(el) || isUiChromeControl(el)) continue;
     if (carriers.some((c) => c.contains(el) || el.contains(c))) continue;
+    if (receiptFlexEls.some((r) => r.contains(el) || el.contains(r))) continue;
     if (unknownTextEls.some((u) => u.contains(el))) continue;
     if (el.children.length === 0) {
       const text = (el.innerText || '').trim();
       if (!text || isTimestampOnly(text) || isHeaderChrome(el, text)) continue;
       unknownTextEls.push(el);
-      if (isStandaloneReadReceipt(el, text, 'unknown')) continue;
-      rows.push({ text: text.slice(0, 2000), justify: 'unknown', _o: order.get(el) });
+      rows.push({
+        text: text.slice(0, 2000),
+        justify: 'unknown',
+        _receipt: isStandaloneReadReceipt(el, text, 'unknown'),
+        _o: order.get(el),
+      });
       continue;
     }
     const onlyInlineDescendants = [...el.querySelectorAll('*')].every((d) =>
@@ -414,23 +467,27 @@ const THREADS_DM_MESSAGES_JS = `
     );
     if (!hasMeaningfulDirectText(el) && !onlyInlineDescendants) continue;
     if (!hasNonChromeText(el)) continue;
-    const text = cleanText(el);
+    const text = cleanText(el, receiptFlexEls);
     if (!text || isTimestampOnly(text) || isHeaderChrome(el, text)) continue;
     unknownTextEls.push(el);
-    if (isStandaloneReadReceipt(el, text, 'unknown')) continue;
-    rows.push({ text, justify: 'unknown', _o: order.get(el) });
+    rows.push({
+      text,
+      justify: 'unknown',
+      _receipt: isStandaloneReadReceipt(el, text, 'unknown'),
+      _o: order.get(el),
+    });
   }
   // Retain direct text on containers that also wrap a nested horizontal-flex
   // carrier (which otherwise skips the container above).
   for (const el of all) {
     if (!visible(el) || isUiChromeControl(el)) continue;
     if (carriers.some((c) => c.contains(el))) continue;
+    if (receiptFlexEls.some((r) => r.contains(el))) continue;
     if (!carriers.some((c) => el.contains(c))) continue;
     if (unknownTextEls.some((u) => u.contains(el))) continue;
     const text = directTextOf(el);
     if (!text) continue;
     const justify = resolveCarrierJustify(el);
-    if (isStandaloneReadReceipt(el, text, justify)) continue;
     let orderIdx = order.get(el);
     let seenMeaningfulBeforeCarrier = false;
     let lastPrecedingCarrierMaxOrder = -1;
@@ -458,12 +515,14 @@ const THREADS_DM_MESSAGES_JS = `
     rows.push({
       text,
       justify,
+      _receipt: isStandaloneReadReceipt(el, text, justify),
       _o: orderIdx,
     });
   }
   const mediaEls = all.filter((el) => {
     if (!MEDIA_TAGS.has(el.tagName) || !visible(el) || isExcludedMedia(el)) return false;
     if (carriers.some((c) => c.contains(el))) return false;
+    if (receiptFlexEls.some((r) => r.contains(el))) return false;
     if (unknownTextEls.some((u) => u.contains(el))) return false;
     return true;
   });
@@ -494,11 +553,23 @@ const THREADS_DM_MESSAGES_JS = `
     rows.push({
       text: resolveMediaLabel(mediaEl),
       justify: 'unknown',
+      _receipt: false,
       _o: order.get(mediaEl),
     });
   }
   rows.sort((a, b) => a._o - b._o);
-  return rows.map(({ text, justify }) => ({ text, justify }));
+  // Strip standalone read-receipt rows ONLY from the trailing end of the
+  // conversation and ONLY when preceded by an outgoing (flex-end) message,
+  // so real mid-thread replies or outgoing replies to a buyer ("Terkirim")
+  // are never dropped.
+  let end = rows.length;
+  while (end > 0 && rows[end - 1]._receipt) {
+    end -= 1;
+  }
+  const hasTrailingReceipts = end < rows.length;
+  const precededByOutgoing = end > 0 && rows[end - 1].justify === 'flex-end';
+  const finalRows = hasTrailingReceipts && precededByOutgoing ? rows.slice(0, end) : rows;
+  return finalRows.map(({ text, justify }) => ({ text, justify }));
 })()
 `;
 
@@ -524,28 +595,23 @@ const THREADS_DM_SCROLL_BOTTOM_JS = `
     const oy = String(style.overflowY || style.overflow || '').toLowerCase();
     return oy === 'auto' || oy === 'scroll' || oy === 'overlay';
   };
-  const depthOf = (el) => {
-    let d = 0;
-    let cur = el;
-    while (cur && cur !== grid && d < 64) {
-      cur = cur.parentElement;
-      d += 1;
-    }
-    return d;
-  };
-  const descendants = [...grid.querySelectorAll('*')].filter(isScrollableY);
+  const gridRect = grid.getBoundingClientRect();
+  const minHeight = Math.min(200, (gridRect.height || 0) * 0.4);
+  const inGrid = [grid, ...grid.querySelectorAll('*')].filter(
+    (el) => isScrollableY(el) && (Number(el.clientHeight) || 0) >= minHeight,
+  );
   let target = null;
-  if (descendants.length > 0) {
-    target = descendants.reduce((best, candidate) => {
-      const bestDepth = depthOf(best);
-      const candDepth = depthOf(candidate);
-      if (candDepth !== bestDepth) return candDepth > bestDepth ? candidate : best;
+  if (inGrid.length > 0) {
+    target = inGrid.reduce((best, candidate) => {
       const bestRange = (Number(best.scrollHeight) || 0) - (Number(best.clientHeight) || 0);
       const candRange = (Number(candidate.scrollHeight) || 0) - (Number(candidate.clientHeight) || 0);
-      return candRange > bestRange ? candidate : best;
+      if (candRange !== bestRange) return candRange > bestRange ? candidate : best;
+      return (Number(candidate.clientHeight) || 0) > (Number(best.clientHeight) || 0)
+        ? candidate
+        : best;
     });
   } else {
-    let cur = grid;
+    let cur = grid.parentElement;
     while (cur && cur !== document.body && cur !== document.documentElement) {
       if (isScrollableY(cur)) {
         target = cur;
@@ -1013,13 +1079,24 @@ async function scrollDmToBottom(page) {
   try {
     const res = await page.evaluate(THREADS_DM_SCROLL_BOTTOM_JS);
     if (res && typeof res === "object" && typeof res.scrollable === "boolean") {
-      return { scrollable: res.scrollable, atBottom: Boolean(res.atBottom) };
+      return { ok: true, scrollable: res.scrollable, atBottom: Boolean(res.atBottom) };
     }
+    return { ok: true, scrollable: false, atBottom: true };
   } catch (_error) {
-    // Non-fatal here; callers with requireBottom still see whether a real
-    // scrollable container confirmed bottom.
+    // Fail closed so requireBottom: true never treats an evaluation error as
+    // a confirmed bottom scroll.
+    return { ok: false, scrollable: true, atBottom: false };
   }
-  return { scrollable: false, atBottom: true };
+}
+
+function sameMessageTail(first, second) {
+  if (!Array.isArray(first) || !Array.isArray(second) || first.length !== second.length) {
+    return false;
+  }
+  if (first.length === 0) return true;
+  const lastA = first[first.length - 1];
+  const lastB = second[second.length - 1];
+  return lastA?.text === lastB?.text && lastA?.justify === lastB?.justify;
 }
 
 /**
@@ -1047,37 +1124,40 @@ async function readThreadsDmMessages(
       ? `${THREADS_DM_BASE_URL}/new/@${expected}`
       : `${THREADS_DM_BASE_URL}/new`;
   }
-  // Bubbles paint after the grid frame and long threads virtualize; interleave
-  // scroll-to-bottom with message reads so late-mounting grids and lazy scroll
-  // heights settle before returning.
-  let scrollState = { scrollable: false, atBottom: true };
+  // Bubbles paint after the grid frame and long threads virtualize; always
+  // re-check scroll state AFTER rows mount and require two matching bottom
+  // reads before treating a scrollable thread as settled.
+  let scrollState = { ok: true, scrollable: false, atBottom: true };
   let rows = [];
-  for (let round = 0; round < 4; round += 1) {
+  let settled = false;
+  for (let round = 0; round < 7; round += 1) {
     scrollState = await scrollDmToBottom(page);
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(round < 4 ? 400 : 1000);
     rows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
-    if (rows.length > 0) {
-      if (!scrollState.scrollable) break;
-      if (scrollState.atBottom) {
-        const confirmScroll = await scrollDmToBottom(page);
-        scrollState = confirmScroll;
-        if (confirmScroll.atBottom) {
-          const confirmedRows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
-          if (confirmedRows.length === rows.length) {
-            rows = confirmedRows;
-            break;
-          }
-          rows = confirmedRows;
-        }
-      }
+    if (!rows.length) continue;
+    const postMountScroll = await scrollDmToBottom(page);
+    scrollState = postMountScroll;
+    if (!postMountScroll.ok) continue;
+    if (!postMountScroll.scrollable) {
+      settled = true;
+      break;
     }
+    if (!postMountScroll.atBottom) continue;
+    await page.waitForTimeout(250);
+    const confirmedRows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
+    const confirmScroll = await scrollDmToBottom(page);
+    scrollState = confirmScroll;
+    if (confirmScroll.ok && confirmScroll.atBottom && sameMessageTail(rows, confirmedRows)) {
+      rows = confirmedRows;
+      settled = true;
+      break;
+    }
+    rows = confirmedRows;
   }
-  for (let attempt = 0; attempt < 3 && !rows.length; attempt += 1) {
-    await page.waitForTimeout(1000);
-    scrollState = await scrollDmToBottom(page);
-    rows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
-  }
-  if (requireBottom && scrollState.scrollable && !scrollState.atBottom) {
+  if (
+    requireBottom &&
+    (!scrollState.ok || (scrollState.scrollable && (!scrollState.atBottom || !settled)))
+  ) {
     throw createCodedError("THREADS_DM_SCROLL_NOT_BOTTOM");
   }
   const { messages, verified } = mapMessageRows(rows, effectiveUrl);
