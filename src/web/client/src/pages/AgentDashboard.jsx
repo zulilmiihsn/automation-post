@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useAutomationStatus } from "../hooks/useAutomationStatus";
 import ThreadsDashboard from "./ThreadsDashboard";
 import InstagramDashboard from "./InstagramDashboard";
+import XDashboard from "./XDashboard";
 import FacebookAgentPanel from "./FacebookAgentPanel";
-import { FacebookIcon, InstagramIcon, ThreadsIcon } from "../components/ui/BrandIcons";
+import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
 import styles from "./ThreadsDashboard.module.css";
 
 export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
@@ -32,9 +33,12 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
           <button
             type="button"
             aria-pressed={platform === "instagram"}
-            onClick={() => setPlatform("instagram")}
+            onClick={() => selectPlatform("instagram")}
           >
             <InstagramIcon size={15} /> Instagram
+          </button>
+          <button type="button" aria-pressed={platform === "x"} onClick={() => selectPlatform("x")}>
+            <XIcon size={15} /> X
           </button>
           <button
             type="button"
@@ -54,6 +58,9 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
       </div>
       <div className={styles.platformPane} hidden={platform !== "instagram"}>
         <InstagramDashboard automation={automation} />
+      </div>
+      <div className={styles.platformPane} hidden={platform !== "x"}>
+        <XDashboard automation={automation} />
       </div>
       {facebookOpened && (
         <div className={styles.platformPane} hidden={platform !== "facebook"}>

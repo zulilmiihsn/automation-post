@@ -34,7 +34,7 @@ const TAB_INFO = {
   agent: {
     title: "AI Agent",
     subtitle:
-      "Ruang kerja Facebook, Threads, dan Instagram dengan akun, kontrol, dan hasil terpisah.",
+      "Ruang kerja Facebook, Threads, Instagram, dan X dengan akun, kontrol, dan hasil terpisah.",
   },
   chat: {
     title: "Balas Chat",

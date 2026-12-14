@@ -5,6 +5,7 @@ const dataDir = path.join(rootDir, "data");
 const profilesDir = path.join(rootDir, "profiles");
 const threadsProfilesDir = path.join(profilesDir, "threads_accounts");
 const instagramProfilesDir = path.join(profilesDir, "instagram_accounts");
+const xProfilesDir = path.join(profilesDir, "x_accounts");
 const accountsFile = path.join(dataDir, "accounts.json");
 const listingsFile = path.join(dataDir, "listings.json");
 // `profiles/threads` is the legacy single-profile location. Keep both names
@@ -14,6 +15,7 @@ const reservedProfileDirs = new Set([
   "threads",
   "threads_accounts",
   "instagram_accounts",
+  "x_accounts",
 ]);
 
 function isReservedProfile(profilePath = "") {
@@ -28,6 +30,7 @@ module.exports = {
   profilesDir,
   threadsProfilesDir,
   instagramProfilesDir,
+  xProfilesDir,
   accountsFile,
   listingsFile,
   reservedProfileDirs,

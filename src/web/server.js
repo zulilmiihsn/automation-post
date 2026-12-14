@@ -22,6 +22,7 @@ server.listen(PORT, HOST, () => {
   try {
     const DataService = require("./services/dataService");
     DataService.interruptThreadsSearches();
+    DataService.interruptXSearches();
     require("./services/threadsInteractionStore").interruptInteractions();
     const stale = DataService.clearStaleQueues();
     if (stale.length > 0) {
@@ -50,6 +51,7 @@ server.listen(PORT, HOST, () => {
     scheduler.start();
     require("../services/threadsScheduler").start();
     require("../services/instagramScheduler").start();
+    require("../services/xScheduler").start();
   } catch (err) {
     console.error("[Scheduler] Failed to start:", err.message);
   }

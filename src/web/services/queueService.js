@@ -454,6 +454,47 @@ class JobQueue extends EventEmitter {
     );
   }
 
+  startX({
+    limit = 1,
+    listingIds = [],
+    accountId = null,
+    profileDir = null,
+    accountName = "",
+    headless = false,
+    dryRun = false,
+    force = false,
+    scheduleId = null,
+  } = {}) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 1, 10));
+    const args = [`--limit=${safeLimit}`];
+    if (accountId) args.push(`--account-id=${accountId}`);
+    if (scheduleId) args.push(`--schedule-id=${scheduleId}`);
+    const ids = (Array.isArray(listingIds) ? listingIds : [])
+      .map((id) => Number(id))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    if (ids.length) args.push(`--listing-ids=${ids.join(",")}`);
+    if (headless) args.push("--headless");
+    if (dryRun) args.push("--dry-run");
+    if (force) args.push("--force");
+    const envOverrides = {};
+    if (profileDir) envOverrides.X_PROFILE_DIR = profileDir;
+    if (accountName) envOverrides.X_ACCOUNT_NAME = accountName;
+    return this._spawnProcess(path.join(__dirname, "../../../scripts/x.js"), args, "x", "X", {
+      envOverrides,
+    });
+  }
+
+  startXLogin({ accountId = null, profileDir = null, accountName = "" } = {}) {
+    const args = ["--login"];
+    if (accountId) args.push(`--account-id=${accountId}`);
+    const envOverrides = {};
+    if (profileDir) envOverrides.X_PROFILE_DIR = profileDir;
+    if (accountName) envOverrides.X_ACCOUNT_NAME = accountName;
+    return this._spawnProcess(path.join(__dirname, "../../../scripts/x.js"), args, "x", "Login X", {
+      envOverrides,
+    });
+  }
+
   startSundul(titlesOrAuto, accountName = "", profileDir = null, accountId = null) {
     const launch = this._readLaunchConfig();
     if (!launch) return false;
@@ -566,6 +607,7 @@ const queues = {
   sundul: new JobQueue("sundul"),
   threads: new JobQueue("threads"),
   instagram: new JobQueue("instagram"),
+  x: new JobQueue("x"),
 };
 
 function getRunningModes() {

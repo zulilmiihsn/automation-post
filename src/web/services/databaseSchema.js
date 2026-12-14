@@ -301,6 +301,72 @@ function ensureSchema(db) {
 			captured_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 		CREATE INDEX IF NOT EXISTS idx_instagram_metrics_account ON instagram_metrics(account_id, captured_at);
+		CREATE TABLE IF NOT EXISTS x_accounts (
+			id TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL,
+			username TEXT, linked INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1,
+			last_login_at DATETIME, last_error TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS x_posts (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+			listing_id INTEGER, text TEXT NOT NULL, image_path TEXT,
+			status TEXT NOT NULL DEFAULT 'posting', post_url TEXT, error TEXT,
+			attempted_at DATETIME DEFAULT CURRENT_TIMESTAMP, posted_at DATETIME
+		);
+		CREATE INDEX IF NOT EXISTS idx_x_posts_account ON x_posts(account_id, attempted_at);
+		CREATE INDEX IF NOT EXISTS idx_x_posts_listing ON x_posts(account_id, listing_id, status);
+		CREATE TABLE IF NOT EXISTS x_schedules (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+			listing_id INTEGER NOT NULL, text TEXT NOT NULL, expected_hash TEXT NOT NULL,
+			scheduled_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'scheduled',
+			post_id INTEGER, error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_x_schedules_due ON x_schedules(status, scheduled_at);
+		CREATE TABLE IF NOT EXISTS x_searches (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+			query TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'running',
+			result_count INTEGER DEFAULT 0, error TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP, finished_at DATETIME
+		);
+		CREATE INDEX IF NOT EXISTS idx_x_searches_account ON x_searches(account_id, id);
+		CREATE TABLE IF NOT EXISTS x_search_results (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, search_id INTEGER NOT NULL,
+			post_url TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL,
+			matched_keywords TEXT DEFAULT '', buyer_score INTEGER DEFAULT 0,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(search_id, post_url), FOREIGN KEY(search_id) REFERENCES x_searches(id)
+		);
+		CREATE INDEX IF NOT EXISTS idx_x_search_results_search ON x_search_results(search_id, buyer_score DESC);
+		CREATE TABLE IF NOT EXISTS x_reply_attempts (
+			account_id TEXT NOT NULL, post_url TEXT NOT NULL, reply_hash TEXT NOT NULL,
+			reply_text TEXT NOT NULL, reply_url TEXT, status TEXT NOT NULL DEFAULT 'unverified',
+			error TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (account_id, post_url, reply_hash)
+		);
+		CREATE INDEX IF NOT EXISTS idx_x_reply_attempts_post ON x_reply_attempts(account_id, post_url, status);
+		CREATE TABLE IF NOT EXISTS x_dm_attempts (
+			account_id TEXT NOT NULL, thread_url TEXT NOT NULL, incoming_hash TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'unverified', started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (account_id, thread_url, incoming_hash)
+		);
+		CREATE TABLE IF NOT EXISTS x_dm_threads (
+			key TEXT PRIMARY KEY, account_id TEXT NOT NULL, username TEXT NOT NULL,
+			href TEXT NOT NULL, last_message TEXT DEFAULT '',
+			last_direction TEXT DEFAULT '', last_verified INTEGER DEFAULT 0,
+			followup_count INTEGER DEFAULT 0, followup_at DATETIME,
+			followup_skip_at DATETIME, last_activity_at DATETIME,
+			status TEXT DEFAULT 'open', source TEXT NOT NULL DEFAULT 'inbox',
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_x_dm_threads_account ON x_dm_threads(account_id, updated_at);
+		CREATE TABLE IF NOT EXISTS x_dm_messages (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, thread_key TEXT NOT NULL,
+			sender TEXT NOT NULL, text TEXT NOT NULL, message_id TEXT,
+			direction_verified INTEGER DEFAULT 0, sent_at TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_x_dm_messages_thread ON x_dm_messages(thread_key, id);
 		CREATE TABLE IF NOT EXISTS automation_runs (
 			run_id TEXT PRIMARY KEY,
 			mode TEXT NOT NULL,

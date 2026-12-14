@@ -22,6 +22,8 @@ const ChatController = require("../controllers/ChatController");
 const ThreadsController = require("../controllers/ThreadsController");
 const ThreadsDmController = require("../controllers/ThreadsDmController");
 const InstagramController = require("../controllers/InstagramController");
+const XController = require("../controllers/XController");
+const XDmController = require("../controllers/XDmController");
 const CatalogController = require("../controllers/CatalogController");
 
 const ASSETS_DIR = path.join(__dirname, "../../../assets");
@@ -169,6 +171,29 @@ router.get("/instagram/threads/:key/messages", InstagramController.getThreadMess
 router.post("/instagram/threads/sync", InstagramController.syncThreads);
 router.post("/instagram/send", InstagramController.sendMessage);
 router.post("/instagram/followup", InstagramController.runFollowup);
+
+// X (Twitter) channel (Playwright browser, API-free)
+router.get("/x/accounts", XController.listAccounts);
+router.post("/x/accounts", XController.createAccount);
+router.delete("/x/accounts/:id", XController.deleteAccount);
+router.post("/x/login", AutomationController.loginX);
+router.post("/x/run", AutomationController.runX);
+router.get("/x/preview", XController.preview);
+router.get("/x/posts", XController.listPosts);
+router.get("/x/schedules", XController.listSchedules);
+router.post("/x/schedules", XController.createSchedule);
+router.post("/x/schedules/:id/cancel", XController.cancelSchedule);
+router.post("/x/search", XController.searchPosts);
+router.get("/x/searches", XController.listSearches);
+router.get("/x/searches/:id/results", XController.getSearchResults);
+router.post("/x/replies/draft", XController.generateReplyDraft);
+router.post("/x/replies", XController.replyToPost);
+router.get("/x/replies", XController.listReplies);
+router.get("/x/dm/threads", XDmController.listDmThreads);
+router.get("/x/dm/threads/:key/messages", XDmController.getDmThreadMessages);
+router.post("/x/dm/sync", XDmController.syncDmThreads);
+router.post("/x/dm/send", XDmController.sendDmMessage);
+router.post("/x/dm/followup", XDmController.runDmFollowup);
 router.get("/stream-logs", logStreamLimiter, LogController.streamLogs);
 router.post("/scrape", AutomationController.runScraper);
 

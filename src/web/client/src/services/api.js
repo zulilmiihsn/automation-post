@@ -6,6 +6,7 @@ import { instagramApi } from "./api/instagram";
 import { listingsApi } from "./api/listings";
 import { systemApi } from "./api/system";
 import { threadsApi } from "./api/threads";
+import { xApi } from "./api/x";
 
 export {
   accountsApi,
@@ -16,6 +17,7 @@ export {
   listingsApi,
   systemApi,
   threadsApi,
+  xApi,
 };
 
 export const api = {
@@ -27,4 +29,5 @@ export const api = {
   ...chatApi,
   ...threadsApi,
   ...instagramApi,
+  ...xApi,
 };

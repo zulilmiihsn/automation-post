@@ -319,6 +319,64 @@ class AutomationController {
       message: `Browser login ${account.name} dibuka. Selesaikan login manual, lalu tunggu sampai halaman Instagram terbuka.`,
     });
   }
+
+  static async runX(req, res) {
+    if (QueueService.isAnyRunning()) return res.status(400).json({ error: queueBusyMessage("x") });
+    const accounts = DataService.listXAccounts();
+    const account = req.body?.accountId
+      ? accounts.find((item) => item.id === req.body.accountId)
+      : accounts.find((item) => item.linked);
+    if (!account)
+      return res.status(400).json({
+        error: "Belum ada akun X yang login. Tambah dan login akun di dashboard X.",
+      });
+    if (!account.linked)
+      return res.status(400).json({ error: `Akun X ${account.name} belum login.` });
+    const rawLimit = Number(req.body?.limit);
+    const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 10) : 1;
+    const listingIds = (Array.isArray(req.body?.listingIds) ? req.body.listingIds : [])
+      .map((id) => Number(id))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const queue = QueueService.getQueue("x");
+    const started = queue.startX({
+      limit,
+      listingIds,
+      accountId: account.id,
+      profileDir: account.profile,
+      accountName: account.name,
+      headless: req.body?.headless === true,
+      force: req.body?.force === true,
+    });
+    if (!started) return res.status(400).json({ error: queueBusyMessage("x") });
+    return res.json({
+      success: true,
+      message: `X dimulai dengan ${account.name} untuk maksimal ${limit} listing.`,
+    });
+  }
+
+  static async loginX(req, res) {
+    if (QueueService.isAnyRunning()) return res.status(400).json({ error: queueBusyMessage("x") });
+    const account = req.body?.accountId
+      ? DataService.getXAccount(req.body.accountId)
+      : DataService.listXAccounts()[0];
+    if (!account) return res.status(400).json({ error: "Belum ada akun X. Tambah akun dulu." });
+    DataService.updateXAccount(account.id, (item) => {
+      item.linked = false;
+      item.username = null;
+      item.last_error = null;
+    });
+    const queue = QueueService.getQueue("x");
+    const started = queue.startXLogin({
+      accountId: account.id,
+      profileDir: account.profile,
+      accountName: account.name,
+    });
+    if (!started) return res.status(400).json({ error: queueBusyMessage("x") });
+    return res.json({
+      success: true,
+      message: `Browser login ${account.name} dibuka. Selesaikan login manual, lalu tunggu sampai halaman X terbuka.`,
+    });
+  }
 }
 
 module.exports = AutomationController;
