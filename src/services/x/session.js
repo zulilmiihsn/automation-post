@@ -265,6 +265,7 @@ async function loginX({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS, log = null } =
   const browser = new BrowserManager({
     accountName: "X",
     userDataDir: path.resolve(String(profileDir)),
+    nativeChrome: true,
   });
   let page;
   try {
@@ -289,6 +290,7 @@ async function openXSession({
   const browser = new BrowserManager({
     accountName: String(accountName),
     userDataDir: path.resolve(String(profileDir)),
+    nativeChrome: true,
   });
   try {
     const page = await browser.init({ headless });

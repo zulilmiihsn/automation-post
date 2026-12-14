@@ -1,3 +1,4 @@
+const { chromium: plainChromium } = require("playwright");
 const { chromium } = require("playwright-extra");
 const StealthPlugin = require("puppeteer-extra-plugin-stealth");
 const path = require("node:path");
@@ -44,6 +45,7 @@ class BrowserManager {
     this.accountName = options.accountName || "BROWSER";
     this.logger = new Logger(this.accountName);
     this.userDataDir = options.userDataDir || path.join(process.cwd(), "fb-profile");
+    this.nativeChrome = Boolean(options.nativeChrome);
     this.context = null;
     this.browser = null;
     this.viewport = _randomViewport();
@@ -70,29 +72,44 @@ class BrowserManager {
         `Meluncurkan browser dengan profil: ${this.userDataDir} (viewport: ${this.viewport.width}x${this.viewport.height})`,
       );
 
-      this.context = await chromium.launchPersistentContext(this.userDataDir, {
-        headless,
-        viewport: this.viewport,
-        userAgent: _randomUA(),
-        permissions: ["clipboard-read", "clipboard-write"],
-        args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
-          "--disable-gpu",
-          "--disable-dev-shm-usage",
-          `--remote-debugging-port=${remotePort}`,
-          "--disable-extensions",
-          "--no-singleton",
-          "--disable-blink-features=AutomationControlled",
-          // --- Hemat RAM (laptop 6GB) ---
-          "--disable-background-networking",
-          "--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,IsolateOrigins,site-per-process",
-          "--js-flags=--max-old-space-size=512",
-          "--renderer-process-limit=2",
-          "--mute-audio",
-        ],
-        ignoreDefaultArgs: ["--enable-automation"],
-      });
+      if (this.nativeChrome) {
+        this.context = await plainChromium.launchPersistentContext(this.userDataDir, {
+          channel: "chrome",
+          headless,
+          viewport: null,
+          permissions: ["clipboard-read", "clipboard-write"],
+          args: [
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-dev-shm-usage",
+            "--mute-audio",
+          ],
+        });
+      } else {
+        this.context = await chromium.launchPersistentContext(this.userDataDir, {
+          headless,
+          viewport: this.viewport,
+          userAgent: _randomUA(),
+          permissions: ["clipboard-read", "clipboard-write"],
+          args: [
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-gpu",
+            "--disable-dev-shm-usage",
+            `--remote-debugging-port=${remotePort}`,
+            "--disable-extensions",
+            "--no-singleton",
+            "--disable-blink-features=AutomationControlled",
+            // --- Hemat RAM (laptop 6GB) ---
+            "--disable-background-networking",
+            "--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,IsolateOrigins,site-per-process",
+            "--js-flags=--max-old-space-size=512",
+            "--renderer-process-limit=2",
+            "--mute-audio",
+          ],
+          ignoreDefaultArgs: ["--enable-automation"],
+        });
+      }
 
       // Headless: block heavy resources to save RAM
       if (headless) {
@@ -119,33 +136,36 @@ class BrowserManager {
         .catch(() => {});
 
       // Anti-detection: mask webdriver flag and spoof navigator properties
-      await this.page.addInitScript(() => {
-        Object.defineProperty(navigator, "webdriver", { get: () => false });
+      // (skipped in nativeChrome mode so genuine Chrome presents its real fingerprint)
+      if (!this.nativeChrome) {
+        await this.page.addInitScript(() => {
+          Object.defineProperty(navigator, "webdriver", { get: () => false });
 
-        // Overwrite the `plugins` property to use a custom getter.
-        Object.defineProperty(navigator, "plugins", {
-          get: () => [1, 2, 3], // Fakes having plugins
+          // Overwrite the `plugins` property to use a custom getter.
+          Object.defineProperty(navigator, "plugins", {
+            get: () => [1, 2, 3], // Fakes having plugins
+          });
+
+          // Overwrite the `languages` property to use a custom getter.
+          Object.defineProperty(navigator, "languages", {
+            get: () => ["id-ID", "id", "en-US", "en"],
+          });
+
+          // WebGL Spoofing (Mocking vendor to appear as standard Intel/NVIDIA instead of SwiftShader/Mesa)
+          const getParameter = WebGLRenderingContext.prototype.getParameter;
+          WebGLRenderingContext.prototype.getParameter = function (parameter) {
+            // UNMASKED_VENDOR_WEBGL
+            if (parameter === 37445) {
+              return "Google Inc. (Intel)";
+            }
+            // UNMASKED_RENDERER_WEBGL
+            if (parameter === 37446) {
+              return "ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)";
+            }
+            return getParameter.apply(this, arguments);
+          };
         });
-
-        // Overwrite the `languages` property to use a custom getter.
-        Object.defineProperty(navigator, "languages", {
-          get: () => ["id-ID", "id", "en-US", "en"],
-        });
-
-        // WebGL Spoofing (Mocking vendor to appear as standard Intel/NVIDIA instead of SwiftShader/Mesa)
-        const getParameter = WebGLRenderingContext.prototype.getParameter;
-        WebGLRenderingContext.prototype.getParameter = function (parameter) {
-          // UNMASKED_VENDOR_WEBGL
-          if (parameter === 37445) {
-            return "Google Inc. (Intel)";
-          }
-          // UNMASKED_RENDERER_WEBGL
-          if (parameter === 37446) {
-            return "ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)";
-          }
-          return getParameter.apply(this, arguments);
-        };
-      });
+      }
 
       this.logger.success("Browser berhasil diinisialisasi.");
       _openProfiles.add(this.userDataDir);
