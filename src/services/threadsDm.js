@@ -206,45 +206,89 @@ const THREADS_DM_MESSAGES_JS = `
     if (!tail) return true;
     return isTimestampOnly(tail);
   };
-  const isStandaloneReadReceipt = (el, text, justify) => {
+  const hasDirectMeaningfulText = (node) =>
+    Boolean(
+      node &&
+        [...(node.childNodes || [])].some((child) => {
+          if (!child || child.nodeType !== 3) return false;
+          const txt = String(child.textContent || '').trim();
+          return Boolean(txt && !isTimestampOnly(txt) && !isHeaderChrome(node, txt));
+        }),
+    );
+  const isStandaloneReadReceipt = (
+    el,
+    text,
+    justify,
+    { directTextOnly = false, excludedEls = null } = {},
+  ) => {
     if (justify === 'flex-start') return false;
     if (!isReadReceiptText(text)) return false;
-    const r = el.getBoundingClientRect();
     const gridMidX = gridRect.left + gridRect.width / 2;
-    if (justify === 'flex-end') {
-      // Classic Windows scrollbars shrink row width by ~15-17px, shifting
-      // centerX slightly left of gridMidX; flex-end already proves right side.
-      return r.right >= gridMidX;
-    }
-    const style = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
-    const align = String(style?.textAlign || '').toLowerCase();
-    if ((align === 'right' || align === 'end') && r.right >= gridMidX) return true;
-    const display = String(style?.display || '').toLowerCase();
-    const flexDir = String(style?.flexDirection || '').toLowerCase();
-    const alignItems = String(style?.alignItems || '').toLowerCase();
-    if (
-      (display === 'flex' || display === 'inline-flex') &&
-      (flexDir === 'column' || flexDir === 'column-reverse') &&
-      (alignItems === 'flex-end' || alignItems === 'end') &&
-      r.right >= gridMidX
-    ) {
-      return true;
-    }
-    if (el.children && el.children.length > 0 && r.width >= gridRect.width * 0.7) {
-      const visibleTextChildren = [...el.children].filter(
-        (child) => visible(child) && String(child.innerText || '').trim(),
-      );
+    const rightReachMinX = gridRect.left + gridRect.width * 0.65;
+    const leftBandLimitX = gridMidX - gridRect.width * 0.15;
+    const isMeaningfulChild = (child) => {
+      if (!visible(child) || isUiChromeControl(child)) return false;
+      if (excludedEls && excludedEls.includes(child)) return false;
+      const cTxt = cleanText(child, excludedEls);
+      return Boolean(cTxt && !isTimestampOnly(cTxt) && !isHeaderChrome(child, cTxt));
+    };
+    const isNodeAlignedRight = (
+      node,
+      { inheritedRightAlign = false, inspectChildren = true } = {},
+    ) => {
+      const r = node.getBoundingClientRect();
+      if (r.right <= gridMidX) return false;
+      const style = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+      const align = String(style?.textAlign || '').toLowerCase();
+      const ownRightAlign = align === 'right' || align === 'end';
+      const overridesRightAlign =
+        align === 'left' || align === 'start' || align === 'center' || align === 'justify';
+      const effectiveRightAlign = ownRightAlign || (inheritedRightAlign && !overridesRightAlign);
+      const display = String(style?.display || '').toLowerCase();
+      const isFlex = display === 'flex' || display === 'inline-flex';
+      const flexDir = String(style?.flexDirection || '').toLowerCase();
+      const alignItems = String(style?.alignItems || '').toLowerCase();
+      const alignSelf = String(style?.alignSelf || '').toLowerCase();
       if (
-        visibleTextChildren.length > 0 &&
-        visibleTextChildren.every((child) => {
-          const cr = child.getBoundingClientRect();
-          return cr.left + cr.width / 2 > gridMidX;
-        })
+        (alignSelf === 'flex-start' || alignSelf === 'start' || alignSelf === 'center') &&
+        r.left + r.width / 2 <= gridMidX
       ) {
-        return true;
+        return false;
       }
-    }
-    return r.left + r.width / 2 > gridMidX;
+      const isRowFlexEnd =
+        (node === el && justify === 'flex-end') || resolveCarrierJustify(node) === 'flex-end';
+      const isColumnFlexEnd =
+        isFlex &&
+        (flexDir === 'column' || flexDir === 'column-reverse') &&
+        (alignItems === 'flex-end' || alignItems === 'end');
+      const childList = inspectChildren ? [...(node.children || [])].filter(isMeaningfulChild) : [];
+      const selfBoxRight = () => {
+        // Direct text / leaf width >= 50% of grid relies on explicit right alignment
+        // rather than row center, since Windows scrollbars pull 743px rows slightly left.
+        const hasSelfRightCss =
+          effectiveRightAlign || isRowFlexEnd || (childList.length === 0 && isColumnFlexEnd);
+        if (hasSelfRightCss) {
+          return r.width < gridRect.width * 0.5
+            ? r.left + r.width / 2 > gridMidX
+            : r.right >= rightReachMinX;
+        }
+        if (r.width >= gridRect.width * 0.5) return false;
+        return r.left + r.width / 2 > gridMidX && r.left >= leftBandLimitX;
+      };
+      if (!inspectChildren || childList.length === 0) {
+        return selfBoxRight();
+      }
+      if (hasDirectMeaningfulText(node) && !selfBoxRight()) {
+        return false;
+      }
+      return childList.every((child) =>
+        isNodeAlignedRight(child, {
+          inheritedRightAlign: effectiveRightAlign,
+          inspectChildren: true,
+        }),
+      );
+    };
+    return isNodeAlignedRight(el, { inspectChildren: !directTextOnly });
   };
   const carrierDirection = (el) => {
     if (!el || typeof getComputedStyle !== 'function') return null;
@@ -451,7 +495,7 @@ const THREADS_DM_MESSAGES_JS = `
     rows.push({
       text,
       justify,
-      _receipt: isStandaloneReadReceipt(el, text, justify),
+      _receipt: isStandaloneReadReceipt(el, text, justify, { excludedEls: receiptFlexEls }),
       _o: order.get(el),
     });
   }
@@ -498,7 +542,7 @@ const THREADS_DM_MESSAGES_JS = `
     rows.push({
       text,
       justify: 'unknown',
-      _receipt: isStandaloneReadReceipt(el, text, 'unknown'),
+      _receipt: isStandaloneReadReceipt(el, text, 'unknown', { excludedEls: receiptFlexEls }),
       _o: order.get(el),
     });
   }
@@ -545,7 +589,7 @@ const THREADS_DM_MESSAGES_JS = `
     rows.push({
       text,
       justify,
-      _receipt: isStandaloneReadReceipt(el, text, justify),
+      _receipt: isStandaloneReadReceipt(el, text, justify, { directTextOnly: true }),
       _o: orderIdx,
     });
   }
@@ -613,7 +657,16 @@ const THREADS_DM_SCROLL_BOTTOM_JS = `
   /*THREADS_DM_SCROLL_BOTTOM*/
   ${THREADS_DM_ACTIVE_GRID_JS}
   const { grid } = selectActiveGrid();
-  if (!grid) return { scrollable: false, atBottom: true, wasAtBottom: true, moved: false };
+  if (!grid) {
+    return {
+      foundGrid: false,
+      scrollable: false,
+      atBottom: false,
+      wasAtBottom: false,
+      moved: false,
+      scrollRange: 0,
+    };
+  }
   const isScrollableY = (el) => {
     if (!hasVisibleBox(el)) return false;
     const sh = Number(el.scrollHeight) || 0;
@@ -650,24 +703,52 @@ const THREADS_DM_SCROLL_BOTTOM_JS = `
       cur = cur.parentElement;
     }
   }
-  if (!target) return { scrollable: false, atBottom: true, wasAtBottom: true, moved: false };
+  if (!target) {
+    return {
+      foundGrid: true,
+      scrollable: false,
+      atBottom: true,
+      wasAtBottom: true,
+      moved: false,
+      scrollRange: 0,
+    };
+  }
   const style = typeof getComputedStyle === 'function' ? getComputedStyle(target) : null;
-  const isReverse = Boolean(style && String(style.flexDirection || '').toLowerCase() === 'column-reverse');
+  const display = style ? String(style.display || '').toLowerCase() : '';
+  const isFlex = display === 'flex' || display === 'inline-flex';
+  const isReverse = Boolean(
+    isFlex && style && String(style.flexDirection || '').toLowerCase() === 'column-reverse',
+  );
+  const sh = Number(target.scrollHeight) || 0;
+  const ch = Number(target.clientHeight) || 0;
+  const scrollRange = Math.max(0, sh - ch);
   const prevTop = Number(target.scrollTop) || 0;
   if (isReverse) {
     const wasAtBottom = Math.abs(prevTop) <= 2;
     target.scrollTop = 0;
     const newTop = Number(target.scrollTop) || 0;
     const atBottom = Math.abs(newTop) <= 2;
-    return { scrollable: true, atBottom, wasAtBottom, moved: Math.abs(newTop - prevTop) > 2 };
+    return {
+      foundGrid: true,
+      scrollable: true,
+      atBottom,
+      wasAtBottom,
+      moved: Math.abs(newTop - prevTop) > 2,
+      scrollRange,
+    };
   }
-  const sh = Number(target.scrollHeight) || 0;
-  const ch = Number(target.clientHeight) || 0;
   const wasAtBottom = sh - prevTop - ch <= 2;
   target.scrollTop = sh;
   const newTop = Number(target.scrollTop) || 0;
   const atBottom = sh - newTop - ch <= 2;
-  return { scrollable: true, atBottom, wasAtBottom, moved: Math.abs(newTop - prevTop) > 2 };
+  return {
+    foundGrid: true,
+    scrollable: true,
+    atBottom,
+    wasAtBottom,
+    moved: Math.abs(newTop - prevTop) > 2,
+    scrollRange,
+  };
 })()
 `;
 
@@ -1113,6 +1194,16 @@ async function scrollDmToBottom(page) {
   try {
     const res = await page.evaluate(THREADS_DM_SCROLL_BOTTOM_JS);
     if (res && typeof res === "object" && typeof res.scrollable === "boolean") {
+      if (res.foundGrid === false) {
+        return {
+          ok: false,
+          scrollable: false,
+          atBottom: false,
+          wasAtBottom: false,
+          moved: false,
+          scrollRange: 0,
+        };
+      }
       const atBottom = Boolean(res.atBottom);
       return {
         ok: true,
@@ -1120,13 +1211,28 @@ async function scrollDmToBottom(page) {
         atBottom,
         wasAtBottom: typeof res.wasAtBottom === "boolean" ? res.wasAtBottom : atBottom,
         moved: Boolean(res.moved),
+        scrollRange: Number.isFinite(res.scrollRange) ? res.scrollRange : 0,
       };
     }
-    return { ok: true, scrollable: false, atBottom: true, wasAtBottom: true, moved: false };
+    return {
+      ok: false,
+      scrollable: true,
+      atBottom: false,
+      wasAtBottom: false,
+      moved: false,
+      scrollRange: 0,
+    };
   } catch (_error) {
     // Fail closed so requireBottom: true never treats an evaluation error as
     // a confirmed bottom scroll.
-    return { ok: false, scrollable: true, atBottom: false, wasAtBottom: false, moved: false };
+    return {
+      ok: false,
+      scrollable: true,
+      atBottom: false,
+      wasAtBottom: false,
+      moved: false,
+      scrollRange: 0,
+    };
   }
 }
 
@@ -1169,11 +1275,12 @@ async function readThreadsDmMessages(
   // re-check scroll state AFTER rows mount and require two matching bottom
   // reads before treating a scrollable thread as settled.
   let scrollState = {
-    ok: true,
+    ok: false,
     scrollable: false,
-    atBottom: true,
-    wasAtBottom: true,
+    atBottom: false,
+    wasAtBottom: false,
     moved: false,
+    scrollRange: 0,
   };
   let rows = [];
   let settled = false;
@@ -1185,7 +1292,7 @@ async function readThreadsDmMessages(
     const postMountScroll = await scrollDmToBottom(page);
     scrollState = postMountScroll;
     if (!postMountScroll.ok) continue;
-    if (!postMountScroll.scrollable) {
+    if (!postMountScroll.scrollable && !requireBottom) {
       settled = true;
       break;
     }
@@ -1203,6 +1310,8 @@ async function readThreadsDmMessages(
       confirmScroll.atBottom &&
       confirmScroll.wasAtBottom &&
       !confirmScroll.moved &&
+      confirmScroll.scrollable === postMountScroll.scrollable &&
+      confirmScroll.scrollRange === postMountScroll.scrollRange &&
       sameMessageTail(rows, confirmedRows)
     ) {
       rows = confirmedRows;
@@ -1211,10 +1320,7 @@ async function readThreadsDmMessages(
     }
     rows = confirmedRows;
   }
-  if (
-    requireBottom &&
-    (!scrollState.ok || (scrollState.scrollable && (!scrollState.atBottom || !settled)))
-  ) {
+  if (requireBottom && (!scrollState.ok || !scrollState.atBottom || !settled)) {
     throw createCodedError("THREADS_DM_SCROLL_NOT_BOTTOM");
   }
   const { messages, verified } = mapMessageRows(rows, effectiveUrl);

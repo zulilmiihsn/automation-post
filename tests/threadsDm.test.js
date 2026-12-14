@@ -309,6 +309,16 @@ function makePage({
         if (events) events.push("messages");
         return state.rows.map((row) => ({ ...row }));
       }
+      if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+        return {
+          foundGrid: true,
+          scrollable: false,
+          atBottom: true,
+          wasAtBottom: true,
+          moved: false,
+          scrollRange: 0,
+        };
+      }
       if (source.includes("THREADS_DM_INBOX")) return state.inbox;
       return null;
     },
@@ -2224,6 +2234,98 @@ describe("Threads DM guards", () => {
       { text: "Seen", justify: "flex-end" },
       { text: "Siap dikirim hari ini", justify: "flex-end" },
     ]);
+
+    // Retains buyer "Terkirim" in wide rows beside nested receipts/timestamps or align-self:flex-start,
+    // while stripping nested wide block text-align:right trailing receipts.
+    const wideChildReproRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+              rect: { top: 200, left: 420, width: 743, height: 28 },
+              children: [
+                makeNode({
+                  text: "Sudah transfer kak?",
+                  rect: { top: 200, left: 960, width: 200, height: 28 },
+                }),
+              ],
+            }),
+            // Repro 1: wide 743px row with direct text "Terkirim" beside nested receiptFlexEl
+            makeNode({
+              rect: { top: 236, left: 420, width: 743, height: 32 },
+              childNodes: [
+                "Terkirim",
+                makeNode({
+                  style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+                  rect: { top: 248, left: 1080, width: 80, height: 18 },
+                  text: "Seen",
+                }),
+              ],
+            }),
+            // Repro 2: wide 743px row with direct text "Terkirim" + right timestamp span
+            makeNode({
+              rect: { top: 276, left: 420, width: 743, height: 28 },
+              childNodes: [
+                "Terkirim",
+                makeNode({
+                  tag: "span",
+                  rect: { top: 280, left: 1100, width: 50, height: 16 },
+                  text: "10:30",
+                }),
+              ],
+            }),
+            // Repro 3: column align-items:flex-end container overriding one child to align-self:flex-start
+            makeNode({
+              style: { display: "flex", flexDirection: "column", alignItems: "flex-end" },
+              rect: { top: 312, left: 420, width: 743, height: 24 },
+              children: [
+                makeNode({
+                  tag: "span",
+                  style: { alignSelf: "flex-start" },
+                  rect: { top: 312, left: 440, width: 70, height: 24 },
+                  text: "Terkirim",
+                }),
+              ],
+            }),
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+              rect: { top: 344, left: 420, width: 743, height: 28 },
+              children: [
+                makeNode({
+                  text: "Oke kak diproses",
+                  rect: { top: 344, left: 960, width: 200, height: 28 },
+                }),
+              ],
+            }),
+            // Repro 4: full-width outer block > full-width text-align:right inner block "Seen"
+            makeNode({
+              style: { display: "block" },
+              rect: { top: 378, left: 420, width: 743, height: 18 },
+              children: [
+                makeNode({
+                  tag: "span",
+                  style: { display: "block", textAlign: "right" },
+                  rect: { top: 378, left: 420, width: 743, height: 18 },
+                  text: "Seen",
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(wideChildReproRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Sudah transfer kak?", justify: "flex-end" },
+      { text: "Terkirim", justify: "unknown" },
+      { text: "Seen", justify: "flex-end" },
+      { text: "Terkirim", justify: "unknown" },
+      { text: "Terkirim", justify: "unknown" },
+      { text: "Oke kak diproses", justify: "flex-end" },
+    ]);
   });
 
   test("scrolls real conversation scroller, ignores overflow:hidden and tiny inner cards, and supports column-reverse", () => {
@@ -2266,19 +2368,23 @@ describe("Threads DM guards", () => {
     });
 
     expect(evalInDom(root, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      foundGrid: true,
       scrollable: true,
       atBottom: true,
       wasAtBottom: false,
       moved: true,
+      scrollRange: 1120,
     });
     expect(innerScroller.scrollTop).toBe(1120);
     expect(tinyInnerCard.scrollTop).toBe(0);
     expect(hiddenOuter.scrollTop).toBe(0);
     expect(evalInDom(root, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      foundGrid: true,
       scrollable: true,
       atBottom: true,
       wasAtBottom: true,
       moved: false,
+      scrollRange: 1120,
     });
 
     const reverseScroller = makeNode({
@@ -2286,7 +2392,7 @@ describe("Threads DM guards", () => {
       rect: { top: 120, left: 420, width: 760, height: 480 },
       scrollHeight: 1400,
       clientHeight: 480,
-      scrollTop: 300,
+      scrollTop: -920,
     });
     const reverseRoot = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
@@ -2300,12 +2406,56 @@ describe("Threads DM guards", () => {
     });
 
     expect(evalInDom(reverseRoot, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      foundGrid: true,
       scrollable: true,
       atBottom: true,
       wasAtBottom: false,
       moved: true,
+      scrollRange: 920,
     });
     expect(reverseScroller.scrollTop).toBe(0);
+
+    // flex-direction: column-reverse on display: block is NOT reversed in CSS; must scroll to sh
+    const blockWithReverseProp = makeNode({
+      style: { display: "block", flexDirection: "column-reverse", overflowY: "scroll" },
+      rect: { top: 120, left: 420, width: 760, height: 480 },
+      scrollHeight: 1400,
+      clientHeight: 480,
+      scrollTop: 0,
+    });
+    const blockReverseRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [blockWithReverseProp],
+        }),
+      ],
+    });
+    expect(evalInDom(blockReverseRoot, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      foundGrid: true,
+      scrollable: true,
+      atBottom: true,
+      wasAtBottom: false,
+      moved: true,
+      scrollRange: 920,
+    });
+    expect(blockWithReverseProp.scrollTop).toBe(920);
+
+    // Missing grid fails closed (foundGrid: false, atBottom: false)
+    const noGridRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [],
+    });
+    expect(evalInDom(noGridRoot, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      foundGrid: false,
+      scrollable: false,
+      atBottom: false,
+      wasAtBottom: false,
+      moved: false,
+      scrollRange: 0,
+    });
   });
 
   test("readThreadsDmMessages fails closed under requireBottom on not-at-bottom, post-mount TOCTOU, moving confirm scroll, or scroll errors", async () => {
@@ -2375,6 +2525,118 @@ describe("Threads DM guards", () => {
     };
     await expect(
       readThreadsDmMessages(movingPage, { username: "buyer123", requireBottom: true }),
+    ).rejects.toMatchObject({ code: "THREADS_DM_SCROLL_NOT_BOTTOM" });
+
+    // Non-object evaluate result / missing grid fails closed under requireBottom: true
+    for (const badScrollResult of [
+      null,
+      { foundGrid: false, scrollable: false, atBottom: false, wasAtBottom: false, moved: false },
+    ]) {
+      const badScrollPage = {
+        url: () => "https://www.threads.com/messages/t/42",
+        waitForTimeout: async () => {},
+        evaluate: async (script) => {
+          const source = String(script);
+          if (source.includes("THREADS_DM_SCROLL_BOTTOM")) return badScrollResult;
+          return [{ text: "Pesan lama", justify: "flex-end" }];
+        },
+      };
+      await expect(
+        readThreadsDmMessages(badScrollPage, { username: "buyer123", requireBottom: true }),
+      ).rejects.toMatchObject({ code: "THREADS_DM_SCROLL_NOT_BOTTOM" });
+    }
+
+    // Round-6 confirmScroll returning scrollable:false while tail changed fails closed (does not settle)
+    let changingTailCalls = 0;
+    let msgReadCalls = 0;
+    const flippingGridPage = {
+      url: () => "https://www.threads.com/messages/t/42",
+      waitForTimeout: async () => {},
+      evaluate: async (script) => {
+        const source = String(script);
+        if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+          changingTailCalls += 1;
+          return changingTailCalls % 3 === 0
+            ? {
+                foundGrid: true,
+                scrollable: false,
+                atBottom: true,
+                wasAtBottom: true,
+                moved: false,
+                scrollRange: 0,
+              }
+            : {
+                foundGrid: true,
+                scrollable: true,
+                atBottom: true,
+                wasAtBottom: true,
+                moved: false,
+                scrollRange: 400,
+              };
+        }
+        msgReadCalls += 1;
+        return [{ text: `Pesan ke-${msgReadCalls}`, justify: "flex-start" }];
+      },
+    };
+    await expect(
+      readThreadsDmMessages(flippingGridPage, { username: "buyer123", requireBottom: true }),
+    ).rejects.toMatchObject({ code: "THREADS_DM_SCROLL_NOT_BOTTOM" });
+
+    // scrollRange growing between post-mount and confirm (e.g. column-reverse scrollHeight 1200->2000 at scrollTop 0)
+    // retries until scrollRange stabilizes on both reads
+    let rangeStep = 0;
+    const growingRangePage = {
+      url: () => "https://www.threads.com/messages/t/42",
+      waitForTimeout: async () => {},
+      evaluate: async (script) => {
+        const source = String(script);
+        if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+          rangeStep += 1;
+          const range = rangeStep <= 2 ? 720 : 1520;
+          return {
+            foundGrid: true,
+            scrollable: true,
+            atBottom: true,
+            wasAtBottom: true,
+            moved: false,
+            scrollRange: range,
+          };
+        }
+        return rangeStep <= 2
+          ? [{ text: "Pesan awal", justify: "flex-end" }]
+          : [{ text: "Pesan pembeli terbaru", justify: "flex-start" }];
+      },
+    };
+    const settledAfterGrowth = await readThreadsDmMessages(growingRangePage, {
+      username: "buyer123",
+      requireBottom: true,
+    });
+    expect(settledAfterGrowth.at(-1).text).toBe("Pesan pembeli terbaru");
+    expect(rangeStep).toBe(6);
+
+    // If scrollRange never stabilizes (e.g. continuous lazy growth while scrollTop stays 0), fail closed
+    let endlessStep = 0;
+    const endlessGrowthPage = {
+      url: () => "https://www.threads.com/messages/t/42",
+      waitForTimeout: async () => {},
+      evaluate: async (script) => {
+        const source = String(script);
+        if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+          endlessStep += 1;
+          return {
+            foundGrid: true,
+            scrollable: true,
+            atBottom: true,
+            wasAtBottom: true,
+            moved: false,
+            scrollRange: endlessStep * 400,
+          };
+        }
+        return [{ text: "Pesan terus tumbuh", justify: "flex-start" }];
+      },
+    };
+    await expect(
+      readThreadsDmMessages(endlessGrowthPage, { username: "buyer123", requireBottom: true }),
     ).rejects.toMatchObject({ code: "THREADS_DM_SCROLL_NOT_BOTTOM" });
 
     const bestEffort = await readThreadsDmMessages(stuckPage, {
