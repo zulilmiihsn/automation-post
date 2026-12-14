@@ -4,7 +4,7 @@ const QueueService = require("../services/queueService");
 const { normalizeFacebookUrl } = require("../../utils/facebookUrl");
 
 const AUTOMATION_MODES = new Set(["all", "viral", "marketplace", "comment", "chat"]);
-const STOPPABLE_MODES = new Set([...AUTOMATION_MODES, "sundul", "threads", "instagram"]);
+const STOPPABLE_MODES = new Set([...AUTOMATION_MODES, "sundul", "threads", "instagram", "x"]);
 
 function queueBusyMessage(requestedMode) {
   const running =
@@ -23,6 +23,7 @@ class AutomationController {
       isRunningSundul: allQueues.sundul ? allQueues.sundul.isRunning : false,
       isRunningThreads: allQueues.threads ? allQueues.threads.isRunning : false,
       isRunningInstagram: allQueues.instagram ? allQueues.instagram.isRunning : false,
+      isRunningX: allQueues.x ? allQueues.x.isRunning : false,
       isRunningChat: allQueues.chat ? allQueues.chat.isRunning : false,
       isRunningAgent: allQueues.agent ? allQueues.agent.isRunning : false,
       isRunningScraper: allQueues.scraper ? allQueues.scraper.isRunning : false,

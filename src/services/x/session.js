@@ -58,17 +58,57 @@ async function assertXPageReady(page) {
   }
 }
 
+function isXHomeUrl(raw) {
+  try {
+    const url = new URL(String(raw || ""));
+    return isXUrl(url.toString()) && url.pathname.replace(/\/+$/, "") === "/home";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @param {any} page
- * @param {(probe: {status: number, finalUrl: string, pageUrl: string}) => void} [onProbe]
+ * @param {(probe: {status: number, finalUrl: string, pageUrl: string, hasAuthCookie?: boolean | null}) => void} [onProbe]
  */
 async function isXLoggedIn(page, onProbe = null) {
   if (!page || (typeof page.isClosed === "function" && page.isClosed())) return false;
   const pageUrl = typeof page.url === "function" ? page.url() : "";
+  if (isXLoginUrl(pageUrl) || isXChallengeUrl(pageUrl)) {
+    if (typeof onProbe === "function") {
+      onProbe({ status: 0, finalUrl: "", pageUrl, hasAuthCookie: null });
+    }
+    return false;
+  }
   try {
-    const request = typeof page.context === "function" ? page.context()?.request : null;
+    const context = typeof page.context === "function" ? page.context() : null;
+    let hasAuthCookie = null;
+    if (context && typeof context.cookies === "function") {
+      const cookies = await context
+        .cookies(["https://x.com", "https://twitter.com"])
+        .catch(() => []);
+      hasAuthCookie = Array.isArray(cookies)
+        ? cookies.some(
+            (cookie) =>
+              cookie &&
+              cookie.name === "auth_token" &&
+              typeof cookie.value === "string" &&
+              cookie.value.trim().length > 0,
+          )
+        : false;
+      if (!hasAuthCookie) {
+        if (typeof onProbe === "function") {
+          onProbe({ status: 0, finalUrl: "", pageUrl, hasAuthCookie: false });
+        }
+        return false;
+      }
+    }
+
+    const request = context?.request || null;
     if (!request || typeof request.get !== "function") {
-      if (typeof onProbe === "function") onProbe({ status: 0, finalUrl: "", pageUrl });
+      if (typeof onProbe === "function") {
+        onProbe({ status: 0, finalUrl: "", pageUrl, hasAuthCookie });
+      }
       return false;
     }
     const response = await request.get(X_HOME_URL, {
@@ -78,16 +118,23 @@ async function isXLoggedIn(page, onProbe = null) {
     });
     const status = response ? response.status() : 0;
     const finalUrl = response ? response.url() : "";
+    // Unauthenticated X returns HTTP 200 after redirecting /home -> https://x.com/.
+    // Require /home to stay on /home (never root landing, login, or challenge).
     const loggedIn =
       status >= 200 &&
       status < 400 &&
+      isXHomeUrl(finalUrl) &&
       !isXLoginUrl(finalUrl) &&
       !isXChallengeUrl(finalUrl) &&
       !isXChallengeUrl(pageUrl);
-    if (typeof onProbe === "function") onProbe({ status, finalUrl, pageUrl });
+    if (typeof onProbe === "function") {
+      onProbe({ status, finalUrl, pageUrl, hasAuthCookie });
+    }
     return loggedIn;
   } catch (_error) {
-    if (typeof onProbe === "function") onProbe({ status: 0, finalUrl: "", pageUrl });
+    if (typeof onProbe === "function") {
+      onProbe({ status: 0, finalUrl: "", pageUrl, hasAuthCookie: null });
+    }
     return false;
   }
 }

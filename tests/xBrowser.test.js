@@ -6,6 +6,7 @@ const {
   getXUsername,
   isValidXUsername,
   isXChallengeUrl,
+  isXLoggedIn,
   isXLoginUrl,
   isXUrl,
   normalizeXPostUrl,
@@ -157,6 +158,7 @@ describe("X browser helpers", () => {
 
     expect(isXLoginUrl("https://x.com/login")).toBe(true);
     expect(isXLoginUrl("https://x.com/i/flow/login")).toBe(true);
+    expect(isXLoginUrl("https://x.com/i/jf/onboarding/web?mode=login")).toBe(true);
     expect(isXLoginUrl("https://x.com/account/access")).toBe(true);
     expect(isXLoginUrl("https://x.com/i/flow/consent")).toBe(true);
     expect(isXLoginUrl("https://x.com/home")).toBe(false);
@@ -234,6 +236,46 @@ describe("X browser helpers", () => {
     await expect(getXUsername(reservedPage)).rejects.toMatchObject({
       code: "X_USERNAME_UNRESOLVED",
     });
+  });
+
+  test("isXLoggedIn rejects login URL, root landing redirect, and missing auth_token cookie", async () => {
+    const onLoginPage = makeAuthenticatedPage({
+      url: "https://x.com/i/flow/login",
+      loginStatus: 200,
+      loginFinalUrl: "https://x.com/",
+    });
+    await expect(isXLoggedIn(onLoginPage)).resolves.toBe(false);
+
+    const bouncedToRoot = makeAuthenticatedPage({
+      url: "https://x.com/",
+      loginStatus: 200,
+      loginFinalUrl: "https://x.com/",
+    });
+    await expect(isXLoggedIn(bouncedToRoot)).resolves.toBe(false);
+
+    const missingCookie = {
+      url: () => "https://x.com/home",
+      isClosed: () => false,
+      context: () => ({
+        cookies: async () => [{ name: "guest_id", value: "v1" }],
+        request: {
+          get: async () => ({ status: () => 200, url: () => "https://x.com/home" }),
+        },
+      }),
+    };
+    await expect(isXLoggedIn(missingCookie)).resolves.toBe(false);
+
+    const validSession = {
+      url: () => "https://x.com/home",
+      isClosed: () => false,
+      context: () => ({
+        cookies: async () => [{ name: "auth_token", value: "secret-token" }],
+        request: {
+          get: async () => ({ status: () => 200, url: () => "https://x.com/home" }),
+        },
+      }),
+    };
+    await expect(isXLoggedIn(validSession)).resolves.toBe(true);
   });
 
   test("publishXPost publishes successfully with optional image and verifies toast permalink", async () => {

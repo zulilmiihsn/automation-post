@@ -111,7 +111,7 @@ function isXLoginUrl(raw) {
   try {
     const url = new URL(String(raw || ""));
     if (!isXHost(url.hostname)) return false;
-    return /(?:^|\/)(?:login|i\/flow\/login|account\/access|i\/flow\/consent)(?:\/|$)/i.test(
+    return /(?:^|\/)(?:login|i\/flow\/login|i\/jf\/onboarding|account\/access|i\/flow\/consent)(?:\/|$)/i.test(
       url.pathname,
     );
   } catch (_error) {
