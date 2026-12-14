@@ -33,23 +33,14 @@ const THREADS_DM_INBOX_JS = `
 })()
 `;
 
-// Direction comes strictly from horizontal flex carriers (display flex or
-// inline-flex with flexDirection row or row-reverse). Column-direction flex
-// containers never create or override direction evidence. Any disagreement
-// between a bubble's deepest carrier and an ancestor horizontal carrier inside
-// the grid fails closed as 'unknown'. Text blocks outside carriers (including
-// non-leaf text split by <br>/inline elements) and media-only bubbles
-// (img/video/audio without text) are retained as 'unknown' so callers never
-// silently drop the newest message. Only confirmed chrome (profile header
-// links, top-band View profile or standalone @handle, timestamps, and
-// button/[role=button]/a controls) is excluded.
-const THREADS_DM_MESSAGES_JS = `
-(() => {
-  /*THREADS_DM_MESSAGES*/
-  const grid = document.querySelector('[role="grid"]');
-  if (!grid) return [];
-  const gridRect = grid.getBoundingClientRect();
-  const visible = (el) => {
+// Shared browser helper for locating the active right-pane conversation grid.
+// Never selects hidden grids, nav/aside/dialog grids, or the left inbox list
+// grid. When a visible composer exists, prefers the visible grid with the
+// largest horizontal overlap with the composer rect (failing closed if none
+// overlaps). Without a composer (e.g. pending message request), uses the single
+// eligible grid or the rightmost grid in split-pane layouts.
+const THREADS_DM_ACTIVE_GRID_JS = `
+  const hasVisibleBox = (el) => {
     if (!el || typeof el.getBoundingClientRect !== 'function') return false;
     const r = el.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return false;
@@ -66,8 +57,94 @@ const THREADS_DM_MESSAGES_JS = `
     }
     return true;
   };
-  const isControl = (el) =>
-    Boolean(typeof el.closest === 'function' && el.closest('button, [role="button"], a'));
+  const isGridEligible = (el) => {
+    if (!hasVisibleBox(el)) return false;
+    if (
+      typeof el.closest === 'function' &&
+      (el.closest('nav') ||
+        el.closest('aside') ||
+        el.closest('[role="dialog"]') ||
+        el.closest('[role="alertdialog"]') ||
+        el.closest('[aria-modal="true"]'))
+    ) {
+      return false;
+    }
+    const r = el.getBoundingClientRect();
+    if (r.right <= 0 || r.bottom <= 0) return false;
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth > 0 && r.left >= window.innerWidth) return false;
+      if (window.innerHeight > 0 && r.top >= window.innerHeight) return false;
+    }
+    return true;
+  };
+  const isInboxListGrid = (candidate) => {
+    if (!candidate || typeof candidate.querySelectorAll !== 'function') return false;
+    for (const anchor of candidate.querySelectorAll('a[href*="/messages/t/"]')) {
+      if (!hasVisibleBox(anchor)) continue;
+      if (typeof anchor.closest === 'function' && anchor.closest('nav')) continue;
+      const lines = (anchor.innerText || '')
+        .split('\\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length >= 2 && lines[0] !== 'Messages') return true;
+    }
+    return false;
+  };
+  const selectActiveGrid = () => {
+    const composers = [
+      ...document.querySelectorAll('div[contenteditable="true"][role="textbox"]'),
+    ].filter(isGridEligible);
+    const composer = composers[0] || null;
+    const composerRect = composer ? composer.getBoundingClientRect() : null;
+    const grids = [...document.querySelectorAll('[role="grid"]')].filter(
+      (g) => isGridEligible(g) && !isInboxListGrid(g),
+    );
+    if (!grids.length) return { grid: null, composerRect };
+    if (composerRect) {
+      let bestGrid = null;
+      let bestOverlap = 0;
+      for (const candidate of grids) {
+        const r = candidate.getBoundingClientRect();
+        const overlap =
+          Math.min(r.right, composerRect.right) - Math.max(r.left, composerRect.left);
+        if (overlap > bestOverlap) {
+          bestOverlap = overlap;
+          bestGrid = candidate;
+        }
+      }
+      return { grid: bestGrid, composerRect };
+    }
+    if (grids.length === 1) return { grid: grids[0], composerRect: null };
+    const rightmost = grids.reduce((best, candidate) =>
+      candidate.getBoundingClientRect().left > best.getBoundingClientRect().left
+        ? candidate
+        : best,
+    );
+    return { grid: rightmost, composerRect: null };
+  };
+`;
+
+// Direction comes strictly from horizontal flex carriers (display flex or
+// inline-flex with flexDirection row or row-reverse). Column-direction flex
+// containers never create or override direction evidence. Any disagreement
+// between a bubble's deepest carrier and an ancestor horizontal carrier inside
+// the grid fails closed as 'unknown'. Non-profile <a> links inside message
+// bubbles (URL-only messages and shared post cards) count as message text, and
+// containers with direct text alongside a nested horizontal-flex child keep
+// their direct text as its own row. Text blocks outside carriers and media-only
+// bubbles (including clickable <div role="button"> or non-profile <a> media
+// wrappers, excluding profile-header avatars) are retained as 'unknown' so
+// callers never silently drop the newest message. Only confirmed chrome
+// (profile header links/avatars, top-band View profile or standalone @handle,
+// timestamps, and button/[role=button] text controls) is excluded.
+const THREADS_DM_MESSAGES_JS = `
+(() => {
+  /*THREADS_DM_MESSAGES*/
+  ${THREADS_DM_ACTIVE_GRID_JS}
+  const { grid } = selectActiveGrid();
+  if (!grid) return [];
+  const gridRect = grid.getBoundingClientRect();
+  const visible = hasVisibleBox;
   const isProfileHref = (href) => {
     const raw = String(href || '').trim();
     if (!raw) return false;
@@ -79,6 +156,13 @@ const THREADS_DM_MESSAGES_JS = `
     } catch (_e) {
       return false;
     }
+  };
+  const isUiChromeControl = (el) => {
+    if (!el || typeof el.closest !== 'function') return false;
+    if (el.closest('button, [role="button"]')) return true;
+    const anchor = el.closest('a[href]');
+    if (anchor && isProfileHref(anchor.getAttribute('href'))) return true;
+    return false;
   };
   const isInTopBand = (el) => el.getBoundingClientRect().top - gridRect.top < 140;
   const isHeaderChrome = (el, text) => {
@@ -120,7 +204,7 @@ const THREADS_DM_MESSAGES_JS = `
   };
   const hasNonChromeText = (rootEl) => {
     const check = (el) => {
-      if (!visible(el) || isControl(el)) return false;
+      if (!visible(el) || isUiChromeControl(el)) return false;
       const nodes = el.childNodes && el.childNodes.length ? [...el.childNodes] : [];
       if (!nodes.length && !el.children.length) {
         const txt = (el.innerText || '').trim();
@@ -144,6 +228,26 @@ const THREADS_DM_MESSAGES_JS = `
       const txt = String(n.textContent || '').trim();
       return Boolean(txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt));
     });
+  const directTextOf = (el) => {
+    const segments = [];
+    let current = '';
+    for (const node of el.childNodes || []) {
+      if (node && node.nodeType === 3) {
+        current += String(node.textContent || '');
+      } else if (current) {
+        segments.push(current);
+        current = '';
+      }
+    }
+    if (current) segments.push(current);
+    return segments
+      .join('\\n')
+      .split('\\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !isTimestampOnly(line) && !isHeaderChrome(el, line))
+      .join('\\n')
+      .slice(0, 2000);
+  };
   const INLINE_TAGS = new Set([
     'A',
     'ABBR',
@@ -173,10 +277,47 @@ const THREADS_DM_MESSAGES_JS = `
     'WBR',
   ]);
   const MEDIA_TAGS = new Set(['IMG', 'VIDEO', 'AUDIO']);
+  const PROFILE_AVATAR_RE = /\\b(?:profile\\s+(?:picture|photo|image)|avatar|foto\\s+profil)\\b/i;
+  const isExcludedMedia = (el) => {
+    if (!el || typeof el.closest !== 'function') return true;
+    if (el.closest('button')) return true;
+    const link = el.closest('a[href]');
+    if (link && isProfileHref(link.getAttribute('href'))) return true;
+    const ownMeta = [
+      el.getAttribute('aria-label'),
+      el.getAttribute('alt'),
+      el.getAttribute('title'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (PROFILE_AVATAR_RE.test(ownMeta)) return true;
+    const roleBtn = el.closest('[role="button"]');
+    if (roleBtn) {
+      const btnMeta = [roleBtn.getAttribute('aria-label'), roleBtn.getAttribute('title')]
+        .filter(Boolean)
+        .join(' ');
+      if (PROFILE_AVATAR_RE.test(btnMeta)) return true;
+    }
+    if (el.tagName === 'IMG' && isInTopBand(el)) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 96 && r.height <= 96 && Math.abs(r.width - r.height) <= 8) return true;
+      let cur = el.parentElement;
+      while (cur && cur !== grid) {
+        const cr = cur.getBoundingClientRect();
+        if (cr.bottom - gridRect.top > 220) break;
+        const hasHeaderLink = [...cur.querySelectorAll('a[href]')].some((a) =>
+          isProfileHref(a.getAttribute('href')),
+        );
+        if (hasHeaderLink) return true;
+        cur = cur.parentElement;
+      }
+    }
+    return false;
+  };
   const all = [...grid.querySelectorAll('*')];
   const order = new Map(all.map((el, i) => [el, i]));
   const flexEls = all.filter((el) => {
-    if (!visible(el) || isControl(el)) return false;
+    if (!visible(el) || isUiChromeControl(el)) return false;
     if (!carrierDirection(el)) return false;
     const text = (el.innerText || '').trim();
     if (!text || isTimestampOnly(text) || isHeaderChrome(el, text)) return false;
@@ -229,7 +370,7 @@ const THREADS_DM_MESSAGES_JS = `
   }
   const unknownTextEls = [];
   for (const el of all) {
-    if (!visible(el) || isControl(el)) continue;
+    if (!visible(el) || isUiChromeControl(el)) continue;
     if (carriers.some((c) => c.contains(el) || el.contains(c))) continue;
     if (unknownTextEls.some((u) => u.contains(el))) continue;
     if (el.children.length === 0) {
@@ -249,15 +390,61 @@ const THREADS_DM_MESSAGES_JS = `
     unknownTextEls.push(el);
     rows.push({ text, justify: 'unknown', _o: order.get(el) });
   }
+  // Retain direct text on containers that also wrap a nested horizontal-flex
+  // carrier (which otherwise skips the container above).
+  for (const el of all) {
+    if (!visible(el) || isUiChromeControl(el)) continue;
+    if (carriers.some((c) => c.contains(el))) continue;
+    if (!carriers.some((c) => el.contains(c))) continue;
+    if (unknownTextEls.some((u) => u.contains(el))) continue;
+    const text = directTextOf(el);
+    if (!text) continue;
+    let orderIdx = order.get(el);
+    let seenMeaningfulBeforeCarrier = false;
+    let lastPrecedingCarrierMaxOrder = -1;
+    for (const node of el.childNodes || []) {
+      if (node && node.nodeType === 3) {
+        const txt = String(node.textContent || '').trim();
+        if (txt && !isTimestampOnly(txt) && !isHeaderChrome(el, txt)) {
+          if (lastPrecedingCarrierMaxOrder < 0) seenMeaningfulBeforeCarrier = true;
+        }
+      } else if (node && typeof node === 'object' && node.tagName) {
+        if (carriers.some((c) => node === c || node.contains(c))) {
+          const descendants = [node, ...node.querySelectorAll('*')];
+          for (const d of descendants) {
+            const idx = order.get(d);
+            if (typeof idx === 'number' && idx > lastPrecedingCarrierMaxOrder) {
+              lastPrecedingCarrierMaxOrder = idx;
+            }
+          }
+        }
+      }
+    }
+    if (!seenMeaningfulBeforeCarrier && lastPrecedingCarrierMaxOrder >= 0) {
+      orderIdx = lastPrecedingCarrierMaxOrder + 0.5;
+    }
+    rows.push({
+      text,
+      justify: resolveCarrierJustify(el),
+      _o: orderIdx,
+    });
+  }
   const mediaEls = all.filter((el) => {
-    if (!MEDIA_TAGS.has(el.tagName) || !visible(el) || isControl(el)) return false;
+    if (!MEDIA_TAGS.has(el.tagName) || !visible(el) || isExcludedMedia(el)) return false;
     if (carriers.some((c) => c.contains(el))) return false;
     if (unknownTextEls.some((u) => u.contains(el))) return false;
     return true;
   });
   const topMedia = mediaEls.filter((el) => !mediaEls.some((o) => o !== el && o.contains(el)));
+  const readMediaText = (node) => {
+    const aria = String(node.getAttribute('aria-label') || '').trim();
+    if (aria) return aria;
+    const title = String(node.getAttribute('title') || '').trim();
+    if (title) return title;
+    return '';
+  };
   const resolveMediaLabel = (mediaEl) => {
-    const own = String(mediaEl.getAttribute('aria-label') || '').trim();
+    const own = readMediaText(mediaEl);
     if (own) return own.slice(0, 2000);
     let cur = mediaEl.parentElement;
     while (cur && cur !== grid) {
@@ -265,7 +452,7 @@ const THREADS_DM_MESSAGES_JS = `
       if (unknownTextEls.some((u) => cur.contains(u))) break;
       if (topMedia.some((m) => m !== mediaEl && cur.contains(m))) break;
       if (hasNonChromeText(cur)) break;
-      const label = String(cur.getAttribute('aria-label') || '').trim();
+      const label = readMediaText(cur);
       if (label) return label.slice(0, 2000);
       cur = cur.parentElement;
     }
@@ -284,29 +471,20 @@ const THREADS_DM_MESSAGES_JS = `
 `;
 
 // Shared browser helpers for conversation top-header identity discovery.
-// Accepts only visible /@username profile links in the top header of the
-// active conversation pane (outside nav, aside, inbox rows, and message grid)
-// that all agree on a single username.
+// On real Threads web (live-probed), the conversation header lives inside the
+// active right-pane [role="grid"] top band. Discovery scopes by grid-relative
+// top-band bounds within the active pane while structurally excluding nav,
+// aside, and inbox /messages/t/ anchors, requiring all matching /@username
+// profile links to agree on a single username.
 const THREADS_DM_HEADER_FINDER_JS = `
+  ${THREADS_DM_ACTIVE_GRID_JS}
   const isVisible = (el) => {
-    if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+    if (!hasVisibleBox(el)) return false;
     const r = el.getBoundingClientRect();
-    if (!(r.width > 0 && r.height > 0)) return false;
     if (r.top < 0 || r.bottom <= 0 || r.left < 0 || r.right <= 0) return false;
     if (typeof window !== 'undefined') {
       if (window.innerWidth > 0 && r.left >= window.innerWidth) return false;
       if (window.innerHeight > 0 && r.top >= window.innerHeight) return false;
-    }
-    if (typeof getComputedStyle === 'function') {
-      const style = getComputedStyle(el);
-      if (
-        style &&
-        (style.display === 'none' ||
-          style.visibility === 'hidden' ||
-          Number(style.opacity) === 0)
-      ) {
-        return false;
-      }
     }
     return true;
   };
@@ -325,25 +503,7 @@ const THREADS_DM_HEADER_FINDER_JS = `
     }
   };
   const findConversationPane = () => {
-    const composers = [
-      ...document.querySelectorAll('div[contenteditable="true"][role="textbox"]'),
-    ].filter(isVisible);
-    const composer = composers[0] || null;
-    const composerRect = composer ? composer.getBoundingClientRect() : null;
-    const grids = [...document.querySelectorAll('[role="grid"]')].filter(isVisible);
-    const grid =
-      (grids.length > 1
-        ? composerRect
-          ? grids.find((candidate) => {
-              const r = candidate.getBoundingClientRect();
-              return r.right >= composerRect.left && r.left <= composerRect.right;
-            })
-          : grids.reduce((best, candidate) =>
-              candidate.getBoundingClientRect().left > best.getBoundingClientRect().left
-                ? candidate
-                : best,
-            )
-        : grids[0]) || null;
+    const { grid, composerRect } = selectActiveGrid();
     const gridRect = grid ? grid.getBoundingClientRect() : null;
     if (!gridRect && !composerRect) return null;
     let paneLeft = gridRect ? gridRect.left - 24 : Math.max(0, composerRect.left - 80);
@@ -359,17 +519,18 @@ const THREADS_DM_HEADER_FINDER_JS = `
         }
       }
     }
-    const headerMaxBottom = gridRect && gridRect.top > 20 ? Math.min(180, gridRect.top + 8) : 180;
-    return { grid, gridRect, composerRect, paneLeft, paneRight, headerMaxBottom };
+    const headerMaxTop = gridRect ? gridRect.top + 140 : 140;
+    const headerMaxBottom = gridRect ? gridRect.top + 180 : 180;
+    return { grid, gridRect, composerRect, paneLeft, paneRight, headerMaxTop, headerMaxBottom };
   };
   const readHeaderUsername = (pane) => {
     if (!pane) return null;
     const found = new Set();
     for (const link of document.querySelectorAll('a[href]')) {
       if (!isVisible(link)) continue;
-      // The conversation header lives INSIDE the right-pane grid on the
-      // real Threads web UI (live-probed), so pane geometry below scopes
-      // the search; nav/aside/inbox anchors are excluded structurally.
+      // The conversation header lives inside the active right-pane grid on
+      // real Threads web (live-probed), so grid-relative pane bounds below
+      // scope the search while nav/aside/inbox anchors are excluded structurally.
       if (
         typeof link.closest === 'function' &&
         (link.closest('nav') ||
@@ -381,7 +542,7 @@ const THREADS_DM_HEADER_FINDER_JS = `
       const user = extractProfileUsername(link.getAttribute('href'));
       if (!user) continue;
       const r = link.getBoundingClientRect();
-      if (r.top < 0 || r.top >= 140 || r.bottom > pane.headerMaxBottom) continue;
+      if (r.top < 0 || r.top >= pane.headerMaxTop || r.bottom > pane.headerMaxBottom) continue;
       if (r.left < pane.paneLeft || r.right > pane.paneRight) continue;
       found.add(user);
     }
@@ -398,9 +559,10 @@ const THREADS_DM_HEADER_JS = `
 `;
 
 // Scoped message-request Accept finder: matches only visible buttons named
-// "Accept" inside the active conversation pane (within [role="grid"] right
-// pane bounds or sharing an ancestor container with Block/Delete buttons in
-// that pane). Ignores modals, dialogs, navigation, sidebars, and cookie banners.
+// "Accept" that are DOM descendants of the active conversation [role="grid"]
+// element OR share a pane-scoped ancestor container (depth < 12) with visible
+// Block/Delete buttons in that pane. Coordinate overlap alone is insufficient;
+// overlays, modals, dialogs, navigation, sidebars, and cookie banners are ignored.
 const THREADS_DM_SCOPED_ACCEPT_FINDER_JS = `
   const buttonLabel = (el) => {
     const text = String(el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
@@ -419,10 +581,10 @@ const THREADS_DM_SCOPED_ACCEPT_FINDER_JS = `
     );
   const findScopedAcceptButtons = () => {
     const pane = findConversationPane();
-    if (!pane || !pane.gridRect) return [];
+    if (!pane || !pane.grid || !pane.gridRect) return [];
     const inPaneX = (r) => r.left >= pane.paneLeft && r.right <= pane.paneRight;
-    const inGridBounds = (r) =>
-      inPaneX(r) && r.top >= pane.gridRect.top && r.bottom <= pane.gridRect.bottom + 24;
+    const isInActiveGrid = (el) =>
+      Boolean(typeof pane.grid.contains === 'function' && pane.grid.contains(el));
     const isPeerActionButton = (btn) => {
       if (!isVisible(btn) || isExcludedAcceptContainer(btn)) return false;
       if (!/^(?:block|delete)$/i.test(buttonLabel(btn))) return false;
@@ -434,8 +596,11 @@ const THREADS_DM_SCOPED_ACCEPT_FINDER_JS = `
       if (!inPaneX(r) || r.top < pane.gridRect.top) return false;
       let cur = el.parentElement;
       let depth = 0;
-      while (cur && cur !== document.body && cur !== document.documentElement && depth < 6) {
+      while (cur && cur !== document.body && cur !== document.documentElement && depth < 12) {
         if (isExcludedAcceptContainer(cur)) return false;
+        if (cur === pane.grid || (typeof cur.contains === 'function' && cur.contains(pane.grid))) {
+          break;
+        }
         const cr = cur.getBoundingClientRect();
         if (cr.width > 0 && cr.height > 0 && !inPaneX(cr)) break;
         const hasPeer = [...cur.querySelectorAll('button, [role="button"]')].some(
@@ -450,8 +615,7 @@ const THREADS_DM_SCOPED_ACCEPT_FINDER_JS = `
     const raw = [...document.querySelectorAll('button, [role="button"]')].filter((el) => {
       if (!isVisible(el) || isExcludedAcceptContainer(el)) return false;
       if (!/^accept$/i.test(buttonLabel(el))) return false;
-      const r = el.getBoundingClientRect();
-      return inGridBounds(r) || sharesPaneActionContainer(el);
+      return isInActiveGrid(el) || sharesPaneActionContainer(el);
     });
     return raw.filter((el) => !raw.some((other) => other !== el && el.contains(other)));
   };
@@ -812,10 +976,18 @@ async function preflightComposerState(page, { allowAccept = true } = {}) {
   throw new Error("THREADS_DM_COMPOSER_AMBIGUOUS");
 }
 
+function createCodedError(code, message = code) {
+  const error = /** @type {Error & {code?: string}} */ (new Error(message));
+  error.code = code;
+  return error;
+}
+
 // A conversation still sitting in Requests has no composer until its
 // request is accepted (live-probed: only Block/Delete/Accept). Accepting
 // uses a strictly pane-scoped button and is only allowed when allowAccept
-// is true; anything else stays ambiguous.
+// is true; anything else stays ambiguous. If Accept is attempted/clicked
+// but the composer still does not appear, throw THREADS_DM_ACCEPT_FAILED
+// (nothing was typed) so the caller can release the reservation.
 async function ensureComposerState(page, { allowAccept = true, log = null } = {}) {
   const composer = page.locator('div[contenteditable="true"][role="textbox"]');
   let count = await composer.count();
@@ -824,13 +996,14 @@ async function ensureComposerState(page, { allowAccept = true, log = null } = {}
     if (acceptCount === 1) {
       logInfo(log, "[FLOW] DM Threads: terima message request sebelum membalas");
       const clicked = await clickScopedAcceptButton(page);
-      if (!clicked) throw new Error("THREADS_DM_COMPOSER_AMBIGUOUS");
+      if (!clicked) throw createCodedError("THREADS_DM_ACCEPT_FAILED");
       for (let attempt = 0; attempt < 10; attempt += 1) {
         await page.waitForTimeout(500);
         count = await composer.count();
         if (count === 1) break;
-        if (count > 1) throw new Error("THREADS_DM_COMPOSER_AMBIGUOUS");
+        if (count > 1) throw createCodedError("THREADS_DM_ACCEPT_FAILED");
       }
+      if (count !== 1) throw createCodedError("THREADS_DM_ACCEPT_FAILED");
     }
   }
   if (count !== 1) throw new Error("THREADS_DM_COMPOSER_AMBIGUOUS");
@@ -992,11 +1165,10 @@ async function sendThreadsDmText(
       messageId,
     };
   } catch (error) {
-    if (
-      error &&
-      /** @type {Error & {code?: string}} */ (error).code === "THREADS_DM_SUBMIT_UNCERTAIN"
-    )
+    const code = error && /** @type {Error & {code?: string}} */ (error).code;
+    if (code === "THREADS_DM_SUBMIT_UNCERTAIN" || code === "THREADS_DM_ACCEPT_FAILED") {
       throw error;
+    }
     const wrapped = /** @type {Error & {code?: string, cause?: unknown}} */ (
       new Error("THREADS_DM_SUBMIT_UNCERTAIN")
     );

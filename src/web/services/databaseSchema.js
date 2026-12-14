@@ -238,6 +238,7 @@ function ensureSchema(db) {
 			href TEXT NOT NULL, last_message TEXT DEFAULT '',
 			last_direction TEXT DEFAULT '', last_verified INTEGER DEFAULT 0,
 			followup_count INTEGER DEFAULT 0, followup_at DATETIME,
+			followup_skip_at DATETIME,
 			last_activity_at DATETIME,
 			status TEXT DEFAULT 'open',
 			source TEXT NOT NULL DEFAULT 'inbox',
@@ -412,6 +413,8 @@ function ensureSchema(db) {
       db.exec("ALTER TABLE threads_dm_threads ADD COLUMN last_activity_at DATETIME");
     if (!dmThreadCols.includes("source"))
       db.exec("ALTER TABLE threads_dm_threads ADD COLUMN source TEXT NOT NULL DEFAULT 'inbox'");
+    if (!dmThreadCols.includes("followup_skip_at"))
+      db.exec("ALTER TABLE threads_dm_threads ADD COLUMN followup_skip_at DATETIME");
     db.exec("UPDATE threads_dm_threads SET last_direction = 'out' WHERE last_direction = 'bot'");
     db.exec("UPDATE threads_dm_threads SET last_direction = 'in' WHERE last_direction = 'human'");
   } catch (_e) {}

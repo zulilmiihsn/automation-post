@@ -15,6 +15,7 @@ const modeLabels = {
   comment: "komentar Facebook",
   sundul: "sundul",
   threads: "Threads",
+  dm: "DM Threads",
   instagram: "Instagram",
   chat: "chat",
   agent: "agent Facebook",

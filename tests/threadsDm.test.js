@@ -200,6 +200,7 @@ function makePage({
   acceptRequest = false,
   scopedAcceptCount = null,
   composerAvailable = true,
+  composerAfterAccept = true,
   appendOnEnter = true,
   urlAfterEnter = null,
   recipientAfterEnter = null,
@@ -278,7 +279,7 @@ function makePage({
         if (events) events.push("accept");
         state.accepted = true;
         state.acceptClicks += 1;
-        state.composerAvailable = true;
+        state.composerAvailable = composerAfterAccept;
         if (urlAfterAccept !== null) state.url = urlAfterAccept;
         if (recipientAfterAccept !== null) state.recipientOk = recipientAfterAccept;
         if (rowsAfterAccept !== null) state.rows = rowsAfterAccept.map((row) => ({ ...row }));
@@ -1050,16 +1051,188 @@ describe("Threads DM guards", () => {
     expect(driftedPage.state.presses).toBe(0);
   });
 
+  test("ignores non-dialog overlay Accept overlapping grid coordinates, matches in-grid Accept and deep (depth<12) Block/Delete peer containers", () => {
+    let overlayClicks = 0;
+    let inGridClicks = 0;
+    let deepClicks = 0;
+
+    const makeOverlayAccept = () =>
+      makeNode({
+        rect: { top: 280, left: 560, width: 220, height: 120 },
+        children: [
+          makeNode({
+            tag: "button",
+            text: "Accept",
+            rect: { top: 320, left: 620, width: 90, height: 34 },
+            onClick: () => {
+              overlayClicks += 1;
+            },
+          }),
+        ],
+      });
+
+    // Non-dialog overlay overlapping active grid coordinates must be ignored
+    const overlayOnlyRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+        }),
+        makeOverlayAccept(),
+      ],
+    });
+    expect(evalInDom(overlayOnlyRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(0);
+    expect(evalInDom(overlayOnlyRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(false);
+    expect(overlayClicks).toBe(0);
+
+    // Overlay sibling inside a right-pane wrapper alongside a grid containing Block/Delete must still be ignored
+    const overlayBesideGridPeersRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          rect: { top: 80, left: 420, width: 760, height: 640 },
+          children: [
+            makeNode({
+              attrs: { role: "grid" },
+              rect: { top: 80, left: 420, width: 760, height: 540 },
+              children: [
+                makeNode({
+                  tag: "button",
+                  text: "Block",
+                  rect: { top: 560, left: 480, width: 90, height: 34 },
+                }),
+                makeNode({
+                  tag: "button",
+                  text: "Delete",
+                  rect: { top: 560, left: 590, width: 90, height: 34 },
+                }),
+              ],
+            }),
+            makeOverlayAccept(),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(overlayBesideGridPeersRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(0);
+    expect(evalInDom(overlayBesideGridPeersRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(false);
+    expect(overlayClicks).toBe(0);
+
+    // Real in-grid Accept matches uniquely even while the overlay overlaps the same grid
+    const inGridWithOverlayRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [
+            makeNode({
+              tag: "button",
+              text: "Accept",
+              rect: { top: 560, left: 700, width: 90, height: 34 },
+              onClick: () => {
+                inGridClicks += 1;
+              },
+            }),
+          ],
+        }),
+        makeOverlayAccept(),
+      ],
+    });
+    expect(evalInDom(inGridWithOverlayRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(1);
+    expect(evalInDom(inGridWithOverlayRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(true);
+    expect(inGridClicks).toBe(1);
+    expect(overlayClicks).toBe(0);
+
+    // Accept nested 8 wrappers deep inside a pane container shared with Block/Delete (depth < 12) matches
+    let wrappedAccept = makeNode({
+      tag: "div",
+      attrs: { role: "button" },
+      text: "Accept",
+      rect: { top: 650, left: 700, width: 90, height: 34 },
+      onClick: () => {
+        deepClicks += 1;
+      },
+    });
+    for (let i = 0; i < 8; i += 1) {
+      wrappedAccept = makeNode({
+        rect: { top: 640, left: 440, width: 700, height: 60 },
+        children: [wrappedAccept],
+      });
+    }
+    const deepContainerRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+        }),
+        makeNode({
+          rect: { top: 640, left: 440, width: 700, height: 60 },
+          children: [
+            makeNode({
+              tag: "div",
+              attrs: { role: "button" },
+              text: "Block",
+              rect: { top: 650, left: 480, width: 90, height: 34 },
+            }),
+            wrappedAccept,
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(deepContainerRoot, THREADS_DM_FIND_ACCEPT_JS)).toBe(1);
+    expect(evalInDom(deepContainerRoot, THREADS_DM_CLICK_ACCEPT_JS)).toBe(true);
+    expect(deepClicks).toBe(1);
+  });
+
+  test("throws THREADS_DM_ACCEPT_FAILED (not SUBMIT_UNCERTAIN) when composer never appears after Accept", async () => {
+    const events = [];
+    const page = makePage({
+      acceptRequest: true,
+      composerAvailable: false,
+      composerAfterAccept: false,
+      events,
+    });
+    const onSubmitted = jest.fn().mockResolvedValue(true);
+    let caught = null;
+    try {
+      await sendThreadsDmText(page, "Halo kak", {
+        threadUrl: "https://www.threads.com/messages/t/42",
+        username: "buyer123",
+        beforeSubmit: async () => {
+          events.push("reserve");
+          return true;
+        },
+        onSubmitted,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught.code).toBe("THREADS_DM_ACCEPT_FAILED");
+    expect(caught.message).toBe("THREADS_DM_ACCEPT_FAILED");
+    expect(page.state.accepted).toBe(true);
+    expect(page.state.acceptClicks).toBe(1);
+    expect(page.state.typed).toBe("");
+    expect(page.state.presses).toBe(0);
+    expect(onSubmitted).not.toHaveBeenCalled();
+    expect(events).toEqual(["reserve", "accept"]);
+  });
+
   test("header discovery accepts only agreeing visible top-header links in active conversation pane", async () => {
     const grid = makeNode({
       attrs: { role: "grid" },
       rect: { top: 80, left: 420, width: 760, height: 540 },
       children: [
+        // On real Threads web (live-probed), the conversation header lives inside
+        // the top band of [role=grid] (r.top < gridRect.top + 140), while profile
+        // links mentioned inside message bodies sit below that header band.
         makeNode({
           tag: "a",
           attrs: { href: "/@insidegrid" },
           text: "@insidegrid",
-          rect: { top: 90, left: 500, width: 100, height: 24 },
+          rect: { top: 260, left: 500, width: 100, height: 24 },
         }),
       ],
     });
@@ -1158,6 +1331,53 @@ describe("Threads DM guards", () => {
     await expect(
       assertThreadsDmRecipient(makeDomPage(missingHeaderRoot), "buyer123"),
     ).resolves.toBe(false);
+
+    // Real-DOM geometry (live-probed): header profile links live inside the
+    // right-pane grid top band (r.top < gridRect.top + 140 and r.bottom <= gridRect.top + 180).
+    const inGridHeaderRoot = makeNode({
+      children: [
+        nav,
+        sidebarLink,
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 100, left: 420, width: 760, height: 540 },
+          children: [
+            makeNode({
+              tag: "a",
+              attrs: { href: "/@Buyer123" },
+              text: "Avatar",
+              rect: { top: 116, left: 440, width: 40, height: 40 },
+            }),
+            makeNode({
+              tag: "a",
+              attrs: { href: "/@buyer123/" },
+              text: "buyer123",
+              rect: { top: 210, left: 490, width: 120, height: 28 },
+            }),
+            // Below r.top >= gridRect.top + 140 (240): body mention ignored
+            makeNode({
+              tag: "a",
+              attrs: { href: "/@mentioned_in_body" },
+              text: "@mentioned_in_body",
+              rect: { top: 240, left: 500, width: 140, height: 24 },
+            }),
+            // Exceeds r.bottom > gridRect.top + 180 (280): ignored
+            makeNode({
+              tag: "a",
+              attrs: { href: "/@tall_lower_link" },
+              text: "@tall_lower_link",
+              rect: { top: 230, left: 500, width: 140, height: 60 },
+            }),
+          ],
+        }),
+      ],
+    });
+    await expect(readThreadsDmHeaderUsername(makeDomPage(inGridHeaderRoot))).resolves.toBe(
+      "buyer123",
+    );
+    await expect(assertThreadsDmRecipient(makeDomPage(inGridHeaderRoot), "buyer123")).resolves.toBe(
+      true,
+    );
   });
 
   test("new-message recipient field requires exactly one matching chip", async () => {
@@ -1515,6 +1735,294 @@ describe("Threads DM guards", () => {
     });
   });
 
+  test("retains URL-only links, shared post cards, clickable media wrappers, and direct text beside nested flex children while excluding header avatars", () => {
+    const grid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 420, width: 760, height: 600 },
+      children: [
+        // Profile-header avatars (in profile link and in top-band clickable wrapper) -> excluded
+        makeNode({
+          children: [
+            makeNode({
+              tag: "a",
+              attrs: { href: "/@buyer123" },
+              rect: { top: 96, left: 450, width: 40, height: 40 },
+              children: [
+                makeNode({
+                  tag: "img",
+                  rect: { top: 96, left: 450, width: 40, height: 40 },
+                }),
+              ],
+            }),
+            makeNode({
+              tag: "div",
+              attrs: { role: "button" },
+              rect: { top: 96, left: 500, width: 48, height: 48 },
+              children: [
+                makeNode({
+                  tag: "img",
+                  rect: { top: 96, left: 500, width: 48, height: 48 },
+                }),
+              ],
+            }),
+          ],
+        }),
+        // URL-only incoming message inside non-profile <a> -> verified flex-start row
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({
+              tag: "a",
+              attrs: { href: "https://example.com/motor-vario" },
+              text: "https://example.com/motor-vario",
+              rect: { top: 250, left: 460, width: 240, height: 24 },
+            }),
+          ],
+        }),
+        // Shared post card link inside incoming carrier -> retained with carrier direction
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({
+              tag: "a",
+              attrs: { href: "https://www.threads.com/@seller/post/C9abc123" },
+              rect: { top: 290, left: 460, width: 280, height: 80 },
+              children: [
+                makeNode({
+                  text: "Honda Vario 160 2024 mulus",
+                  rect: { top: 300, left: 470, width: 240, height: 24 },
+                }),
+              ],
+            }),
+          ],
+        }),
+        // Shared post card link outside any carrier -> retained unknown
+        makeNode({
+          tag: "a",
+          attrs: { href: "/@seller/post/C9def456" },
+          text: "Shared post tanpa carrier",
+          rect: { top: 380, left: 460, width: 240, height: 24 },
+        }),
+        // Clickable <div role="button"> media wrapper without label -> retained unknown "[media]"
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({
+              tag: "div",
+              attrs: { role: "button" },
+              rect: { top: 420, left: 460, width: 180, height: 120 },
+              children: [
+                makeNode({
+                  tag: "img",
+                  rect: { top: 420, left: 460, width: 180, height: 120 },
+                }),
+              ],
+            }),
+          ],
+        }),
+        // Clickable <div role="button" title="..."> video wrapper -> retained unknown title
+        makeNode({
+          tag: "div",
+          attrs: { role: "button", title: "Video cek mesin" },
+          rect: { top: 550, left: 460, width: 180, height: 100 },
+          children: [
+            makeNode({
+              tag: "video",
+              rect: { top: 550, left: 460, width: 180, height: 100 },
+            }),
+          ],
+        }),
+        // Non-profile <a> wrapping media -> retained unknown "[media]"
+        makeNode({
+          tag: "a",
+          attrs: { href: "https://cdn.example.com/photo.jpg" },
+          rect: { top: 660, left: 460, width: 180, height: 100 },
+          children: [
+            makeNode({
+              tag: "img",
+              rect: { top: 660, left: 460, width: 180, height: 100 },
+            }),
+          ],
+        }),
+        // Native <button> chrome icon -> excluded
+        makeNode({
+          tag: "button",
+          rect: { top: 660, left: 700, width: 28, height: 28 },
+          children: [
+            makeNode({
+              tag: "img",
+              rect: { top: 664, left: 704, width: 20, height: 20 },
+            }),
+          ],
+        }),
+        // Non-carrier container with direct text beside nested horizontal-flex child -> both retained
+        makeNode({
+          directText: "Teks langsung di container",
+          rect: { top: 770, left: 460, width: 300, height: 60 },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              rect: { top: 795, left: 460, width: 240, height: 24 },
+              children: [
+                makeNode({
+                  text: "Balasan anak flex",
+                  rect: { top: 795, left: 460, width: 240, height: 24 },
+                }),
+              ],
+            }),
+          ],
+        }),
+        // Outgoing carrier container with direct text beside nested flex child -> carrier direction preserved
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+          directText: "Teks langsung outgoing",
+          rect: { top: 840, left: 460, width: 300, height: 60 },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+              rect: { top: 865, left: 460, width: 240, height: 24 },
+              children: [
+                makeNode({
+                  text: "Detail anak outgoing",
+                  rect: { top: 865, left: 460, width: 240, height: 24 },
+                }),
+              ],
+            }),
+          ],
+        }),
+        // Container with direct text appearing AFTER a nested flex child -> order preserved
+        makeNode({
+          rect: { top: 910, left: 460, width: 300, height: 60 },
+          childNodes: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              rect: { top: 910, left: 460, width: 240, height: 24 },
+              children: [
+                makeNode({
+                  text: "Anak flex duluan",
+                  rect: { top: 910, left: 460, width: 240, height: 24 },
+                }),
+              ],
+            }),
+            "Teks langsung sesudah flex",
+          ],
+        }),
+      ],
+    });
+
+    const root = makeNode({ children: [grid] });
+    expect(evalInDom(root, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "https://example.com/motor-vario", justify: "flex-start" },
+      { text: "Honda Vario 160 2024 mulus", justify: "flex-start" },
+      { text: "Shared post tanpa carrier", justify: "unknown" },
+      { text: "[media]", justify: "unknown" },
+      { text: "Video cek mesin", justify: "unknown" },
+      { text: "[media]", justify: "unknown" },
+      { text: "Teks langsung di container", justify: "unknown" },
+      { text: "Balasan anak flex", justify: "flex-start" },
+      { text: "Teks langsung outgoing", justify: "flex-end" },
+      { text: "Detail anak outgoing", justify: "flex-end" },
+      { text: "Anak flex duluan", justify: "flex-start" },
+      { text: "Teks langsung sesudah flex", justify: "unknown" },
+    ]);
+  });
+
+  test("selects the active right/composer grid and never reads the left inbox grid", () => {
+    const leftInboxGrid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 60, width: 320, height: 640 },
+      children: [
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({
+              text: "Pesan salah dari inbox kiri",
+              rect: { top: 200, left: 80, width: 260, height: 24 },
+            }),
+          ],
+        }),
+      ],
+    });
+    const rightConversationGrid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 420, width: 760, height: 540 },
+      children: [
+        makeNode({
+          style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+          children: [
+            makeNode({
+              text: "Pesan benar di pane kanan",
+              rect: { top: 250, left: 460, width: 260, height: 24 },
+            }),
+          ],
+        }),
+      ],
+    });
+    const composer = makeNode({
+      attrs: { contenteditable: "true", role: "textbox" },
+      rect: { top: 680, left: 450, width: 700, height: 40 },
+    });
+
+    // Two grids + composer overlapping right grid -> reads right grid only
+    const twoGridRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [leftInboxGrid, rightConversationGrid, composer],
+    });
+    expect(evalInDom(twoGridRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Pesan benar di pane kanan", justify: "flex-start" },
+    ]);
+
+    // Two grids with no composer (pending message request) -> reads right grid only
+    const twoGridNoComposerRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [leftInboxGrid, rightConversationGrid],
+    });
+    expect(evalInDom(twoGridNoComposerRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Pesan benar di pane kanan", justify: "flex-start" },
+    ]);
+
+    // Only left grid visible while composer sits in right pane -> fails closed ([])
+    const leftOnlyWithComposerRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [leftInboxGrid, composer],
+    });
+    expect(evalInDom(leftOnlyWithComposerRoot, THREADS_DM_MESSAGES_JS)).toEqual([]);
+
+    // Only an inbox list grid (with /messages/t/ thread rows) and no composer -> fails closed ([])
+    const inboxListOnlyRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 60, width: 320, height: 640 },
+          children: [
+            makeNode({
+              tag: "a",
+              attrs: { href: "/messages/t/42" },
+              text: "buyer123\nHalo kak",
+              rect: { top: 120, left: 70, width: 280, height: 56 },
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(inboxListOnlyRoot, THREADS_DM_MESSAGES_JS)).toEqual([]);
+
+    // No visible grids -> returns []
+    const hiddenGridRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          style: { display: "none" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [makeNode({ text: "Tersembunyi" })],
+        }),
+      ],
+    });
+    expect(evalInDom(hiddenGridRoot, THREADS_DM_MESSAGES_JS)).toEqual([]);
+  });
+
   test("polls briefly before returning empty when bubbles render slowly", async () => {
     let calls = 0;
     const page = {
@@ -1838,7 +2346,7 @@ describe("ThreadsController DM guards", () => {
 
     const expectedHash = crypto
       .createHash("sha256")
-      .update("new\0newbuyer\0Halo kak", "utf8")
+      .update("new\0newbuyer\0\0Halo kak", "utf8")
       .digest("hex");
     expect(res.statusCode).toBe(200);
     expect(res.body.deliveryVerified).toBe(true);

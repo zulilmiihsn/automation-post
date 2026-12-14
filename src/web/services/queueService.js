@@ -569,9 +569,11 @@ const queues = {
 };
 
 function getRunningModes() {
-  return Object.entries(queues)
+  const modes = Object.entries(queues)
     .filter(([, queue]) => queue.isRunning)
     .map(([mode]) => mode);
+  if (externalBusy && !modes.includes("dm")) modes.push("dm");
+  return modes;
 }
 
 module.exports = {

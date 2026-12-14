@@ -36,6 +36,32 @@ function updateThreadsDmAttempt(accountId, threadUrl, incomingHash, status) {
   );
 }
 
+function hasThreadsDmAttempt(accountId, incomingHash) {
+  if (!accountId || !incomingHash) return false;
+  return Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM threads_dm_attempts
+         WHERE account_id = ? AND incoming_hash = ?
+           AND status IN ('unverified', 'submitted')
+         LIMIT 1`,
+      )
+      .get(String(accountId), incomingHash),
+  );
+}
+
+function deleteThreadsDmAttempt(accountId, threadUrl, incomingHash) {
+  return Boolean(
+    db
+      .prepare(
+        `DELETE FROM threads_dm_attempts
+         WHERE account_id = ? AND thread_url = ? AND incoming_hash = ?
+           AND status = 'unverified'`,
+      )
+      .run(accountId, threadUrl, incomingHash).changes,
+  );
+}
+
 function upsertThreadsDmThread({
   accountId,
   username,
@@ -46,10 +72,11 @@ function upsertThreadsDmThread({
   const account = String(accountId);
   const url = normalizeThreadsDmThreadUrl(href);
   const identity = url?.match(/^https:\/\/www\.threads\.com\/messages\/t\/([A-Za-z0-9_-]+)$/);
-  if (!identity || typeof username !== "string" || !username.trim())
-    throw new Error("Identitas thread DM Threads tidak valid.");
+  if (!identity) throw new Error("Identitas thread DM Threads tidak valid.");
   const message = String(lastMessage || "").slice(0, 500);
-  const cleanUsername = username.trim().slice(0, 100);
+  const cleanUsername = typeof username === "string" ? username.trim().slice(0, 100) : "";
+  const handle = cleanUsername.replace(/^@+/, "").trim();
+  const isValidHandle = /^[a-z0-9._]{1,30}$/i.test(handle);
   const cleanSource = source === "requests" ? "requests" : "inbox";
   return db
     .transaction(() => {
@@ -59,18 +86,30 @@ function upsertThreadsDmThread({
       if (matches.length > 1) throw new Error("URL DM Threads terhubung ke beberapa riwayat.");
       const [existing] = matches;
       if (existing) {
-        if (message)
+        if (isValidHandle) {
+          if (message)
+            db.prepare(
+              `UPDATE threads_dm_threads
+               SET last_message = ?, username = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+            ).run(message, cleanUsername, cleanSource, existing.key);
+          else
+            db.prepare(
+              `UPDATE threads_dm_threads
+               SET username = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+            ).run(cleanUsername, cleanSource, existing.key);
+        } else if (message)
           db.prepare(
             `UPDATE threads_dm_threads
-             SET last_message = ?, username = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
-          ).run(message, cleanUsername, cleanSource, existing.key);
+             SET last_message = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+          ).run(message, cleanSource, existing.key);
         else
           db.prepare(
             `UPDATE threads_dm_threads
-             SET username = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
-          ).run(cleanUsername, cleanSource, existing.key);
+             SET source = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+          ).run(cleanSource, existing.key);
         return existing.key;
       }
+      if (!cleanUsername) throw new Error("Identitas thread DM Threads tidak valid.");
       const key = JSON.stringify([account, identity[1]]);
       db.prepare(
         `INSERT INTO threads_dm_threads (key, account_id, username, href, last_message, source, updated_at)
@@ -81,18 +120,25 @@ function upsertThreadsDmThread({
     .immediate();
 }
 
+/**
+ * @param {string} accountId
+ * @param {string} username
+ * @returns {{ thread: object|null, ambiguous: boolean }} thread is the single
+ *   matching row or null; ambiguous is true when more than one row matches.
+ */
 function getThreadsDmThreadByUsername(accountId, username) {
-  if (!accountId || typeof username !== "string") return null;
+  if (!accountId || typeof username !== "string") return { thread: null, ambiguous: false };
   const clean = username.trim().replace(/^@+/, "").trim().toLowerCase();
-  if (!clean) return null;
-  const row = db
+  if (!clean) return { thread: null, ambiguous: false };
+  const rows = db
     .prepare(
       `SELECT * FROM threads_dm_threads
        WHERE account_id = ? AND lower(ltrim(trim(username), '@')) = ?
-       ORDER BY updated_at DESC LIMIT 1`,
+       ORDER BY updated_at DESC LIMIT 2`,
     )
-    .get(String(accountId), clean);
-  return row || null;
+    .all(String(accountId), clean);
+  if (rows.length > 1) return { thread: null, ambiguous: true };
+  return { thread: rows[0] || null, ambiguous: false };
 }
 
 function listThreadsDmThreads({ accountId = null, limit = 50 } = {}) {
@@ -193,6 +239,7 @@ function getThreadsDmFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 
          AND last_direction = 'out'
          AND last_verified = 1
          AND followup_count < ?
+         AND (followup_skip_at IS NULL OR followup_skip_at <= datetime('now', '-1 day'))
          AND (CASE
            WHEN followup_at IS NOT NULL AND last_activity_at IS NOT NULL
              THEN MAX(followup_at, last_activity_at)
@@ -202,7 +249,7 @@ function getThreadsDmFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 
          END) <= datetime('now', ?)
        ORDER BY updated_at ASC LIMIT ?`,
     )
-    .all(clamp(maxFollowups, 2, 1, 10), `-${clamp(days, 2, 1, 30)} days`, clamp(limit, 3, 1, 20));
+    .all(clamp(maxFollowups, 2, 1, 10), `-${clamp(days, 2, 1, 30)} days`, clamp(limit, 3, 1, 25));
 }
 
 function bumpThreadsDmFollowup(key) {
@@ -214,14 +261,29 @@ function bumpThreadsDmFollowup(key) {
   return true;
 }
 
+function touchThreadsDmFollowupSkip(key) {
+  return Boolean(
+    db
+      .prepare(
+        `UPDATE threads_dm_threads
+         SET followup_skip_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+         WHERE key = ?`,
+      )
+      .run(key).changes,
+  );
+}
+
 module.exports = {
   addThreadsDmMessage,
   bumpThreadsDmFollowup,
+  deleteThreadsDmAttempt,
   getThreadsDmFollowupCandidates,
   getThreadsDmMessages,
   getThreadsDmThreadByUsername,
+  hasThreadsDmAttempt,
   listThreadsDmThreads,
   reserveThreadsDm,
+  touchThreadsDmFollowupSkip,
   updateThreadsDmAttempt,
   upsertThreadsDmThread,
 };
