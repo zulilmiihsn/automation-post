@@ -4,7 +4,7 @@ const {
   isValidXUsername,
   normalizeXThreadUrl,
   normalizeXUsername,
-} = require("../xBrowser");
+} = require("../x/urls");
 
 const MAX_MESSAGE_CHARS = 1000;
 const X_DM_BASE_URL = "https://x.com/messages";

@@ -1,5 +1,5 @@
 /* global document, window, getComputedStyle */
-const { serializeBrowserScript } = require("../threadsDm/scripts/serialize");
+const { serializeBrowserScript } = require("../../utils/browserScript");
 
 /** @param {any} el */
 function hasVisibleBox(el) {
