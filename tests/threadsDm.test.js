@@ -2174,6 +2174,56 @@ describe("Threads DM guards", () => {
       { text: "Paketnya sudah dikirim kak?", justify: "flex-start" },
       { text: "Terkirim", justify: "flex-end" },
     ]);
+
+    // Column-flex align-items:flex-end receipt wrapper and direct text beside nested receiptFlexEl
+    const columnReceiptRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 540 },
+          children: [
+            makeNode({
+              rect: { top: 210, left: 440, width: 320, height: 40 },
+              childNodes: [
+                "Halo kak",
+                makeNode({
+                  style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+                  rect: { top: 230, left: 1080, width: 80, height: 18 },
+                  text: "Seen",
+                }),
+              ],
+            }),
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
+              rect: { top: 260, left: 420, width: 743, height: 28 },
+              children: [
+                makeNode({
+                  text: "Siap dikirim hari ini",
+                  rect: { top: 260, left: 960, width: 200, height: 28 },
+                }),
+              ],
+            }),
+            makeNode({
+              style: { display: "flex", flexDirection: "column", alignItems: "flex-end" },
+              rect: { top: 294, left: 420, width: 743, height: 18 },
+              children: [
+                makeNode({
+                  tag: "span",
+                  text: "Seen",
+                  rect: { top: 294, left: 1110, width: 50, height: 18 },
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(columnReceiptRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Halo kak", justify: "unknown" },
+      { text: "Seen", justify: "flex-end" },
+      { text: "Siap dikirim hari ini", justify: "flex-end" },
+    ]);
   });
 
   test("scrolls real conversation scroller, ignores overflow:hidden and tiny inner cards, and supports column-reverse", () => {
@@ -2218,10 +2268,18 @@ describe("Threads DM guards", () => {
     expect(evalInDom(root, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
       scrollable: true,
       atBottom: true,
+      wasAtBottom: false,
+      moved: true,
     });
     expect(innerScroller.scrollTop).toBe(1120);
     expect(tinyInnerCard.scrollTop).toBe(0);
     expect(hiddenOuter.scrollTop).toBe(0);
+    expect(evalInDom(root, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
+      scrollable: true,
+      atBottom: true,
+      wasAtBottom: true,
+      moved: false,
+    });
 
     const reverseScroller = makeNode({
       style: { display: "flex", flexDirection: "column-reverse", overflowY: "scroll" },
@@ -2244,11 +2302,13 @@ describe("Threads DM guards", () => {
     expect(evalInDom(reverseRoot, THREADS_DM_SCROLL_BOTTOM_JS)).toEqual({
       scrollable: true,
       atBottom: true,
+      wasAtBottom: false,
+      moved: true,
     });
     expect(reverseScroller.scrollTop).toBe(0);
   });
 
-  test("readThreadsDmMessages fails closed under requireBottom on not-at-bottom, post-mount TOCTOU, or scroll errors", async () => {
+  test("readThreadsDmMessages fails closed under requireBottom on not-at-bottom, post-mount TOCTOU, moving confirm scroll, or scroll errors", async () => {
     const stuckPage = {
       url: () => "https://www.threads.com/messages/t/42",
       waitForTimeout: async () => {},
@@ -2299,6 +2359,22 @@ describe("Threads DM guards", () => {
     };
     await expect(
       readThreadsDmMessages(errorScrollPage, { username: "buyer123", requireBottom: true }),
+    ).rejects.toMatchObject({ code: "THREADS_DM_SCROLL_NOT_BOTTOM" });
+
+    // Confirm scroll jumping (moved: true, wasAtBottom: false) never settles as bottom
+    const movingPage = {
+      url: () => "https://www.threads.com/messages/t/42",
+      waitForTimeout: async () => {},
+      evaluate: async (script) => {
+        const source = String(script);
+        if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+          return { scrollable: true, atBottom: true, wasAtBottom: false, moved: true };
+        }
+        return [{ text: "Pesan lama", justify: "flex-end" }];
+      },
+    };
+    await expect(
+      readThreadsDmMessages(movingPage, { username: "buyer123", requireBottom: true }),
     ).rejects.toMatchObject({ code: "THREADS_DM_SCROLL_NOT_BOTTOM" });
 
     const bestEffort = await readThreadsDmMessages(stuckPage, {

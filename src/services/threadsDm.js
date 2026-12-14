@@ -219,6 +219,31 @@ const THREADS_DM_MESSAGES_JS = `
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
     const align = String(style?.textAlign || '').toLowerCase();
     if ((align === 'right' || align === 'end') && r.right >= gridMidX) return true;
+    const display = String(style?.display || '').toLowerCase();
+    const flexDir = String(style?.flexDirection || '').toLowerCase();
+    const alignItems = String(style?.alignItems || '').toLowerCase();
+    if (
+      (display === 'flex' || display === 'inline-flex') &&
+      (flexDir === 'column' || flexDir === 'column-reverse') &&
+      (alignItems === 'flex-end' || alignItems === 'end') &&
+      r.right >= gridMidX
+    ) {
+      return true;
+    }
+    if (el.children && el.children.length > 0 && r.width >= gridRect.width * 0.7) {
+      const visibleTextChildren = [...el.children].filter(
+        (child) => visible(child) && String(child.innerText || '').trim(),
+      );
+      if (
+        visibleTextChildren.length > 0 &&
+        visibleTextChildren.every((child) => {
+          const cr = child.getBoundingClientRect();
+          return cr.left + cr.width / 2 > gridMidX;
+        })
+      ) {
+        return true;
+      }
+    }
     return r.left + r.width / 2 > gridMidX;
   };
   const carrierDirection = (el) => {
@@ -483,7 +508,9 @@ const THREADS_DM_MESSAGES_JS = `
     if (!visible(el) || isUiChromeControl(el)) continue;
     if (carriers.some((c) => c.contains(el))) continue;
     if (receiptFlexEls.some((r) => r.contains(el))) continue;
-    if (!carriers.some((c) => el.contains(c))) continue;
+    if (!carriers.some((c) => el.contains(c)) && !receiptFlexEls.some((r) => el.contains(r))) {
+      continue;
+    }
     if (unknownTextEls.some((u) => u.contains(el))) continue;
     const text = directTextOf(el);
     if (!text) continue;
@@ -498,7 +525,10 @@ const THREADS_DM_MESSAGES_JS = `
           if (lastPrecedingCarrierMaxOrder < 0) seenMeaningfulBeforeCarrier = true;
         }
       } else if (node && typeof node === 'object' && node.tagName) {
-        if (carriers.some((c) => node === c || node.contains(c))) {
+        if (
+          carriers.some((c) => node === c || node.contains(c)) ||
+          receiptFlexEls.some((r) => node === r || node.contains(r))
+        ) {
           const descendants = [node, ...node.querySelectorAll('*')];
           for (const d of descendants) {
             const idx = order.get(d);
@@ -583,7 +613,7 @@ const THREADS_DM_SCROLL_BOTTOM_JS = `
   /*THREADS_DM_SCROLL_BOTTOM*/
   ${THREADS_DM_ACTIVE_GRID_JS}
   const { grid } = selectActiveGrid();
-  if (!grid) return { scrollable: false, atBottom: true };
+  if (!grid) return { scrollable: false, atBottom: true, wasAtBottom: true, moved: false };
   const isScrollableY = (el) => {
     if (!hasVisibleBox(el)) return false;
     const sh = Number(el.scrollHeight) || 0;
@@ -620,20 +650,24 @@ const THREADS_DM_SCROLL_BOTTOM_JS = `
       cur = cur.parentElement;
     }
   }
-  if (!target) return { scrollable: false, atBottom: true };
+  if (!target) return { scrollable: false, atBottom: true, wasAtBottom: true, moved: false };
   const style = typeof getComputedStyle === 'function' ? getComputedStyle(target) : null;
   const isReverse = Boolean(style && String(style.flexDirection || '').toLowerCase() === 'column-reverse');
+  const prevTop = Number(target.scrollTop) || 0;
   if (isReverse) {
+    const wasAtBottom = Math.abs(prevTop) <= 2;
     target.scrollTop = 0;
-    const atBottom = Math.abs(Number(target.scrollTop) || 0) <= 2;
-    return { scrollable: true, atBottom };
+    const newTop = Number(target.scrollTop) || 0;
+    const atBottom = Math.abs(newTop) <= 2;
+    return { scrollable: true, atBottom, wasAtBottom, moved: Math.abs(newTop - prevTop) > 2 };
   }
-  target.scrollTop = target.scrollHeight;
-  const remaining =
-    (Number(target.scrollHeight) || 0) -
-    (Number(target.scrollTop) || 0) -
-    (Number(target.clientHeight) || 0);
-  return { scrollable: true, atBottom: remaining <= 2 };
+  const sh = Number(target.scrollHeight) || 0;
+  const ch = Number(target.clientHeight) || 0;
+  const wasAtBottom = sh - prevTop - ch <= 2;
+  target.scrollTop = sh;
+  const newTop = Number(target.scrollTop) || 0;
+  const atBottom = sh - newTop - ch <= 2;
+  return { scrollable: true, atBottom, wasAtBottom, moved: Math.abs(newTop - prevTop) > 2 };
 })()
 `;
 
@@ -1079,13 +1113,20 @@ async function scrollDmToBottom(page) {
   try {
     const res = await page.evaluate(THREADS_DM_SCROLL_BOTTOM_JS);
     if (res && typeof res === "object" && typeof res.scrollable === "boolean") {
-      return { ok: true, scrollable: res.scrollable, atBottom: Boolean(res.atBottom) };
+      const atBottom = Boolean(res.atBottom);
+      return {
+        ok: true,
+        scrollable: res.scrollable,
+        atBottom,
+        wasAtBottom: typeof res.wasAtBottom === "boolean" ? res.wasAtBottom : atBottom,
+        moved: Boolean(res.moved),
+      };
     }
-    return { ok: true, scrollable: false, atBottom: true };
+    return { ok: true, scrollable: false, atBottom: true, wasAtBottom: true, moved: false };
   } catch (_error) {
     // Fail closed so requireBottom: true never treats an evaluation error as
     // a confirmed bottom scroll.
-    return { ok: false, scrollable: true, atBottom: false };
+    return { ok: false, scrollable: true, atBottom: false, wasAtBottom: false, moved: false };
   }
 }
 
@@ -1127,7 +1168,13 @@ async function readThreadsDmMessages(
   // Bubbles paint after the grid frame and long threads virtualize; always
   // re-check scroll state AFTER rows mount and require two matching bottom
   // reads before treating a scrollable thread as settled.
-  let scrollState = { ok: true, scrollable: false, atBottom: true };
+  let scrollState = {
+    ok: true,
+    scrollable: false,
+    atBottom: true,
+    wasAtBottom: true,
+    moved: false,
+  };
   let rows = [];
   let settled = false;
   for (let round = 0; round < 7; round += 1) {
@@ -1142,12 +1189,22 @@ async function readThreadsDmMessages(
       settled = true;
       break;
     }
-    if (!postMountScroll.atBottom) continue;
+    // If rows were read before the pane reached bottom (late mount or lazy
+    // scrollHeight growth), loop so the next round reads freshly at bottom.
+    if (!postMountScroll.atBottom || !postMountScroll.wasAtBottom || postMountScroll.moved) {
+      continue;
+    }
     await page.waitForTimeout(250);
     const confirmedRows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
     const confirmScroll = await scrollDmToBottom(page);
     scrollState = confirmScroll;
-    if (confirmScroll.ok && confirmScroll.atBottom && sameMessageTail(rows, confirmedRows)) {
+    if (
+      confirmScroll.ok &&
+      confirmScroll.atBottom &&
+      confirmScroll.wasAtBottom &&
+      !confirmScroll.moved &&
+      sameMessageTail(rows, confirmedRows)
+    ) {
       rows = confirmedRows;
       settled = true;
       break;
