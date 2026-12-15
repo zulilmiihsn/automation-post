@@ -12,12 +12,21 @@ function getInitial(name) {
   return clean ? clean[0].toUpperCase() : "?";
 }
 
-export default function InstagramDmPanel({ accountId, threads, busy, unavailable, run }) {
+export default function InstagramDmPanel({
+  accounts = [],
+  accountId,
+  onSelectAccount = null,
+  threads,
+  busy,
+  unavailable,
+  run,
+}) {
   const [threadKey, setThreadKey] = useState("");
   const [query, setQuery] = useState("");
   const [messages, setMessages] = useState([]);
   const [dmText, setDmText] = useState("");
 
+  const activeAccount = accounts.find((item) => item.id === accountId) || null;
   const activeThread = threads.find((item) => item.key === threadKey) || null;
 
   const filteredThreads = useMemo(() => {
@@ -84,8 +93,30 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
     <div className={styles.wrap}>
       <div className={styles.toolbar}>
         <div className={styles.toolbarLeft}>
-          <span className={styles.sidebarTitle}>DM Instagram</span>
-          <span className={styles.countPill}>{threads.length}</span>
+          {accounts.length > 0 && onSelectAccount ? (
+            <div className={styles.accountPicker}>
+              <span
+                className={`${styles.statusDot} ${activeAccount?.linked ? styles.statusDotLinked : ""}`}
+                aria-hidden="true"
+              />
+              <select
+                className={styles.accountSelect}
+                aria-label="Pilih akun Instagram"
+                value={accountId}
+                disabled={busy}
+                onChange={(event) => onSelectAccount(event.target.value)}
+              >
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.username ? `@${account.username}` : account.name}
+                    {account.linked ? "" : " (Belum login)"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <span className={styles.sidebarTitle}>DM Instagram</span>
+          )}
         </div>
         <div className={styles.toolbarRight}>
           <button

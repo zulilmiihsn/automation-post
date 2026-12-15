@@ -262,6 +262,13 @@
   color: var(--success);
 }
 
+.fbGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+  padding: 16px 20px 18px;
+}
+
 .fbEmptyState {
   grid-column: 1 / -1;
   display: grid;
@@ -275,16 +282,17 @@
 }
 
 .andalanHint {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-top: 4px;
+  padding: 0 20px 16px;
   color: var(--text-muted);
   font-size: 11.5px;
 }
 
 .emptyFilterRow {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -443,11 +451,13 @@
 
 .accountList {
   display: grid;
-  gap: 9px;
-  padding: 16px 22px 22px;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+  padding: 16px 20px 20px;
 }
 
 .inlineWarning {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -484,8 +494,8 @@
 
 .accountRow {
   display: grid;
-  grid-template-columns: minmax(210px, 1fr) minmax(0, 1.25fr) auto;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
   padding: 14px;
   border: 1px solid var(--border);
@@ -599,10 +609,14 @@
 }
 
 .metaGrid {
+  grid-column: 1 / -1;
+  order: 3;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px 16px;
   min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .metaItem {

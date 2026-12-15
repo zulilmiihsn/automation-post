@@ -344,11 +344,118 @@
   }
 }
 
-.inlinePanel {
+.inlinePage {
   width: 100%;
-  padding: 22px;
+  display: grid;
+  gap: 20px;
+}
+
+.inlineToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   background: var(--card);
+}
+
+.inlineAccountPicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.inlineDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--terminal-warn);
+  flex-shrink: 0;
+}
+
+.inlineDotOk {
+  background: var(--success);
+}
+
+.inlineAccountSelect {
+  border: 0;
+  background: transparent;
   color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 6px 0;
+  max-width: 240px;
+  cursor: pointer;
+  outline: none;
+}
+
+.inlineSplit {
+  display: grid;
+  grid-template-columns: minmax(320px, 1.15fr) minmax(300px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.inlineStack {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.inlineCard {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  display: grid;
+  gap: 14px;
+}
+
+.inlineCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.inlineCardHeader h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.inlineStatusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.inlineScheduleRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .inlineSplit {
+    grid-template-columns: 1fr;
+  }
 }

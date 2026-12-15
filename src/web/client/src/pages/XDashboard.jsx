@@ -162,7 +162,7 @@ export default function XDashboard({
           </div>
         )}
 
-        <div className={styles.toolbarRight}>
+        <div className={visibleTabs.length > 1 ? styles.toolbarRight : undefined}>
           {accounts.length > 0 && (
             <div className={styles.accountPicker}>
               <span

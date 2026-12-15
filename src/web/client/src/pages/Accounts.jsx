@@ -691,111 +691,113 @@ export default function Accounts({
           aria-labelledby="platform-tab-facebook"
           className={styles.tabPanel}
         >
-          <div className={styles.panelHeader}>
-            <div className={styles.panelHeading}>
-              <span className={styles.platformMark} aria-hidden="true">
-                <FacebookIcon size={17} />
-              </span>
-              <h2 className={styles.panelTitle}>
-                {activeGroup && showGroupOnly ? `Toko ${activeGroup.name}` : "Facebook"}
-              </h2>
-              <span className={styles.count}>
-                {fbLinkedCount}/{displayedAccounts.length} terhubung
-              </span>
-            </div>
+          <section className={styles.threadsSection} aria-labelledby="fb-accounts-title">
+            <header className={styles.threadsHeader}>
+              <div className={styles.threadsHeading}>
+                <span className={styles.threadsMark} aria-hidden="true">
+                  <FacebookIcon size={17} />
+                </span>
+                <h2 id="fb-accounts-title" className={styles.title}>
+                  {activeGroup && showGroupOnly ? `Toko ${activeGroup.name}` : "Facebook"}
+                </h2>
+                <span className={styles.count}>
+                  {fbLinkedCount}/{displayedAccounts.length} terhubung
+                </span>
+              </div>
 
-            <div className={styles.headerActions}>
-              {activeGroup ? (
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => setShowGroupOnly(!showGroupOnly)}
-                  title="Tampilkan akun toko aktif atau semua akun Facebook"
-                >
-                  {showGroupOnly
-                    ? `Semua (${accounts.length})`
-                    : `Toko ini (${activeGroup.accounts?.length || 0})`}
+              <div className={styles.headerActions}>
+                {activeGroup ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setShowGroupOnly(!showGroupOnly)}
+                    title="Tampilkan akun toko aktif atau semua akun Facebook"
+                  >
+                    {showGroupOnly
+                      ? `Semua (${accounts.length})`
+                      : `Toko ini (${activeGroup.accounts?.length || 0})`}
+                  </button>
+                ) : null}
+                {showFbSearch ? (
+                  <div className={styles.searchWrap}>
+                    <Search size={13} className={styles.searchIcon} aria-hidden="true" />
+                    <input
+                      type="text"
+                      className={styles.searchInput}
+                      value={fbSearch}
+                      onChange={(event) => setFbSearch(event.target.value)}
+                      placeholder="Cari akun Facebook..."
+                      aria-label="Cari akun Facebook"
+                    />
+                    {fbSearch ? (
+                      <button
+                        type="button"
+                        className={styles.searchClear}
+                        onClick={() => setFbSearch("")}
+                        aria-label="Hapus pencarian"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                <button type="button" className="btn btn-primary" onClick={handleCreateAccount}>
+                  <Plus size={15} />
+                  Tambah akun
                 </button>
-              ) : null}
-              {showFbSearch ? (
-                <div className={styles.searchWrap}>
-                  <Search size={13} className={styles.searchIcon} aria-hidden="true" />
-                  <input
-                    type="text"
-                    className={styles.searchInput}
-                    value={fbSearch}
-                    onChange={(event) => setFbSearch(event.target.value)}
-                    placeholder="Cari akun Facebook..."
-                    aria-label="Cari akun Facebook"
-                  />
-                  {fbSearch ? (
-                    <button
-                      type="button"
-                      className={styles.searchClear}
-                      onClick={() => setFbSearch("")}
-                      aria-label="Hapus pencarian"
-                    >
-                      <X size={12} aria-hidden="true" />
+              </div>
+            </header>
+
+            <div className={styles.fbGrid}>
+              {displayedAccounts.length === 0 ? (
+                <div className={styles.fbEmptyState}>
+                  <span className={styles.emptyIcon} aria-hidden="true">
+                    <FacebookIcon size={20} />
+                  </span>
+                  <div className={styles.emptyTitle}>
+                    {activeGroup && showGroupOnly
+                      ? `Belum ada akun di toko "${activeGroup.name}"`
+                      : "Belum ada akun Facebook"}
+                  </div>
+                  {!(activeGroup && showGroupOnly) ? (
+                    <button type="button" className="btn btn-primary" onClick={handleCreateAccount}>
+                      <Plus size={15} /> Tambah Akun
                     </button>
                   ) : null}
                 </div>
-              ) : null}
-              <button type="button" className="btn btn-primary" onClick={handleCreateAccount}>
-                <Plus size={16} />
-                Tambah Akun
-              </button>
-            </div>
-          </div>
-
-          <div className="grid">
-            {displayedAccounts.length === 0 ? (
-              <div className={styles.fbEmptyState}>
-                <span className={styles.emptyIcon} aria-hidden="true">
-                  <FacebookIcon size={20} />
-                </span>
-                <div className={styles.emptyTitle}>
-                  {activeGroup && showGroupOnly
-                    ? `Belum ada akun di toko "${activeGroup.name}"`
-                    : "Belum ada akun Facebook"}
-                </div>
-                {!(activeGroup && showGroupOnly) ? (
-                  <button type="button" className="btn btn-primary" onClick={handleCreateAccount}>
-                    <Plus size={15} /> Tambah Akun
+              ) : filteredFbAccounts.length === 0 ? (
+                <div className={styles.fbEmptyState}>
+                  <Search size={18} aria-hidden="true" />
+                  <div className={styles.emptyTitle}>
+                    Tidak ada akun cocok untuk "{fbSearch.trim()}"
+                  </div>
+                  <button type="button" className="btn btn-outline" onClick={() => setFbSearch("")}>
+                    Reset pencarian
                   </button>
-                ) : null}
-              </div>
-            ) : filteredFbAccounts.length === 0 ? (
-              <div className={styles.fbEmptyState}>
-                <Search size={18} aria-hidden="true" />
-                <div className={styles.emptyTitle}>
-                  Tidak ada akun cocok untuk "{fbSearch.trim()}"
                 </div>
-                <button type="button" className="btn btn-outline" onClick={() => setFbSearch("")}>
-                  Reset pencarian
-                </button>
-              </div>
-            ) : (
-              filteredFbAccounts.map((acc, index) => (
-                <AccountCard
-                  key={acc.id || index}
-                  acc={acc}
-                  isAndalan={andalanId === acc.id}
-                  onSetAndalan={setAndalan}
-                  onLink={linkAccount}
-                  onLogout={logoutAccount}
-                  onDelete={deleteAccount}
-                  linking={linkingId === acc.id}
-                />
-              ))
-            )}
-          </div>
-
-          {displayedAccounts.length > 0 ? (
-            <div className={styles.andalanHint}>
-              <Star size={12} fill="currentColor" aria-hidden="true" />
-              <span>Andalan = akun utama untuk ambil data &amp; cek postingan</span>
+              ) : (
+                filteredFbAccounts.map((acc, index) => (
+                  <AccountCard
+                    key={acc.id || index}
+                    acc={acc}
+                    isAndalan={andalanId === acc.id}
+                    onSetAndalan={setAndalan}
+                    onLink={linkAccount}
+                    onLogout={logoutAccount}
+                    onDelete={deleteAccount}
+                    linking={linkingId === acc.id}
+                  />
+                ))
+              )}
             </div>
-          ) : null}
+
+            {displayedAccounts.length > 0 ? (
+              <div className={styles.andalanHint}>
+                <Star size={12} fill="currentColor" aria-hidden="true" />
+                <span>Andalan = akun utama untuk ambil data &amp; cek postingan</span>
+              </div>
+            ) : null}
+          </section>
         </div>
       ) : null}
 

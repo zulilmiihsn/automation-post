@@ -53,7 +53,7 @@ export default function InstagramPublishPanel({
     <div className={styles.grid}>
       <div className={styles.card}>
         <div className={styles.cardHeader}>
-          <h3>Posting</h3>
+          <h3>Posting Produk</h3>
           {activeAccount && (
             <span className={styles.statusPill} data-tone={activeAccount.linked ? "ok" : "warn"}>
               {activeAccount.linked

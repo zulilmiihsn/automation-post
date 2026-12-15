@@ -12,8 +12,10 @@ function getInitial(name) {
 }
 
 export default function XDmPanel({
+  accounts = [],
   accountId,
   activeAccount,
+  onSelectAccount = null,
   dmAllAccounts,
   onToggleAllAccounts,
   dmThreads,
@@ -122,6 +124,28 @@ export default function XDmPanel({
     <div className={styles.wrap}>
       <div className={styles.toolbar}>
         <div className={styles.toolbarLeft}>
+          {accounts.length > 0 && onSelectAccount && (
+            <div className={styles.accountPicker}>
+              <span
+                className={`${styles.statusDot} ${activeAccount?.linked ? styles.statusDotLinked : ""}`}
+                aria-hidden="true"
+              />
+              <select
+                className={styles.accountSelect}
+                aria-label="Pilih akun X"
+                value={accountId}
+                disabled={busy || dmAllAccounts}
+                onChange={(event) => onSelectAccount(event.target.value)}
+              >
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.username ? `@${account.username}` : account.name}
+                    {account.linked ? "" : " (Belum login)"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <label className={styles.scopeToggle}>
             <input
               type="checkbox"
@@ -135,7 +159,7 @@ export default function XDmPanel({
                 onToggleAllAccounts(event.target.checked);
               }}
             />
-            <span>Semua akun X</span>
+            <span>Semua akun</span>
           </label>
         </div>
 

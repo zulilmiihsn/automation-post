@@ -1,13 +1,16 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Play, Square, Activity, RefreshCw, Send } from "lucide-react";
+import { Play, Square, RefreshCw, Send, Search, MessageSquare, Sparkles, X } from "lucide-react";
 import { api } from "../services/api";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
-import ChatThreadList from "../components/chat/ChatThreadList";
-import ChatConversation from "../components/chat/ChatConversation";
-import styles from "./ChatDashboard.module.css";
+import styles from "../components/inbox/DmShell.module.css";
 
 const CHAT_MAX_THREADS = 30;
+
+function getInitial(name) {
+  const clean = String(name || "").trim();
+  return clean ? clean[0].toUpperCase() : "?";
+}
 
 export default function ChatDashboard() {
   const [isRunningChat, setIsRunningChat] = useState(false);
@@ -17,7 +20,6 @@ export default function ChatDashboard() {
   const [accountId, setAccountId] = useState("");
   const [enabledMap, setEnabledMap] = useState(null);
   const [threads, setThreads] = useState([]);
-  const [counts, setCounts] = useState({});
   const [activeKey, setActiveKey] = useState("");
   const [messages, setMessages] = useState([]);
   const [drafts, setDrafts] = useState([]);
@@ -28,8 +30,7 @@ export default function ChatDashboard() {
   const [sending, setSending] = useState(false);
   const [generatingReply, setGeneratingReply] = useState(false);
   const [progress, setProgress] = useState("");
-  const [lastSync, setLastSync] = useState("");
-  const msgBoxRef = useRef(null);
+  const msgEndRef = useRef(null);
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -65,31 +66,17 @@ export default function ChatDashboard() {
     [toast],
   );
 
-  const loadThreads = useCallback(
-    async (acc) => {
-      setLoadingThreads(true);
-      try {
-        const rows = await api.getChatThreads({ accountId: acc || undefined, limit: 50 });
-        setThreads(rows || []);
-        if (rows && rows.length > 0) {
-          openThread(rows[0].key);
-        }
-      } catch (err) {
-        console.error("Chat threads error:", err);
-      }
-      try {
-        const all = await api.getChatThreads({ limit: 200 });
-        const c = {};
-        for (const t of all || []) c[t.account_id] = (c[t.account_id] || 0) + 1;
-        setCounts(c);
-      } catch {
-        /* ignore */
-      } finally {
-        setLoadingThreads(false);
-      }
-    },
-    [openThread],
-  );
+  const loadThreads = useCallback(async (acc) => {
+    setLoadingThreads(true);
+    try {
+      const rows = await api.getChatThreads({ accountId: acc || undefined, limit: 50 });
+      setThreads(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      console.error("Chat threads error:", err);
+    } finally {
+      setLoadingThreads(false);
+    }
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -147,9 +134,14 @@ export default function ChatDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    msgEndRef.current?.scrollIntoView({ behavior: "auto" });
+  }, [messages, drafts, activeKey]);
+
   const isChatOn = (id) => !enabledMap || enabledMap.has(String(id));
 
   const toggleChatAccount = async (id) => {
+    if (!id) return;
     const next = new Set(enabledMap || accounts.map((a) => String(a.id)));
     if (next.has(String(id))) next.delete(String(id));
     else next.add(String(id));
@@ -164,15 +156,10 @@ export default function ChatDashboard() {
     }
   };
 
-  useEffect(() => {
-    const el = msgBoxRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, drafts, activeKey]);
-
   const handleSync = async () => {
     if (syncing || reading) return;
     setSyncing(true);
-    setProgress("Mulai...");
+    setProgress("Memuat...");
     try {
       const targets = accounts.filter((a) => isChatOn(a.id));
       let total = 0;
@@ -186,66 +173,12 @@ export default function ChatDashboard() {
           toast.error(`Gagal sinkron ${a.fbName || a.name}: ` + e.message);
         }
       }
-      setLastSync(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
-      toast.success(`Sinkron ${targets.length} akun, ${total} thread`);
+      toast.success(`Chat diperbarui: ${targets.length} akun, ${total} percakapan`);
       loadThreads(accountId);
     } catch (err) {
       toast.error("Gagal sinkron: " + err.message);
     } finally {
       setSyncing(false);
-      setProgress("");
-    }
-  };
-
-  const handleReadAll = async () => {
-    const targets = accounts.filter((a) => isChatOn(a.id));
-    if (targets.length === 0 || syncing) return;
-    if (
-      !(await confirm(
-        `Ambil isi chat dari maks ${CHAT_MAX_THREADS} percakapan per akun (${targets.length} akun)? Semua chat akan terbaca dan butuh beberapa menit, lanjut?`,
-      ))
-    )
-      return;
-    setReading(true);
-    try {
-      for (let i = 0; i < targets.length; i++) {
-        const a = targets[i];
-        setProgress(`Sinkron ${i + 1}/${targets.length} ${a.fbName || a.name}...`);
-        try {
-          await api.syncChatInbox(a.id, CHAT_MAX_THREADS);
-        } catch (e) {
-          toast.error(`Gagal sinkron ${a.fbName || a.name}: ` + e.message);
-        }
-        let rows = [];
-        try {
-          rows = await api.getChatThreads({ accountId: a.id, limit: 50 });
-        } catch (e) {
-          toast.error(`Gagal daftar ${a.fbName || a.name}: ` + e.message);
-          continue;
-        }
-        const recent = (rows || []).slice(0, CHAT_MAX_THREADS);
-        for (let j = 0; j < recent.length; j++) {
-          const t = recent[j];
-          setProgress(
-            `Baca ${i + 1}/${targets.length} ${a.fbName || a.name} ${j + 1}/${recent.length}...`,
-          );
-          try {
-            const read = await api.readChatThread(t.key);
-            if (read.complete === false) {
-              toast.error(
-                `Riwayat ${t.buyer} belum lengkap: ${read.ambiguous} pesan ambigu dilewati.`,
-              );
-            }
-          } catch (e) {
-            toast.error(`Gagal ${t.buyer}: ` + e.message);
-          }
-        }
-      }
-      toast.success("Semua isi chat selesai diambil");
-      loadThreads(accountId);
-      if (activeKey) openThread(activeKey);
-    } finally {
-      setReading(false);
       setProgress("");
     }
   };
@@ -272,16 +205,17 @@ export default function ChatDashboard() {
     }
   };
 
-  const handleSend = async () => {
+  const handleSend = async (event) => {
+    event?.preventDefault();
     const text = replyText.trim();
-    if (!text || !activeKey) return;
-    if (!(await confirm("Kirim pesan ke thread ini?"))) return;
+    if (!text || !activeKey || sending) return;
+    if (!(await confirm("Kirim pesan ke percakapan ini?"))) return;
     setSending(true);
     try {
       const th = threads.find((t) => t.key === activeKey);
       await api.sendChatMessage(th.account_id, activeKey, text);
       setReplyText("");
-      openThread(activeKey);
+      openThread(activeKey, true);
       toast.success("Pesan sudah dikirim; cek di Facebook untuk pastikan masuk.");
     } catch (err) {
       toast.error("Gagal kirim: " + err.message);
@@ -305,7 +239,7 @@ export default function ChatDashboard() {
   };
 
   const handleStartChat = async () => {
-    if (!(await confirm("Jalankan otomatisasi Chat Auto-Reply sekarang?"))) return;
+    if (!(await confirm("Jalankan auto-balas chat Facebook sekarang?"))) return;
     try {
       const res = await fetch("/api/run-automation", {
         method: "POST",
@@ -314,27 +248,28 @@ export default function ChatDashboard() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Gagal memulai chat");
-      toast.success("Chat Auto-Reply dijalankan");
+      toast.success("Auto-balas chat dijalankan");
     } catch (err) {
       toast.error("Error: " + err.message);
     }
   };
 
   const handleStopChat = async () => {
-    if (!(await confirm("Hentikan bot Chat yang sedang berjalan?"))) return;
+    if (!(await confirm("Hentikan auto-balas chat yang sedang berjalan?"))) return;
     try {
       await fetch("/api/stop-automation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "chat" }),
       });
-      toast.success("Chat Auto-Reply dihentikan");
+      toast.success("Auto-balas chat dihentikan");
     } catch (err) {
       toast.error("Gagal menghentikan bot chat: " + err.message);
     }
   };
 
-  const activeThread = threads.find((t) => t.key === activeKey);
+  const activeAccount = accounts.find((a) => String(a.id) === String(accountId)) || null;
+  const activeThread = threads.find((t) => t.key === activeKey) || null;
   const visibleThreads = threads.filter((t) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -342,167 +277,273 @@ export default function ChatDashboard() {
   });
 
   return (
-    <div className={styles.page}>
-      <section
-        className={`${styles.panel} ${styles.statusBar}`}
-        aria-label="Status auto-balas chat"
-      >
-        <div className={styles.statusMain}>
-          <span
-            className={`${styles.statusDot} ${isRunningChat ? styles.statusDotOn : ""}`}
-            aria-hidden="true"
-          />
-          <div>
-            <div className={styles.statusTitle}>
-              {isRunningChat ? "Auto-balas chat aktif" : "Auto-balas chat mati"}
-            </div>
-            <div className={styles.statusMeta}>
-              {loadingAccounts
-                ? "Memuat akun..."
-                : `${accounts.filter((a) => isChatOn(a.id)).length}/${accounts.length} akun aktif`}
-              {!loadingAccounts && lastSync ? ` · Diperbarui ${lastSync}` : ""}
-            </div>
+    <div className={styles.wrap}>
+      <div className={styles.toolbar}>
+        <div className={styles.toolbarLeft}>
+          <div className={styles.accountPicker}>
+            <span
+              className={`${styles.statusDot} ${activeAccount?.linked ? styles.statusDotLinked : ""}`}
+              aria-hidden="true"
+            />
+            <select
+              className={styles.accountSelect}
+              aria-label="Pilih akun Facebook"
+              value={accountId}
+              disabled={loadingAccounts || syncing || reading}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                setAccountId(nextId);
+                setActiveKey("");
+                setMessages([]);
+                setDrafts([]);
+                setQuery("");
+                loadThreads(nextId);
+              }}
+            >
+              {accounts.length === 0 && <option value="">Belum ada akun aktif</option>}
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.fbName || a.name}
+                </option>
+              ))}
+            </select>
           </div>
+
+          {activeAccount && (
+            <label className={styles.scopeToggle} title="Ikutkan akun ini saat auto-balas aktif">
+              <input
+                type="checkbox"
+                checked={isChatOn(activeAccount.id)}
+                onChange={() => toggleChatAccount(activeAccount.id)}
+              />
+              <span>Auto-balas akun ini</span>
+            </label>
+          )}
         </div>
-        <div className={styles.statusActions}>
+
+        <div className={styles.toolbarRight}>
           {(syncing || reading) && progress ? (
-            <span className={styles.progressText}>{progress}</span>
+            <span className={styles.badge}>{progress}</span>
           ) : null}
           <button
             type="button"
-            className={`btn ${styles.compactButton}`}
+            className={`btn btn-outline ${styles.actionBtn}`}
             onClick={handleSync}
-            disabled={syncing || reading}
-            title="Ambil daftar chat terbaru untuk semua akun aktif"
+            disabled={syncing || reading || accounts.length === 0}
           >
-            <RefreshCw size={13} aria-hidden="true" />{" "}
-            {syncing ? "Memuat..." : "Ambil Chat Terbaru"}
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>{syncing ? "Memuat..." : "Ambil Chat Terbaru"}</span>
           </button>
           <button
             type="button"
-            className={`btn ${styles.compactButton}`}
+            className={`btn btn-outline ${styles.actionBtn}`}
             onClick={handleFollowup}
-            disabled={syncing || reading}
-            title="Sapa ulang pembeli yang belum balas selama 2 hari (maks 2x)"
+            disabled={syncing || reading || accounts.length === 0}
           >
-            <Send size={13} aria-hidden="true" /> Follow-up
+            <Sparkles size={14} aria-hidden="true" />
+            <span>Follow-up</span>
           </button>
           {isRunningChat ? (
             <button
               type="button"
-              className={`btn btn-danger ${styles.compactButton}`}
+              className={`btn btn-danger ${styles.actionBtn}`}
               onClick={handleStopChat}
             >
-              <Square size={13} fill="currentColor" aria-hidden="true" /> Matikan Auto
+              <Square size={13} fill="currentColor" aria-hidden="true" />
+              <span>Matikan Auto</span>
             </button>
           ) : (
             <button
               type="button"
-              className={`btn btn-success ${styles.compactButton}`}
+              className={`btn btn-primary ${styles.actionBtn}`}
               onClick={handleStartChat}
               disabled={accounts.length === 0}
             >
-              <Play size={13} fill="currentColor" aria-hidden="true" /> Jalankan Auto
+              <Play size={13} fill="currentColor" aria-hidden="true" />
+              <span>Jalankan Auto</span>
             </button>
           )}
         </div>
-      </section>
-
-      <section className={`${styles.panel} ${styles.accountPanel}`} aria-label="Akun chat">
-        <div className={styles.accountPanelHeader}>
-          <span className={styles.sectionLabel}>Akun chat</span>
-          <span className={styles.accountSummary}>
-            {loadingAccounts
-              ? "Memuat..."
-              : `${accounts.filter((a) => isChatOn(a.id)).length} dari ${accounts.length} aktif`}
-          </span>
-        </div>
-        <div className={styles.accountChips}>
-          {loadingAccounts ? (
-            <div className={styles.chipSkeletons} aria-label="Memuat akun chat">
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className={styles.chipSkeleton} />
-              ))}
-            </div>
-          ) : (
-            accounts.map((a) => {
-              const on = isChatOn(a.id);
-              const active = accountId === a.id;
-              return (
-                <div
-                  key={a.id}
-                  className={`${styles.accountChip} ${active ? styles.accountChipActive : ""} ${on ? "" : styles.accountChipOff}`}
-                >
-                  <button
-                    type="button"
-                    className={styles.accountButton}
-                    onClick={() => {
-                      setAccountId(a.id);
-                      setActiveKey("");
-                      setQuery("");
-                      loadThreads(a.id);
-                    }}
-                    aria-pressed={active}
-                    title={`Buka thread ${a.fbName || a.name}`}
-                  >
-                    <span className={styles.accountName}>{a.fbName || a.name}</span>
-                    <span className={styles.accountCount}>{counts[a.id] || 0}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={on}
-                    aria-label={`${on ? "Nonaktifkan" : "Aktifkan"} ronda chat ${a.fbName || a.name}`}
-                    className={`${styles.chipSwitch} ${on ? styles.chipSwitchOn : ""}`}
-                    onClick={() => toggleChatAccount(a.id)}
-                    title={on ? "Nonaktifkan auto-balas akun ini" : "Aktifkan auto-balas akun ini"}
-                  >
-                    <span className={styles.chipKnob} />
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </section>
-
-      <div className={styles.chatGrid}>
-        <ChatThreadList
-          threads={visibleThreads}
-          loading={loadingThreads}
-          query={query}
-          onQueryChange={setQuery}
-          activeKey={activeKey}
-          disabled={false}
-          onSelectThread={openThread}
-        />
-
-        <ChatConversation
-          activeThread={activeThread}
-          activeKey={activeKey}
-          messages={messages}
-          drafts={drafts}
-          msgBoxRef={msgBoxRef}
-          reading={reading}
-          syncing={syncing}
-          sending={sending}
-          generatingReply={generatingReply}
-          maxThreads={CHAT_MAX_THREADS}
-          replyText={replyText}
-          onReplyTextChange={setReplyText}
-          onLoadHistory={openThread}
-          onReadAll={handleReadAll}
-          onGenerateReply={handleGenerateReply}
-          onSend={handleSend}
-        />
       </div>
 
-      {isRunningChat ? (
-        <div className={styles.runningFooter}>
-          <Activity size={15} className="animate-pulse" aria-hidden="true" /> Bot sedang memantau
-          inbox...
-        </div>
-      ) : null}
+      <div className={styles.shell}>
+        <aside className={styles.sidebar} aria-label="Daftar Chat Facebook">
+          <div className={styles.sidebarHeader}>
+            <div className={styles.sidebarTitleRow}>
+              <h3 className={styles.sidebarTitle}>Daftar Chat</h3>
+              <span className={styles.countPill}>{threads.length}</span>
+            </div>
+            <div className={styles.searchWrap}>
+              <Search size={13} className={styles.searchIcon} aria-hidden="true" />
+              <input
+                type="text"
+                className={styles.searchInput}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari pembeli atau produk..."
+                aria-label="Cari chat Facebook"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className={styles.searchClear}
+                  onClick={() => setQuery("")}
+                  aria-label="Hapus pencarian"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className={styles.threadList}>
+            {loadingThreads ? (
+              <div className={styles.skeletonList}>
+                <div className={styles.skeletonBar} />
+                <div className={styles.skeletonBar} />
+                <div className={styles.skeletonBar} />
+              </div>
+            ) : visibleThreads.length === 0 ? (
+              <div className={styles.sidebarEmpty}>
+                <MessageSquare size={20} aria-hidden="true" />
+                <span>
+                  {threads.length === 0
+                    ? "Belum ada chat. Klik Ambil Chat Terbaru."
+                    : "Tidak ada chat yang cocok."}
+                </span>
+              </div>
+            ) : (
+              visibleThreads.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={styles.threadItem}
+                  aria-pressed={activeKey === t.key}
+                  onClick={() => openThread(t.key)}
+                >
+                  <span className={styles.avatar} aria-hidden="true">
+                    {getInitial(t.buyer)}
+                  </span>
+                  <span className={styles.threadMeta}>
+                    <span className={styles.threadTop}>
+                      <span className={styles.threadName}>{t.buyer || "Pembeli"}</span>
+                    </span>
+                    <span className={styles.threadPreview}>
+                      {t.last_message || t.topic || "Tanpa pesan"}
+                    </span>
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </aside>
+
+        <section className={styles.main} aria-label="Percakapan Facebook">
+          {!activeThread ? (
+            <div className={styles.mainEmpty}>
+              <span className={styles.emptyIcon} aria-hidden="true">
+                <MessageSquare size={22} />
+              </span>
+              <h3 className={styles.emptyTitle}>Pilih percakapan</h3>
+              <p className={styles.emptyHint}>
+                Klik salah satu chat di sebelah kiri untuk baca isi pesan dan kirim balasan.
+              </p>
+            </div>
+          ) : (
+            <>
+              <header className={styles.convHeader}>
+                <div className={styles.convIdentity}>
+                  <span className={styles.avatar} aria-hidden="true">
+                    {getInitial(activeThread.buyer)}
+                  </span>
+                  <div>
+                    <h3 className={styles.convTitle}>{activeThread.buyer}</h3>
+                    {activeThread.topic ? (
+                      <div className={styles.threadPreview}>{activeThread.topic}</div>
+                    ) : null}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-outline ${styles.actionBtn}`}
+                  onClick={() => openThread(activeKey)}
+                  disabled={reading || syncing}
+                  title={`Muat ulang riwayat chat (maks ${CHAT_MAX_THREADS} thread)`}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                  <span>{reading ? "Memuat..." : "Muat Riwayat"}</span>
+                </button>
+              </header>
+
+              <div className={styles.messages}>
+                {messages.length === 0 ? (
+                  <p className={styles.messagesEmpty}>
+                    Belum ada riwayat tersimpan. Klik Muat Riwayat di kanan atas.
+                  </p>
+                ) : (
+                  messages.map((m) =>
+                    m.sender === "system" ? (
+                      <p key={m.id} className={styles.messagesEmpty}>
+                        {m.text}
+                      </p>
+                    ) : (
+                      <div
+                        key={m.id}
+                        className={`${styles.bubble} ${m.sender !== "buyer" ? styles.bubbleOut : ""}`}
+                      >
+                        <span>{m.text}</span>
+                        <span className={styles.bubbleMeta}>
+                          <span>
+                            {m.sender === "buyer" ? "Pembeli" : m.sender === "bot" ? "Bot" : "Kamu"}
+                          </span>
+                          {m.sent_at ? <span>· {m.sent_at}</span> : null}
+                        </span>
+                      </div>
+                    ),
+                  )
+                )}
+                {drafts.map((d) => (
+                  <div key={`d-${d.id}`} className={`${styles.bubble} ${styles.bubbleOut}`}>
+                    <span>{d.draft}</span>
+                    <span className={styles.bubbleMeta}>Draf bot · pending</span>
+                  </div>
+                ))}
+                <div ref={msgEndRef} />
+              </div>
+
+              <form className={styles.composer} onSubmit={handleSend}>
+                <button
+                  type="button"
+                  className={`btn btn-outline ${styles.actionBtn}`}
+                  onClick={handleGenerateReply}
+                  disabled={generatingReply || !activeKey}
+                  title="Buatkan saran balasan tanpa langsung kirim"
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span>{generatingReply ? "..." : "Saran"}</span>
+                </button>
+                <input
+                  type="text"
+                  className={styles.composerInput}
+                  aria-label="Tulis balasan Facebook"
+                  value={replyText}
+                  onChange={(event) => setReplyText(event.target.value)}
+                  placeholder="Tulis balasan lalu tekan Enter..."
+                  disabled={sending}
+                />
+                <button
+                  type="submit"
+                  className={`btn btn-primary ${styles.sendBtn}`}
+                  disabled={sending || !replyText.trim()}
+                >
+                  <Send size={14} aria-hidden="true" />
+                  <span>Kirim</span>
+                </button>
+              </form>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

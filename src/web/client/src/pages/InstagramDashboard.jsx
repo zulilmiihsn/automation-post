@@ -133,7 +133,7 @@ export default function InstagramDashboard({
           </div>
         )}
 
-        <div className={styles.toolbarRight}>
+        <div className={visibleTabs.length > 1 ? styles.toolbarRight : undefined}>
           {data.accounts.length > 0 && (
             <div className={styles.accountPicker}>
               <span

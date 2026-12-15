@@ -159,61 +159,10 @@ function InstagramInboxTab({ unavailable, onManageAccounts }) {
   }
 
   const linkedAccounts = accounts.filter((item) => item.linked);
-  const activeAccount = accounts.find((item) => item.id === accountId) || null;
   const dmUnavailable = unavailable || linkedAccounts.length === 0;
 
   return (
     <div className={styles.stack}>
-      <div className={styles.accountBar}>
-        <div className={styles.accountSelectGroup}>
-          <span className={styles.accountLabel}>
-            <span className={styles.statusDot} data-linked={activeAccount?.linked || undefined} />
-            Akun Instagram
-          </span>
-          {accounts.length > 0 ? (
-            <select
-              aria-label="Pilih akun Instagram"
-              className={styles.accountSelect}
-              value={accountId}
-              disabled={busy}
-              onChange={(event) => handleAccountChange(event.target.value)}
-            >
-              {accounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.username ? `@${account.username}` : account.name}
-                  {account.linked ? "" : " (Belum login)"}
-                </option>
-              ))}
-            </select>
-          ) : (
-            !loading &&
-            !loadFailed &&
-            (onManageAccounts ? (
-              <button type="button" onClick={onManageAccounts}>
-                <Users size={14} aria-hidden="true" /> Kelola akun
-              </button>
-            ) : (
-              <span className={styles.statusPill} data-tone="warn">
-                Belum ada akun
-              </span>
-            ))
-          )}
-        </div>
-
-        <div className={styles.row}>
-          <button
-            type="button"
-            disabled={busy || loading}
-            onClick={() => {
-              setLoading(true);
-              loadData(accountId);
-            }}
-          >
-            <RefreshCw size={14} aria-hidden="true" /> Muat ulang
-          </button>
-        </div>
-      </div>
-
       {notice && (
         <p className={styles.notice} role="status">
           <CheckCircle2 size={15} aria-hidden="true" />
@@ -268,12 +217,13 @@ function InstagramInboxTab({ unavailable, onManageAccounts }) {
           )}
           <InstagramDmPanel
             key={accountId || "all"}
+            accounts={accounts}
             accountId={accountId}
+            onSelectAccount={handleAccountChange}
             threads={threads}
             busy={busy}
             unavailable={dmUnavailable}
             run={run}
-            styles={styles}
           />
         </>
       )}
@@ -408,89 +358,6 @@ function XInboxTab({ unavailable, onManageAccounts }) {
 
   return (
     <div className={styles.stack}>
-      <div className={styles.accountBar}>
-        <div className={styles.accountSelectGroup}>
-          <span className={styles.accountLabel}>
-            <span
-              className={styles.statusDot}
-              data-linked={
-                (dmAllAccounts ? linkedAccounts.length > 0 : activeAccount?.linked) || undefined
-              }
-            />
-            Akun X
-          </span>
-
-          {accounts.length > 0 ? (
-            <>
-              <select
-                aria-label="Pilih akun X"
-                className={styles.accountSelect}
-                value={accountId}
-                disabled={busy || dmAllAccounts}
-                onChange={(event) => handleSelectAccount(event.target.value)}
-              >
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.username ? `@${account.username}` : account.name}
-                    {account.linked ? "" : " (Belum login)"}
-                  </option>
-                ))}
-              </select>
-
-              <div className={styles.scopePills} role="group" aria-label="Cakupan DM X">
-                <button
-                  type="button"
-                  className={styles.scopeBtn}
-                  aria-pressed={!dmAllAccounts}
-                  disabled={busy}
-                  onClick={() => {
-                    if (dmAllAccounts) handleToggleAllAccounts(false);
-                  }}
-                >
-                  Akun aktif
-                </button>
-                <button
-                  type="button"
-                  className={styles.scopeBtn}
-                  aria-pressed={dmAllAccounts}
-                  disabled={busy}
-                  onClick={() => {
-                    if (!dmAllAccounts) handleToggleAllAccounts(true);
-                  }}
-                >
-                  Semua akun
-                </button>
-              </div>
-            </>
-          ) : (
-            !loading &&
-            !loadFailed &&
-            (onManageAccounts ? (
-              <button type="button" onClick={onManageAccounts}>
-                <Users size={14} aria-hidden="true" /> Kelola akun
-              </button>
-            ) : (
-              <span className={styles.statusPill} data-tone="warn">
-                Belum ada akun
-              </span>
-            ))
-          )}
-        </div>
-
-        <div className={styles.row}>
-          <button
-            type="button"
-            disabled={busy || loading}
-            onClick={() => {
-              setLoading(true);
-              loadData({ preferredAccountId: accountId, allAccounts: dmAllAccounts });
-            }}
-          >
-            <RefreshCw size={14} aria-hidden="true" /> Muat ulang
-          </button>
-        </div>
-      </div>
-
       {notice && (
         <p className={styles.notice} role="status">
           <CheckCircle2 size={15} aria-hidden="true" />
@@ -543,8 +410,10 @@ function XInboxTab({ unavailable, onManageAccounts }) {
           )}
           <XDmPanel
             key={dmResetSeq}
+            accounts={accounts}
             accountId={accountId}
             activeAccount={activeAccount}
+            onSelectAccount={handleSelectAccount}
             dmAllAccounts={dmAllAccounts}
             onToggleAllAccounts={handleToggleAllAccounts}
             dmThreads={dmThreads}
@@ -552,7 +421,6 @@ function XInboxTab({ unavailable, onManageAccounts }) {
             unavailable={dmUnavailable}
             runAction={runAction}
             onError={setError}
-            styles={styles}
           />
         </>
       )}
