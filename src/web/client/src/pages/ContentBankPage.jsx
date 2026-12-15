@@ -596,6 +596,8 @@ export default function ContentBankPage() {
     });
   }, [items, platformFilter, statusFilter]);
 
+  const statusTone = STATUS_FILTERS.find((st) => st.key === statusFilter)?.tone || "muted";
+
   const openCreateModal = () => {
     setEditingItem(null);
     setModalOpen(true);
@@ -690,15 +692,11 @@ export default function ContentBankPage() {
 
           <span className={styles.statusWrap}>
             <span
-              className={`${styles.statusDot} ${
-                styles[
-                  `dot_${STATUS_FILTERS.find((st) => st.key === statusFilter)?.tone || "muted"}`
-                ]
-              }`}
+              className={`${styles.statusDot} ${styles[`dot_${statusTone}`]}`}
               aria-hidden="true"
             />
             <select
-              className={styles.statusSelect}
+              className={`${styles.statusSelect} ${styles[`status_${statusTone}`]}`}
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
               aria-label="Filter status"
