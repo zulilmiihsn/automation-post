@@ -71,4 +71,17 @@ describe("agent-cli affiliate helpers", () => {
     const utcMs = parseSqlTimestampMs("2026-12-15 17:30:00");
     expect(getWitaDateKey(utcMs)).toBe("2026-12-16");
   });
+
+  test("modular CLI help exposes all 4 social channels and core workflows", () => {
+    const { TOPIC_HELP } = require("../scripts/cli/help");
+    expect(Object.keys(TOPIC_HELP).sort()).toEqual([
+      "affiliate",
+      "facebook",
+      "inbox",
+      "instagram",
+      "posts",
+      "threads",
+      "x",
+    ]);
+  });
 });

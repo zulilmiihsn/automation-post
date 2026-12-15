@@ -43,6 +43,18 @@ class HealthController {
         apiGuide: "docs/API_AGENT_GUIDE.md",
         channelMatrix: "docs/CHANNEL_MATRIX.md",
         roadmap: "docs/ROADMAP_REVAMP.md",
+        channels: {
+          facebook: "docs/channels/FACEBOOK.md",
+          threads: "docs/channels/THREADS.md",
+          instagram: "docs/channels/INSTAGRAM.md",
+          x: "docs/channels/X.md",
+        },
+      },
+      cli: {
+        entry: "scripts/agent-cli.js",
+        modulesDir: "scripts/cli",
+        helpCommand: "node scripts/agent-cli.js help <topic>",
+        helpTopics: ["facebook", "threads", "instagram", "x", "affiliate", "posts", "inbox"],
       },
       invariants: {
         noFailOpenFallback: true,

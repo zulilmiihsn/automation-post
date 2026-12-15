@@ -93,6 +93,7 @@ node scripts/agent-cli.js send-dm threads --account=<id> --thread="https://..." 
 | X browser publish, search, reply, DM, scheduler | `scripts/x.js`, `src/services/xBrowser.js`, `src/services/x/*.js`, `src/services/xDm.js`, `src/services/xScheduler.js`, `src/web/controllers/XController.js` |
 | AI provider (Groq / NVIDIA NIM) & prompts | `src/services/aiProvider.js`, `src/services/aiClient.js`, `src/services/aiPrompts.js` |
 | React 19 dashboard shell & pages | `src/web/client/src/App.jsx`, `src/web/client/src/pages/*.jsx` |
+| Terminal AI Agent CLI & modular subcommands | `scripts/agent-cli.js`, `scripts/cli/{core,system,inbox,channels,affiliate,help}.js` |
 | Windows One-Click launcher & system tray | `scripts/launch.ps1`, `Launch-LarisPosting.vbs` |
 
 ## Verification Commands
@@ -111,6 +112,7 @@ Run from repo root before claiming work done:
 ## Companion Docs
 
 - Programmatic API & CLI guide for agents: `docs/API_AGENT_GUIDE.md` (live JSON: `GET /api/agent-manifest`)
+- Per-channel AI Agent playbooks: `docs/channels/FACEBOOK.md`, `docs/channels/THREADS.md`, `docs/channels/INSTAGRAM.md`, `docs/channels/X.md`
 - Channel capabilities & honesty matrix: `docs/CHANNEL_MATRIX.md`
 - Locked revamp architecture & milestones: `docs/ROADMAP_REVAMP.md`
-- Channel specifics: `docs/threads-browser.md`, `docs/instagram-browser.md`, `docs/chat-offline-validation.md`
+- Technical deep dives: `docs/threads-browser.md`, `docs/instagram-browser.md`, `docs/chat-offline-validation.md`

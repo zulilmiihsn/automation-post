@@ -2,15 +2,32 @@
 
 Use this guide when operating **LarisPosting** from a terminal AI Agent (Claude Code, Codex, OpenCode, Antigravity, Gemini CLI) or local automation scripts.
 
+## Per-Channel Agent Playbooks (Baca Sesuai Kanal Target)
+
+Setiap media sosial punya aturan panjang teks, syarat foto, mekanisme jadwal, dan kode error sendiri. Baca panduan spesifik sebelum menjalankan aksi:
+
+- **Facebook** (Marketplace, Viral Share, Sundul, Komentar, Messenger): [docs/channels/FACEBOOK.md](channels/FACEBOOK.md) — `node scripts/agent-cli.js help facebook`
+- **Threads** (Post <= 500 char, Jadwal, Search Async, Komentar, DM Inbox/Requests): [docs/channels/THREADS.md](channels/THREADS.md) — `node scripts/agent-cli.js help threads`
+- **Instagram** (Feed wajib foto lokal, <= 2200 char, Jadwal, Insights, DM): [docs/channels/INSTAGRAM.md](channels/INSTAGRAM.md) — `node scripts/agent-cli.js help instagram`
+- **X / Twitter** (Tweet <= 280 char, Native Chrome, Buyer Search, Reply, DM): [docs/channels/X.md](channels/X.md) — `node scripts/agent-cli.js help x`
+
 ## Recommended Entry Point: `scripts/agent-cli.js`
 
-Prefer the built-in zero-dependency CLI (`node scripts/agent-cli.js <cmd>`) over hand-writing `curl` / `Invoke-RestMethod` calls. It enforces localhost-only access, checks `/api/automation-status` before launching Playwright browsers, handles base64url Facebook thread keys automatically, and outputs clean JSON.
+Prefer the built-in zero-dependency modular CLI (`scripts/agent-cli.js` + `scripts/cli/*.js`) over hand-writing `curl` / `Invoke-RestMethod` calls. It enforces localhost-only access, checks `/api/automation-status` before launching Playwright browsers, handles base64url Facebook thread keys automatically, validates external affiliate URLs against SSRF, and outputs clean JSON.
 
 ```powershell
-# Check server + queue + accounts
+# Help ringkas atau per topik (hemat token)
+node scripts/agent-cli.js help
+node scripts/agent-cli.js help <facebook|threads|instagram|x|affiliate|posts|inbox>
+
+# Check server + queue + accounts + action budget + logs + reports
 node scripts/agent-cli.js status
 node scripts/agent-cli.js accounts
+node scripts/agent-cli.js accounts toggle threads <accountId> --active=true
 node scripts/agent-cli.js stores
+node scripts/agent-cli.js budget
+node scripts/agent-cli.js logs --limit=30
+node scripts/agent-cli.js reports list
 
 # Upload image -> returns { imagePath: "/assets/..." }
 node scripts/agent-cli.js upload "C:\path\image.jpg"
@@ -36,13 +53,17 @@ node scripts/agent-cli.js affiliate research "https://s.shopee.co.id/..." --crea
 node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --queue
 node scripts/agent-cli.js affiliate hunt <itemId> --channel=threads --playbook=comment --limit=3
 
-# Riset & Inbox (facebook | threads | instagram | x)
+# Riset, Reply, Jadwal, & Inbox (facebook | threads | instagram | x)
 node scripts/agent-cli.js threads search --account=<id> --query="cari motor berau"
+node scripts/agent-cli.js threads search-get <searchId>
 node scripts/agent-cli.js x search --account=<id> --query="cari motor berau" --limit=15
+node scripts/agent-cli.js x reply-draft --text="cari motor matic" --author="user"
+node scripts/agent-cli.js ig analytics --account=<id>
 node scripts/agent-cli.js inbox threads --account=<id>
 node scripts/agent-cli.js messages threads "<threadKey>"
 node scripts/agent-cli.js sync-inbox threads --account=<id>
 node scripts/agent-cli.js send-dm threads --account=<id> --thread="https://..." --text="Halo..."
+node scripts/agent-cli.js followup-dm threads --account=<id>
 ```
 
 Sample `post.json` for `posts create --json-file=post.json`:
@@ -102,9 +123,9 @@ Sample `post.json` for `posts create --json-file=post.json`:
 
 User cukup memberi link affiliate. Agent yang bekerja penuh dari terminal:
 
-1. **Intake — `affiliate research <url> [--create]`**: CLI mengambil halaman produk (redirect shortlink, OG tags, JSON-LD Product), lalu mengusulkan nama produk, program/marketplace, kata kunci, dan poin jual. Tanpa `--create` hanya mode cek; dengan `--create` langsung tersimpan ke vault (URL yang sama tidak diduplikasi kecuali `--force`).
-2. **Rekomendasi harian — `affiliate today [--limit=N] [--channel=...] [--playbook=...] [--queue]`**: CLI menghitung skor transparan per item (prioritas manual + bonus komisi %, foto, poin jual, kata kunci, kesegaran, penalti bila sudah diantrekan hari ini), memilih yang terbaik dengan keragaman program, lalu membuat draft AI per item. `--queue` menyimpan draft ke antrean affiliate untuk approval; tidak pernah publish langsung.
-3. **Hunt target — `affiliate hunt <itemId> [--channel=threads|x] [--playbook=comment|quote] [--queue]`**: CLI mencari postingan publik berdasarkan kata kunci item, memberi skor niat beli, membuang postingan akun sendiri, lalu membuat draft komentar/quote per kandidat. `--queue` menyimpan draft ke antrean affiliate sebagai bahan review (judul memuat `@author` target); eksekusi balasan/publish tetap lewat alur konten yang sudah ada setelah user menyetujui.
+1. **Intake — `affiliate research <url> [--create]`**: CLI memvalidasi URL HTTPS publik (anti-SSRF di setiap hop redirect, maks 5 hop), mengambil metadata produk (OG tags, JSON-LD Product), lalu mengusulkan nama produk, program/marketplace, kata kunci, dan poin jual. **URL affiliate asli user tetap dipertahankan** (`resolvedUrl` disimpan terpisah untuk transparansi) agar tracking komisi shortlink tidak hilang.
+2. **Rekomendasi harian — `affiliate today [--limit=N] [--channel=...] [--playbook=...] [--queue]`**: CLI menghitung skor transparan per item (prioritas manual + bonus komisi %, foto, poin jual, kata kunci, kesegaran, penalti bila sudah diantrekan hari ini berdasarkan WITA/+08:00), memilih yang terbaik dengan keragaman program, lalu membuat draft AI per item. `--queue` menyimpan draft ke antrean affiliate (otomatis tanpa target auto-publish jika channel tidak didukung seperti Facebook atau Instagram tanpa foto lokal).
+3. **Hunt target — `affiliate hunt <itemId> [--channel=threads|x] [--playbook=comment|quote] [--queue]`**: CLI mencari postingan publik berdasarkan kata kunci item (polling exact `searchId` untuk Threads, unwrap `results` untuk X), memberi skor niat beli, membuang postingan akun sendiri (lookup username penuh), lalu membuat draft komentar/quote per kandidat. `--queue` menyimpan draft **tanpa target auto-publish feed** (dengan catatan `[Target: <url>]`) agar komentar tidak pernah terposting sebagai post feed mandiri.
 
 Approval gate tetap berlaku: agent menyajikan rencana (link terpilih, alasan skor, target, draft) dan hanya mengeksekusi antrean/publish setelah user menyetujui, kecuali user secara eksplisit memerintahkan mode auto-queue (--queue) untuk run tersebut.
 
