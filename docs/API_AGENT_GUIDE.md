@@ -33,6 +33,15 @@ Use this guide when operating **Automation Post** programmatically from OpenCode
 - `GET /api/listings` / `POST /api/listings` — Product catalog (Jualan).
 - `POST /api/upload` — Multipart image upload (`photos`, max 10 files, 10MB each, magic-byte verified).
 
+### Account Presets, Bank Konten (Growth) & Affiliate Vault
+- `GET /api/account-presets` / `POST /api/account-presets` (`{ name, targets: [{ channel, accountId }] }`) / `DELETE /api/account-presets/:id`
+- `GET /api/content-bank?space=growth` (strict: `space` must be `growth` or `affiliate`, never `all`)
+- `POST /api/content-bank` (`{ space, title, text, imagePath, affiliateItemId, pillar, targets: [{ channel, accountId, scheduledAt }] }`)
+- `PUT /api/content-bank/:id` / `DELETE /api/content-bank/:id`
+- `POST /api/content-bank/targets/:targetId/publish` / `POST /api/content-bank/targets/:targetId/cancel`
+- `GET /api/affiliate/items` / `POST /api/affiliate/items` / `PUT /api/affiliate/items/:id` / `DELETE /api/affiliate/items/:id`
+- `POST /api/affiliate/draft` (`{ affiliateItemId, playbook: "post"|"comment"|"quote"|"dm", channel, contextText }`)
+
 ### Facebook
 - `GET /api/accounts` / `POST /api/accounts` / `POST /api/accounts/:id/link`
 - `POST /api/run-automation` (`{ mode: "all"|"marketplace"|"viral"|"comment"|"chat", accountId }`)

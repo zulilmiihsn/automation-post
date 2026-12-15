@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ExternalLink, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  ExternalLink,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { api } from "../../services/api";
 import { InstagramIcon, XIcon } from "../ui/BrandIcons";
 import { useAutomationStatus } from "../../hooks/useAutomationStatus";
@@ -15,6 +24,7 @@ function ChannelCard({
   loading,
   error,
   showAccountType,
+  singleMode = false,
   automationBusy,
   loginKey,
   onReload,
@@ -25,8 +35,20 @@ function ChannelCard({
   const [name, setName] = useState("");
   const [accountType, setAccountType] = useState("personal");
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
 
   const linkedCount = accounts.filter((acc) => acc.linked).length;
+  const query = search.trim().toLowerCase();
+  const showSearch = accounts.length > 1 || query.length > 0;
+  const filteredAccounts = query
+    ? accounts.filter((acc) =>
+        [acc.name, acc.username, acc.account_type, acc.id].some((value) =>
+          String(value || "")
+            .toLowerCase()
+            .includes(query),
+        ),
+      )
+    : accounts;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -52,17 +74,40 @@ function ChannelCard({
           <h2 id={`channel-accounts-${channelKey}`} className={styles.channelTitle}>
             {label}
           </h2>
-        </div>
-        <div className={styles.headerMeta}>
+          <span className={styles.countPill}>
+            {loading ? "..." : `${linkedCount}/${accounts.length} terhubung`}
+          </span>
           {automationBusy && (
             <span className={styles.busyBadge} title="Antrean otomasi sedang dipakai">
               Sibuk
             </span>
           )}
-          <span className={styles.countPill}>
-            {loading ? "..." : `${linkedCount}/${accounts.length} terhubung`}
-          </span>
         </div>
+        {showSearch ? (
+          <div className={styles.headerMeta}>
+            <div className={styles.searchWrap}>
+              <Search size={13} className={styles.searchIcon} aria-hidden="true" />
+              <input
+                type="text"
+                className={styles.searchInput}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={`Cari akun ${label}...`}
+                aria-label={`Cari akun ${label}`}
+              />
+              {search ? (
+                <button
+                  type="button"
+                  className={styles.searchClear}
+                  onClick={() => setSearch("")}
+                  aria-label="Hapus pencarian"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </header>
 
       <form className={styles.addForm} onSubmit={handleSubmit}>
@@ -100,9 +145,9 @@ function ChannelCard({
         </button>
       </form>
 
-      <div className={styles.listBody}>
+      <div className={`${styles.listBody} ${singleMode ? styles.listBodyGrid : ""}`}>
         {error && accounts.length === 0 ? (
-          <div className={styles.errorBox} role="alert">
+          <div className={`${styles.errorBox} ${styles.fullSpan}`} role="alert">
             <span>{error}</span>
             <button
               type="button"
@@ -118,12 +163,20 @@ function ChannelCard({
             <div className={styles.skeletonRow} />
           </>
         ) : accounts.length === 0 ? (
-          <div className={styles.emptyState}>
+          <div className={`${styles.emptyState} ${styles.fullSpan}`}>
             <Icon size={15} />
             <span>Belum ada akun {label}</span>
           </div>
+        ) : filteredAccounts.length === 0 ? (
+          <div className={`${styles.emptyState} ${styles.fullSpan}`}>
+            <Search size={14} aria-hidden="true" />
+            <span>Tidak ada akun cocok untuk "{search.trim()}"</span>
+            <button type="button" className={styles.resetFilterBtn} onClick={() => setSearch("")}>
+              Reset
+            </button>
+          </div>
         ) : (
-          accounts.map((acc) => {
+          filteredAccounts.map((acc) => {
             const key = `${channelKey}:${acc.id}`;
             const isLoggingIn = loginKey === key;
             const hasError = Boolean(acc.last_error);
@@ -226,11 +279,12 @@ function ChannelCard({
   );
 }
 
-export default function ChannelAccountsSection() {
+export default function ChannelAccountsSection({ platform = "both", onCountsChange } = {}) {
   const toast = useToast();
   const confirm = useConfirm();
   const automation = useAutomationStatus();
-  const automationBusy = !automation.ready || Boolean(automation.status?.isAnyRunning);
+  const isAnyRunning = Boolean(automation.status?.isAnyRunning);
+  const automationBusy = !automation.ready || isAnyRunning;
 
   const [igAccounts, setIgAccounts] = useState([]);
   const [igLoading, setIgLoading] = useState(true);
@@ -293,7 +347,15 @@ export default function ChannelAccountsSection() {
   }, [loadAll]);
 
   useEffect(() => {
-    if (!loginKey && !automation.status.isAnyRunning) return undefined;
+    if (typeof onCountsChange !== "function") return;
+    onCountsChange({
+      instagram: igLoading ? null : igAccounts.length,
+      x: xLoading ? null : xAccounts.length,
+    });
+  }, [igAccounts.length, igLoading, xAccounts.length, xLoading, onCountsChange]);
+
+  useEffect(() => {
+    if (!loginKey && !isAnyRunning) return undefined;
     const pollTimer = setInterval(() => {
       if (!document.hidden) loadAll();
     }, 5000);
@@ -305,7 +367,7 @@ export default function ChannelAccountsSection() {
       clearInterval(pollTimer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [loginKey, automation.status.isAnyRunning, loadAll]);
+  }, [loginKey, isAnyRunning, loadAll]);
 
   useEffect(() => {
     if (!loginKey) return undefined;
@@ -389,44 +451,65 @@ export default function ChannelAccountsSection() {
     }
   };
 
+  const showIg = platform === "both" || platform === "instagram";
+  const showX = platform === "both" || platform === "x";
+  const isSingle = platform === "instagram" || platform === "x";
+
   return (
-    <div className={styles.hubGrid} aria-label="Akun Instagram dan X">
-      <ChannelCard
-        channelKey="instagram"
-        label="Instagram"
-        Icon={InstagramIcon}
-        accounts={igAccounts}
-        loading={igLoading}
-        error={igError}
-        showAccountType
-        automationBusy={automationBusy}
-        loginKey={loginKey}
-        onReload={() => {
-          setIgLoading(true);
-          loadAll({ initial: true });
-        }}
-        onCreate={handleCreateIg}
-        onLogin={handleLoginIg}
-        onDelete={handleDeleteIg}
-      />
-      <ChannelCard
-        channelKey="x"
-        label="X"
-        Icon={XIcon}
-        accounts={xAccounts}
-        loading={xLoading}
-        error={xError}
-        showAccountType={false}
-        automationBusy={automationBusy}
-        loginKey={loginKey}
-        onReload={() => {
-          setXLoading(true);
-          loadAll({ initial: true });
-        }}
-        onCreate={handleCreateX}
-        onLogin={handleLoginX}
-        onDelete={handleDeleteX}
-      />
+    <div
+      className={isSingle ? styles.singleWrap : styles.hubGrid}
+      aria-label={
+        platform === "instagram"
+          ? "Akun Instagram"
+          : platform === "x"
+            ? "Akun X"
+            : "Akun Instagram dan X"
+      }
+    >
+      {showIg ? (
+        <ChannelCard
+          key="instagram"
+          channelKey="instagram"
+          label="Instagram"
+          Icon={InstagramIcon}
+          accounts={igAccounts}
+          loading={igLoading}
+          error={igError}
+          showAccountType
+          singleMode={isSingle}
+          automationBusy={automationBusy}
+          loginKey={loginKey}
+          onReload={() => {
+            setIgLoading(true);
+            loadAll({ initial: true });
+          }}
+          onCreate={handleCreateIg}
+          onLogin={handleLoginIg}
+          onDelete={handleDeleteIg}
+        />
+      ) : null}
+      {showX ? (
+        <ChannelCard
+          key="x"
+          channelKey="x"
+          label="X"
+          Icon={XIcon}
+          accounts={xAccounts}
+          loading={xLoading}
+          error={xError}
+          showAccountType={false}
+          singleMode={isSingle}
+          automationBusy={automationBusy}
+          loginKey={loginKey}
+          onReload={() => {
+            setXLoading(true);
+            loadAll({ initial: true });
+          }}
+          onCreate={handleCreateX}
+          onLogin={handleLoginX}
+          onDelete={handleDeleteX}
+        />
+      ) : null}
     </div>
   );
 }

@@ -82,6 +82,20 @@ class HealthController {
       endpoints: {
         status: ["GET /api/health", "GET /api/automation-status", "GET /api/health/action-budget"],
         listings: ["GET /api/listings", "POST /api/listings", "POST /api/upload"],
+        contentBank: [
+          "GET /api/account-presets",
+          "POST /api/account-presets",
+          "GET /api/content-bank?space=growth",
+          "POST /api/content-bank",
+          "POST /api/content-bank/targets/:targetId/publish",
+          "POST /api/content-bank/targets/:targetId/cancel",
+        ],
+        affiliate: [
+          "GET /api/affiliate/items",
+          "POST /api/affiliate/items",
+          "POST /api/affiliate/draft",
+          "GET /api/content-bank?space=affiliate",
+        ],
         facebook: [
           "GET /api/accounts",
           "POST /api/run-automation",

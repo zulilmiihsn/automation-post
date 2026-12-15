@@ -52,6 +52,7 @@ server.listen(PORT, HOST, () => {
     require("../services/threadsScheduler").start();
     require("../services/instagramScheduler").start();
     require("../services/xScheduler").start();
+    require("../services/contentBankScheduler").start();
   } catch (err) {
     console.error("[Scheduler] Failed to start:", err.message);
   }

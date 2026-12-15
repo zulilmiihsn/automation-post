@@ -8,6 +8,9 @@ import {
   MessageSquare,
   Layers,
   Terminal,
+  ShoppingBag,
+  FileText,
+  Link2,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { api } from "../services/api";
@@ -29,15 +32,22 @@ export default function Sidebar({ activeTab, setActiveTab }) {
     return () => media.removeEventListener("change", alignCurrentItem);
   }, [activeTab]);
 
-  const steps = [
-    { id: "accounts", label: "Akun", icon: Users, hint: "Facebook, Threads, Instagram & X" },
-    { id: "workspace", label: "Produk", icon: Layers, hint: "Kelola dagangan" },
-    { id: "analytics", label: "Hasil", icon: BarChart3, hint: "Lihat laku" },
+  const spaces = [
+    { id: "workspace", label: "Jualan", icon: ShoppingBag, hint: "Katalog produk & Marketplace" },
+    {
+      id: "content-bank",
+      label: "Bank Konten",
+      icon: FileText,
+      hint: "Stok konten Growth & jadwal",
+    },
+    { id: "affiliate", label: "Affiliate", icon: Link2, hint: "Link Vault & playbook AI" },
   ];
-  const advanced = [
-    { id: "workspaces", label: "Atur Workspace", icon: Layers },
-    { id: "chat", label: "Balas Chat", icon: MessageSquare },
-    { id: "agent", label: "AI Agent", icon: Bot },
+  const channels = [
+    { id: "accounts", label: "Akun", icon: Users, hint: "Facebook, Threads, Instagram & X" },
+    { id: "agent", label: "Kanal & AI", icon: Bot, hint: "Threads, Instagram, X & Facebook" },
+    { id: "chat", label: "Inbox FB", icon: MessageSquare, hint: "Balas Messenger Facebook" },
+    { id: "analytics", label: "Hasil", icon: BarChart3, hint: "Performa & laporan" },
+    { id: "workspaces", label: "Grup", icon: Layers, hint: "Grup akun & katalog" },
   ];
 
   useEffect(() => {
@@ -72,8 +82,8 @@ export default function Sidebar({ activeTab, setActiveTab }) {
       </div>
 
       <nav ref={navRef} className="nav-menu" aria-label="Menu utama">
-        <div className="nav-group-label">LANGKAH</div>
-        {steps.map((item) => {
+        <div className="nav-group-label">RUANG KERJA</div>
+        {spaces.map((item) => {
           const Icon = item.icon;
           return (
             <button
@@ -88,8 +98,8 @@ export default function Sidebar({ activeTab, setActiveTab }) {
             </button>
           );
         })}
-        <div className="nav-group-label nav-group-label--spaced">LANJUTAN</div>
-        {advanced.map((item) => {
+        <div className="nav-group-label nav-group-label--spaced">KANAL &amp; SISTEM</div>
+        {channels.map((item) => {
           const Icon = item.icon;
           return (
             <button
@@ -98,6 +108,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
               className={`nav-item ${activeTab === item.id ? "active" : ""}`}
               aria-current={activeTab === item.id ? "page" : undefined}
               onClick={() => setActiveTab(item.id)}
+              title={item.hint}
             >
               <Icon size={18} aria-hidden="true" /> {item.label}
             </button>

@@ -24,6 +24,7 @@ const ThreadsDmController = require("../controllers/ThreadsDmController");
 const InstagramController = require("../controllers/InstagramController");
 const XController = require("../controllers/XController");
 const XDmController = require("../controllers/XDmController");
+const ContentBankController = require("../controllers/ContentBankController");
 const CatalogController = require("../controllers/CatalogController");
 
 const ASSETS_DIR = path.join(__dirname, "../../../assets");
@@ -251,6 +252,27 @@ router.post("/reports/generate", AnalyticsController.generateReport);
 
 // Katalog publik (etalase, field aman saja)
 router.get("/catalog", CatalogController.getCatalog);
+
+// Account presets (multi-platform 1-click target sets)
+router.get("/account-presets", ContentBankController.listPresets);
+router.post("/account-presets", ContentBankController.createPreset);
+router.put("/account-presets/:id", ContentBankController.updatePreset);
+router.delete("/account-presets/:id", ContentBankController.deletePreset);
+
+// Bank Konten (strictly separated: space=growth | space=affiliate)
+router.get("/content-bank", ContentBankController.listItems);
+router.post("/content-bank", ContentBankController.createItem);
+router.put("/content-bank/:id", ContentBankController.updateItem);
+router.delete("/content-bank/:id", ContentBankController.deleteItem);
+router.post("/content-bank/targets/:targetId/publish", ContentBankController.publishTarget);
+router.post("/content-bank/targets/:targetId/cancel", ContentBankController.cancelTarget);
+
+// Affiliate Link Vault & Playbook AI
+router.get("/affiliate/items", ContentBankController.listAffiliateItems);
+router.post("/affiliate/items", ContentBankController.createAffiliateItem);
+router.put("/affiliate/items/:id", ContentBankController.updateAffiliateItem);
+router.delete("/affiliate/items/:id", ContentBankController.deleteAffiliateItem);
+router.post("/affiliate/draft", ContentBankController.draftAffiliatePlaybook);
 
 // Chat inbox
 router.get("/chat/threads", ChatController.listThreads);

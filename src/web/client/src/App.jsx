@@ -8,6 +8,8 @@ import { applyTheme, getSavedTheme } from "./utils/theme";
 const Analytics = lazy(() => import("./pages/Analytics"));
 const AgentDashboard = lazy(() => import("./pages/AgentDashboard"));
 const ChatDashboard = lazy(() => import("./pages/ChatDashboard"));
+const ContentBankPage = lazy(() => import("./pages/ContentBankPage"));
+const AffiliatePage = lazy(() => import("./pages/AffiliatePage"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Groups = lazy(() => import("./pages/Groups"));
@@ -16,28 +18,36 @@ import { api } from "./services/api";
 
 const TAB_INFO = {
   accounts: {
-    title: "Langkah 1 — Akun",
+    title: "Akun",
     subtitle: "Facebook, Threads, Instagram, X",
   },
   workspace: {
-    title: "Langkah 2 — Produk",
-    subtitle: "Katalog produk & posting",
+    title: "Jualan",
+    subtitle: "Katalog produk & Marketplace",
+  },
+  "content-bank": {
+    title: "Bank Konten",
+    subtitle: "Stok konten Growth, target akun & jadwal",
+  },
+  affiliate: {
+    title: "Affiliate",
+    subtitle: "Link Vault, 4 playbook & antrean",
   },
   workspaces: {
-    title: "Atur Workspace",
+    title: "Grup",
     subtitle: "Grup akun & katalog produk",
   },
   analytics: {
-    title: "Langkah 3 — Hasil",
+    title: "Hasil",
     subtitle: "Statistik & laporan harian",
   },
   agent: {
-    title: "AI Agent",
-    subtitle: "Ruang kerja Threads, Instagram, X & Facebook",
+    title: "Kanal & AI",
+    subtitle: "Threads, Instagram, X & Facebook",
   },
   chat: {
-    title: "Balas Chat",
-    subtitle: "Balas inbox otomatis",
+    title: "Inbox FB",
+    subtitle: "Balas Messenger Facebook",
   },
   settings: {
     title: "Pengaturan",
@@ -156,6 +166,10 @@ function App() {
             onRefresh={fetchData}
           />
         );
+      case "content-bank":
+        return <ContentBankPage />;
+      case "affiliate":
+        return <AffiliatePage />;
       case "workspaces":
         return (
           <Groups
@@ -219,6 +233,8 @@ function App() {
         {!loading &&
           !loadError &&
           activeTab !== "agent" &&
+          activeTab !== "content-bank" &&
+          activeTab !== "affiliate" &&
           (data.accounts.length === 0 || data.listings.length === 0) && (
             <div role="note" aria-label="Panduan mulai" className="quick-start-banner">
               <strong>Mulai cepat:</strong>

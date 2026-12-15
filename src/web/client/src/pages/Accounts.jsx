@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import {
   User,
   ExternalLink,
@@ -10,14 +10,22 @@ import {
   Loader2,
   AlertCircle,
   RefreshCw,
+  Search,
 } from "lucide-react";
 import { api } from "../services/api";
-import { FacebookIcon, ThreadsIcon } from "../components/ui/BrandIcons";
+import { FacebookIcon, ThreadsIcon, InstagramIcon, XIcon } from "../components/ui/BrandIcons";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
 import ChannelAccountsSection from "../components/accounts/ChannelAccountsSection";
 import styles from "./Accounts.module.css";
+
+const PLATFORM_TABS = [
+  { id: "facebook", label: "Facebook", Icon: FacebookIcon },
+  { id: "threads", label: "Threads", Icon: ThreadsIcon },
+  { id: "instagram", label: "Instagram", Icon: InstagramIcon },
+  { id: "x", label: "X", Icon: XIcon },
+];
 
 // Sub-component: one account card with auto-save toggle
 function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete, linking }) {
@@ -80,15 +88,9 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
           >
             {acc.fbName || acc.name}
           </h3>
-          <div
-            style={{
-              fontSize: "0.78rem",
-              marginTop: "4px",
-              color: acc.linked ? "var(--success)" : "var(--text-muted)",
-              fontWeight: 600,
-            }}
-          >
-            {acc.linked ? "● Terhubung" : "○ Belum login"}
+          <div className={`${styles.fbStatus} ${acc.linked ? styles.fbStatusLinked : ""}`}>
+            <span className={styles.statusDot} aria-hidden="true" />
+            <span>{acc.linked ? "Terhubung" : "Belum login"}</span>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
@@ -138,22 +140,43 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
       </div>
 
       {!acc.linked ? (
-        <button
-          className="btn btn-primary"
-          style={{
-            width: "100%",
-            minHeight: "40px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "8px",
-          }}
-          onClick={() => onLink(acc.id)}
-          disabled={!!linking}
-        >
-          <ExternalLink size={16} />
-          <span>{linking ? "Membuka browser…" : "Hubungkan Facebook"}</span>
-        </button>
+        <>
+          <button
+            className="btn btn-primary"
+            style={{
+              width: "100%",
+              minHeight: "40px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "8px",
+              marginBottom: "6px",
+            }}
+            onClick={() => onLink(acc.id)}
+            disabled={!!linking}
+          >
+            <ExternalLink size={16} />
+            <span>{linking ? "Membuka browser..." : "Hubungkan Facebook"}</span>
+          </button>
+          <div style={{ display: "flex", justifyContent: "center", fontSize: "0.8rem" }}>
+            <button
+              onClick={() => onDelete(acc.id)}
+              aria-label={`Hapus akun ${acc.fbName || acc.name}`}
+              style={{
+                background: "none",
+                border: "none",
+                color: "var(--danger)",
+                cursor: "pointer",
+                padding: "6px",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+              }}
+            >
+              <Trash size={14} /> Hapus
+            </button>
+          </div>
+        </>
       ) : (
         <>
           <button
@@ -348,6 +371,10 @@ export default function Accounts({
   config,
   onRefresh,
 }) {
+  const [activePlatform, setActivePlatform] = useState("facebook");
+  const [fbSearch, setFbSearch] = useState("");
+  const [threadsSearch, setThreadsSearch] = useState("");
+  const [channelCounts, setChannelCounts] = useState({ instagram: null, x: null });
   const [showGroupOnly, setShowGroupOnly] = useState(false);
   const toast = useToast();
   const confirm = useConfirm();
@@ -362,6 +389,33 @@ export default function Accounts({
   const [threadsNameError, setThreadsNameError] = useState("");
   const [threadsSaving, setThreadsSaving] = useState(false);
   const [showThreadsForm, setShowThreadsForm] = useState(false);
+
+  const handleChannelCountsChange = useCallback((nextCounts) => {
+    if (!nextCounts) return;
+    setChannelCounts((prev) => {
+      const instagram = nextCounts.instagram ?? prev.instagram;
+      const x = nextCounts.x ?? prev.x;
+      if (prev.instagram === instagram && prev.x === x) return prev;
+      return { instagram, x };
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.allSettled([api.getInstagramAccounts(), api.getXAccounts()]).then(([igRes, xRes]) => {
+      if (cancelled) return;
+      setChannelCounts((prev) => ({
+        instagram:
+          igRes.status === "fulfilled" && Array.isArray(igRes.value)
+            ? igRes.value.length
+            : prev.instagram,
+        x: xRes.status === "fulfilled" && Array.isArray(xRes.value) ? xRes.value.length : prev.x,
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadThreadsAccounts = useCallback(async ({ initial = false } = {}) => {
     if (initial) setThreadsLoading(true);
@@ -421,10 +475,74 @@ export default function Accounts({
       toast.error(`Gagal simpan andalan: ${err.message}`);
     }
   };
-  const displayedAccounts =
-    activeGroup && showGroupOnly
-      ? accounts.filter((a) => activeGroup.accounts?.includes(a.id))
-      : accounts;
+  const displayedAccounts = useMemo(
+    () =>
+      activeGroup && showGroupOnly
+        ? accounts.filter((a) => activeGroup.accounts?.includes(a.id))
+        : accounts,
+    [accounts, activeGroup, showGroupOnly],
+  );
+
+  const fbQuery = fbSearch.trim().toLowerCase();
+  const filteredFbAccounts = useMemo(
+    () =>
+      fbQuery
+        ? displayedAccounts.filter((acc) =>
+            [acc.fbName, acc.name, acc.id].some((val) =>
+              String(val || "")
+                .toLowerCase()
+                .includes(fbQuery),
+            ),
+          )
+        : displayedAccounts,
+    [displayedAccounts, fbQuery],
+  );
+  const fbLinkedCount = displayedAccounts.filter((acc) => acc.linked).length;
+  const showFbSearch = displayedAccounts.length > 1 || fbQuery.length > 0;
+
+  const threadsQuery = threadsSearch.trim().toLowerCase();
+  const filteredThreadsAccounts = useMemo(
+    () =>
+      threadsQuery
+        ? threadsAccounts.filter((acc) =>
+            [acc.name, acc.username, acc.id, acc.profile].some((val) =>
+              String(val || "")
+                .toLowerCase()
+                .includes(threadsQuery),
+            ),
+          )
+        : threadsAccounts,
+    [threadsAccounts, threadsQuery],
+  );
+  const threadsLinkedCount = threadsAccounts.filter((acc) => acc.linked).length;
+  const showThreadsSearch = threadsAccounts.length > 1 || threadsQuery.length > 0;
+
+  const platformCounts = {
+    facebook: accounts.length,
+    threads: threadsLoading ? null : threadsAccounts.length,
+    instagram: channelCounts.instagram,
+    x: channelCounts.x,
+  };
+
+  const handleSelectPlatform = (id) => {
+    setActivePlatform(id);
+    setFbSearch("");
+    setThreadsSearch("");
+  };
+
+  const handleTabKeyDown = (event, index) => {
+    let nextIndex = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % PLATFORM_TABS.length;
+    else if (event.key === "ArrowLeft")
+      nextIndex = (index - 1 + PLATFORM_TABS.length) % PLATFORM_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = PLATFORM_TABS.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = PLATFORM_TABS[nextIndex];
+    handleSelectPlatform(nextTab.id);
+    document.getElementById(`platform-tab-${nextTab.id}`)?.focus();
+  };
 
   const linkAccount = async (id) => {
     if (linkingId) return;
@@ -540,265 +658,366 @@ export default function Accounts({
   };
 
   return (
-    <section id="section-accounts">
-      {/* Active Workspace Banner */}
-      {activeGroup && (
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            background: "linear-gradient(135deg, rgba(18, 18, 20, 0.95), rgba(24, 24, 27, 0.95))",
-            border: "1px solid rgba(16, 185, 129, 0.25)",
-            borderRadius: "16px",
-            padding: "16px 20px",
-            marginBottom: "24px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <div
-              style={{
-                width: "38px",
-                height: "38px",
-                borderRadius: "10px",
-                background: "rgba(16, 185, 129, 0.12)",
-                border: "1px solid rgba(16, 185, 129, 0.25)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <User size={20} color="var(--success)" />
-            </div>
-            <div>
-              <div style={{ fontSize: "15px", fontWeight: 600, color: "var(--text)" }}>
-                Fokus Grup: {activeGroup.name}
-              </div>
-              <div style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "2px" }}>
-                Menampilkan {displayedAccounts.length} akun yang terhubung ke grup ini.
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", gap: "10px" }}>
+    <section id="section-accounts" className={styles.hubShell}>
+      {/* 4-Platform Tab Switcher */}
+      <nav className={styles.platformTabs} role="tablist" aria-label="Platform akun">
+        {PLATFORM_TABS.map(({ id, label, Icon }, index) => {
+          const isSelected = activePlatform === id;
+          const count = platformCounts[id];
+          return (
             <button
-              className="btn btn-secondary"
-              style={{ padding: "8px 16px", fontSize: "13px" }}
-              onClick={() => setShowGroupOnly(!showGroupOnly)}
-            >
-              {showGroupOnly
-                ? `Lihat Semua Akun (${accounts.length})`
-                : `Hanya Akun Grup (${activeGroup.accounts?.length || 0})`}
-            </button>
-            <button
-              className="btn btn-primary"
-              style={{ padding: "8px 16px", fontSize: "13px" }}
-              onClick={() => onSelectGroup && onSelectGroup(null)}
-            >
-              <X size={14} /> Tampilkan Semua
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="section-header">
-        <h2>
-          <FacebookIcon size={20} style={{ verticalAlign: "-4px", marginRight: 8 }} />
-          {activeGroup && showGroupOnly ? `Akun Grup (${activeGroup.name})` : "Akun Facebook"}
-        </h2>
-        <button className="btn btn-primary" onClick={handleCreateAccount}>
-          <Plus size={18} />
-          Tambah Akun
-        </button>
-      </div>
-
-      {/* Account cards */}
-      <div className="grid">
-        {displayedAccounts.length === 0 ? (
-          <div
-            style={{
-              color: "var(--text-muted)",
-              gridColumn: "1 / -1",
-              padding: "40px",
-              textAlign: "center",
-              borderRadius: "var(--radius-md)",
-              border: "1px dashed var(--border)",
-            }}
-          >
-            {activeGroup && showGroupOnly
-              ? `Belum ada akun di grup "${activeGroup.name}". Atur anggota grup di Workspace.`
-              : "Belum ada akun terdaftar. Tambahkan akun baru untuk memulai."}
-          </div>
-        ) : (
-          displayedAccounts.map((acc, index) => (
-            <AccountCard
-              key={acc.id || index}
-              acc={acc}
-              isAndalan={andalanId === acc.id}
-              onSetAndalan={setAndalan}
-              onLink={linkAccount}
-              onLogout={logoutAccount}
-              onDelete={deleteAccount}
-              linking={linkingId === acc.id}
-            />
-          ))
-        )}
-      </div>
-
-      <p
-        style={{
-          margin: "20px 0 0",
-          fontSize: "0.78rem",
-          color: "var(--text-muted)",
-          textAlign: "center",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "5px",
-          flexWrap: "wrap",
-        }}
-      >
-        <Star size={12} fill="currentColor" aria-hidden="true" />
-        <span>
-          adalah akun andalan untuk pengambilan data dan pengujian. Klik bintang pada kartu untuk
-          memilih.
-        </span>
-      </p>
-
-      <section
-        className={styles.threadsSection}
-        aria-labelledby="threads-accounts-title"
-        aria-busy={threadsLoading}
-      >
-        <header className={styles.threadsHeader}>
-          <div className={styles.threadsHeading}>
-            <span className={styles.threadsMark} aria-hidden="true">
-              <ThreadsIcon size={18} />
-            </span>
-            <div>
-              <div className={styles.eyebrow}>Threads</div>
-              <h2 id="threads-accounts-title" className={styles.title}>
-                Akun Threads
-              </h2>
-              <p className={styles.description}>
-                Login manual sekali per akun. Setiap akun punya profile Chrome terpisah di{" "}
-                <code>profiles/threads_accounts/</code>.
-              </p>
-            </div>
-          </div>
-          <div className={styles.headerActions}>
-            <span className={styles.count}>
-              {threadsLoading ? "Memuat..." : `${threadsAccounts.length} akun`}
-            </span>
-            <button
-              className={`btn ${showThreadsForm ? "btn-outline" : "btn-primary"}`}
+              key={id}
+              id={`platform-tab-${id}`}
               type="button"
-              onClick={() => {
-                setShowThreadsForm((open) => !open);
-                setThreadsNameError("");
-              }}
+              role="tab"
+              aria-selected={isSelected}
+              aria-controls={`platform-panel-${id}`}
+              tabIndex={isSelected ? 0 : -1}
+              className={`${styles.platformTab} ${isSelected ? styles.platformTabActive : ""}`}
+              onClick={() => handleSelectPlatform(id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
             >
-              {showThreadsForm ? <X size={16} /> : <Plus size={16} />}
-              {showThreadsForm ? "Batal" : "Tambah akun"}
+              <span className={styles.platformTabIcon} aria-hidden="true">
+                <Icon size={16} />
+              </span>
+              <span className={styles.platformTabLabel}>{label}</span>
+              <span className={styles.platformTabCount}>{count === null ? "..." : count}</span>
             </button>
-          </div>
-        </header>
+          );
+        })}
+      </nav>
 
-        {showThreadsForm ? (
-          <form className={styles.addForm} onSubmit={handleCreateThreadsAccount}>
-            <div className={styles.field}>
-              <label className={styles.fieldLabel} htmlFor="threads-account-name">
-                Nama akun
-              </label>
-              <input
-                id="threads-account-name"
-                className={styles.fieldInput}
-                value={threadsName}
-                onChange={(event) => {
-                  setThreadsName(event.target.value);
-                  if (threadsNameError) setThreadsNameError("");
-                }}
-                placeholder="Contoh: Threads toko utama"
-                autoFocus
-              />
-              {threadsNameError ? (
-                <span className={styles.fieldError}>{threadsNameError}</span>
-              ) : null}
+      {/* Active Tab Panel: Facebook */}
+      {activePlatform === "facebook" ? (
+        <div
+          id="platform-panel-facebook"
+          role="tabpanel"
+          aria-labelledby="platform-tab-facebook"
+          className={styles.tabPanel}
+        >
+          {activeGroup ? (
+            <div className={styles.workspaceBanner}>
+              <div className={styles.workspaceInfo}>
+                <div className={styles.workspaceIcon} aria-hidden="true">
+                  <User size={18} />
+                </div>
+                <div className={styles.workspaceText}>
+                  <div className={styles.workspaceTitle}>Fokus Grup: {activeGroup.name}</div>
+                  <div className={styles.workspaceMeta}>
+                    {displayedAccounts.length} akun ditampilkan
+                  </div>
+                </div>
+              </div>
+
+              <div className={styles.workspaceActions}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: "8px 14px", fontSize: "12.5px" }}
+                  onClick={() => setShowGroupOnly(!showGroupOnly)}
+                >
+                  {showGroupOnly
+                    ? `Semua (${accounts.length})`
+                    : `Grup (${activeGroup.accounts?.length || 0})`}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: "8px 14px", fontSize: "12.5px" }}
+                  onClick={() => onSelectGroup && onSelectGroup(null)}
+                >
+                  <X size={14} /> Lepas Fokus
+                </button>
+              </div>
             </div>
-            <div className={styles.formActions}>
-              <button className="btn btn-primary" type="submit" disabled={threadsSaving}>
-                {threadsSaving ? <Loader2 size={15} className={styles.spin} /> : <Plus size={15} />}
-                {threadsSaving ? "Menyimpan..." : "Simpan akun"}
+          ) : null}
+
+          <div className={styles.panelHeader}>
+            <div className={styles.panelHeading}>
+              <span className={styles.platformMark} aria-hidden="true">
+                <FacebookIcon size={17} />
+              </span>
+              <h2 className={styles.panelTitle}>
+                {activeGroup && showGroupOnly ? `Grup ${activeGroup.name}` : "Facebook"}
+              </h2>
+              <span className={styles.count}>
+                {fbLinkedCount}/{displayedAccounts.length} terhubung
+              </span>
+            </div>
+
+            <div className={styles.headerActions}>
+              {showFbSearch ? (
+                <div className={styles.searchWrap}>
+                  <Search size={13} className={styles.searchIcon} aria-hidden="true" />
+                  <input
+                    type="text"
+                    className={styles.searchInput}
+                    value={fbSearch}
+                    onChange={(event) => setFbSearch(event.target.value)}
+                    placeholder="Cari akun Facebook..."
+                    aria-label="Cari akun Facebook"
+                  />
+                  {fbSearch ? (
+                    <button
+                      type="button"
+                      className={styles.searchClear}
+                      onClick={() => setFbSearch("")}
+                      aria-label="Hapus pencarian"
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <button type="button" className="btn btn-primary" onClick={handleCreateAccount}>
+                <Plus size={16} />
+                Tambah Akun
               </button>
             </div>
-          </form>
-        ) : null}
+          </div>
 
-        {threadsLoadError && threadsAccounts.length === 0 ? (
-          <div className={styles.errorState} role="alert">
-            <span>
-              <strong>Akun Threads tidak bisa dimuat.</strong> {threadsLoadError}
-            </span>
-            <button
-              className="btn btn-outline"
-              type="button"
-              onClick={() => loadThreadsAccounts({ initial: true })}
-            >
-              <RefreshCw size={14} /> Coba lagi
-            </button>
+          <div className="grid">
+            {displayedAccounts.length === 0 ? (
+              <div className={styles.fbEmptyState}>
+                <span className={styles.emptyIcon} aria-hidden="true">
+                  <FacebookIcon size={20} />
+                </span>
+                <div className={styles.emptyTitle}>
+                  {activeGroup && showGroupOnly
+                    ? `Belum ada akun di grup "${activeGroup.name}"`
+                    : "Belum ada akun Facebook"}
+                </div>
+                {!(activeGroup && showGroupOnly) ? (
+                  <button type="button" className="btn btn-primary" onClick={handleCreateAccount}>
+                    <Plus size={15} /> Tambah Akun
+                  </button>
+                ) : null}
+              </div>
+            ) : filteredFbAccounts.length === 0 ? (
+              <div className={styles.fbEmptyState}>
+                <Search size={18} aria-hidden="true" />
+                <div className={styles.emptyTitle}>
+                  Tidak ada akun cocok untuk "{fbSearch.trim()}"
+                </div>
+                <button type="button" className="btn btn-outline" onClick={() => setFbSearch("")}>
+                  Reset pencarian
+                </button>
+              </div>
+            ) : (
+              filteredFbAccounts.map((acc, index) => (
+                <AccountCard
+                  key={acc.id || index}
+                  acc={acc}
+                  isAndalan={andalanId === acc.id}
+                  onSetAndalan={setAndalan}
+                  onLink={linkAccount}
+                  onLogout={logoutAccount}
+                  onDelete={deleteAccount}
+                  linking={linkingId === acc.id}
+                />
+              ))
+            )}
           </div>
-        ) : threadsLoading ? (
-          <div className={styles.skeletonList} aria-label="Memuat akun Threads">
-            <div className={styles.skeletonRow} />
-            <div className={styles.skeletonRow} />
-          </div>
-        ) : threadsAccounts.length === 0 ? (
-          <div className={styles.emptyState}>
-            <span className={styles.emptyIcon} aria-hidden="true">
-              <ThreadsIcon size={22} />
-            </span>
-            <h3 className={styles.emptyTitle}>Belum ada akun Threads</h3>
-            <p className={styles.emptyDescription}>
-              Tambahkan akun, lalu login manual di Chrome. Sesi disimpan terpisah untuk tiap akun.
-            </p>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => setShowThreadsForm(true)}
-            >
-              <Plus size={15} /> Tambah akun pertama
-            </button>
-          </div>
-        ) : (
-          <div className={styles.accountList}>
-            {threadsLoadError ? (
-              <div className={styles.inlineWarning} role="alert">
-                <AlertCircle size={13} />
-                <span>Status akun gagal diperbarui. Menampilkan data terakhir.</span>
+
+          {displayedAccounts.length > 0 ? (
+            <div className={styles.andalanHint}>
+              <Star size={12} fill="currentColor" aria-hidden="true" />
+              <span>Andalan = akun utama scraper & debug</span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Active Tab Panel: Threads */}
+      {activePlatform === "threads" ? (
+        <div
+          id="platform-panel-threads"
+          role="tabpanel"
+          aria-labelledby="platform-tab-threads"
+          className={styles.tabPanel}
+        >
+          <section
+            className={styles.threadsSection}
+            aria-labelledby="threads-accounts-title"
+            aria-busy={threadsLoading}
+          >
+            <header className={styles.threadsHeader}>
+              <div className={styles.threadsHeading}>
+                <span className={styles.threadsMark} aria-hidden="true">
+                  <ThreadsIcon size={17} />
+                </span>
+                <h2 id="threads-accounts-title" className={styles.title}>
+                  Threads
+                </h2>
+                <span className={styles.count}>
+                  {threadsLoading
+                    ? "..."
+                    : `${threadsLinkedCount}/${threadsAccounts.length} terhubung`}
+                </span>
+              </div>
+              <div className={styles.headerActions}>
+                {showThreadsSearch ? (
+                  <div className={styles.searchWrap}>
+                    <Search size={13} className={styles.searchIcon} aria-hidden="true" />
+                    <input
+                      type="text"
+                      className={styles.searchInput}
+                      value={threadsSearch}
+                      onChange={(event) => setThreadsSearch(event.target.value)}
+                      placeholder="Cari akun Threads..."
+                      aria-label="Cari akun Threads"
+                    />
+                    {threadsSearch ? (
+                      <button
+                        type="button"
+                        className={styles.searchClear}
+                        onClick={() => setThreadsSearch("")}
+                        aria-label="Hapus pencarian"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 <button
-                  className={styles.inlineRetry}
+                  className={`btn ${showThreadsForm ? "btn-outline" : "btn-primary"}`}
+                  type="button"
+                  onClick={() => {
+                    setShowThreadsForm((open) => !open);
+                    setThreadsNameError("");
+                  }}
+                >
+                  {showThreadsForm ? <X size={16} /> : <Plus size={16} />}
+                  {showThreadsForm ? "Batal" : "Tambah akun"}
+                </button>
+              </div>
+            </header>
+
+            {showThreadsForm ? (
+              <form className={styles.addForm} onSubmit={handleCreateThreadsAccount}>
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel} htmlFor="threads-account-name">
+                    Nama akun
+                  </label>
+                  <input
+                    id="threads-account-name"
+                    className={styles.fieldInput}
+                    value={threadsName}
+                    onChange={(event) => {
+                      setThreadsName(event.target.value);
+                      if (threadsNameError) setThreadsNameError("");
+                    }}
+                    placeholder="Contoh: Threads toko utama"
+                    autoFocus
+                  />
+                  {threadsNameError ? (
+                    <span className={styles.fieldError}>{threadsNameError}</span>
+                  ) : null}
+                </div>
+                <div className={styles.formActions}>
+                  <button className="btn btn-primary" type="submit" disabled={threadsSaving}>
+                    {threadsSaving ? (
+                      <Loader2 size={15} className={styles.spin} />
+                    ) : (
+                      <Plus size={15} />
+                    )}
+                    {threadsSaving ? "Menyimpan..." : "Simpan akun"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {threadsLoadError && threadsAccounts.length === 0 ? (
+              <div className={styles.errorState} role="alert">
+                <span>
+                  <strong>Akun Threads tidak bisa dimuat.</strong> {threadsLoadError}
+                </span>
+                <button
+                  className="btn btn-outline"
                   type="button"
                   onClick={() => loadThreadsAccounts({ initial: true })}
                 >
-                  Coba lagi
+                  <RefreshCw size={14} /> Coba lagi
                 </button>
               </div>
-            ) : null}
-            {threadsAccounts.map((account) => (
-              <ThreadsAccountRow
-                key={account.id}
-                acc={account}
-                isLoggingIn={threadsLoginId === account.id}
-                anyLoginRunning={Boolean(threadsLoginId)}
-                onLogin={loginThreads}
-                onDelete={deleteThreads}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+            ) : threadsLoading ? (
+              <div className={styles.skeletonList} aria-label="Memuat akun Threads">
+                <div className={styles.skeletonRow} />
+                <div className={styles.skeletonRow} />
+              </div>
+            ) : threadsAccounts.length === 0 ? (
+              <div className={styles.emptyState}>
+                <span className={styles.emptyIcon} aria-hidden="true">
+                  <ThreadsIcon size={20} />
+                </span>
+                <h3 className={styles.emptyTitle}>Belum ada akun Threads</h3>
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => setShowThreadsForm(true)}
+                >
+                  <Plus size={15} /> Tambah akun
+                </button>
+              </div>
+            ) : (
+              <div className={styles.accountList}>
+                {threadsLoadError ? (
+                  <div className={styles.inlineWarning} role="alert">
+                    <AlertCircle size={13} />
+                    <span>Status akun gagal diperbarui.</span>
+                    <button
+                      className={styles.inlineRetry}
+                      type="button"
+                      onClick={() => loadThreadsAccounts({ initial: true })}
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
+                ) : null}
+                {filteredThreadsAccounts.length === 0 ? (
+                  <div className={styles.emptyFilterRow}>
+                    <Search size={14} aria-hidden="true" />
+                    <span>Tidak ada akun cocok untuk "{threadsSearch.trim()}"</span>
+                    <button
+                      type="button"
+                      className={styles.resetFilterBtn}
+                      onClick={() => setThreadsSearch("")}
+                    >
+                      Reset
+                    </button>
+                  </div>
+                ) : (
+                  filteredThreadsAccounts.map((account) => (
+                    <ThreadsAccountRow
+                      key={account.id}
+                      acc={account}
+                      isLoggingIn={threadsLoginId === account.id}
+                      anyLoginRunning={Boolean(threadsLoginId)}
+                      onLogin={loginThreads}
+                      onDelete={deleteThreads}
+                    />
+                  ))
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      ) : null}
 
-      <ChannelAccountsSection />
+      {/* Active Tab Panel: Instagram / X */}
+      {activePlatform === "instagram" || activePlatform === "x" ? (
+        <div
+          id={`platform-panel-${activePlatform}`}
+          role="tabpanel"
+          aria-labelledby={`platform-tab-${activePlatform}`}
+          className={styles.tabPanel}
+        >
+          <ChannelAccountsSection
+            platform={activePlatform}
+            onCountsChange={handleChannelCountsChange}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }

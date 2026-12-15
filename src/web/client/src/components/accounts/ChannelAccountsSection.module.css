@@ -5,6 +5,10 @@
   margin-top: 24px;
 }
 
+.singleWrap {
+  display: block;
+}
+
 .channelCard {
   display: flex;
   flex-direction: column;
@@ -17,6 +21,7 @@
 
 .channelHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -26,8 +31,9 @@
 
 .channelHeading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -57,6 +63,66 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 220px;
+  max-width: 100%;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 28px 5px 30px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.searchInput::placeholder {
+  color: var(--text-muted);
+}
+
+.searchInput:focus {
+  border-color: var(--border-light);
+  background: var(--card-hover);
+}
+
+.searchClear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.searchClear:hover {
+  background: var(--surface-hover-tint);
+  color: var(--text);
 }
 
 .countPill {
@@ -154,6 +220,38 @@
   display: grid;
   gap: 8px;
   padding: 14px 18px 18px;
+}
+
+.listBodyGrid {
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+
+.fullSpan {
+  grid-column: 1 / -1;
+}
+
+.resetFilterBtn {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    transform 0.14s ease;
+}
+
+.resetFilterBtn:hover {
+  border-color: var(--border-light);
+}
+
+.resetFilterBtn:active {
+  transform: scale(0.98);
 }
 
 .accountRow {
@@ -433,8 +531,17 @@
     padding: 14px;
   }
 
+  .headerMeta,
+  .searchWrap {
+    width: 100%;
+  }
+
   .listBody {
     padding: 12px 14px 14px;
+  }
+
+  .listBodyGrid {
+    grid-template-columns: 1fr;
   }
 
   .rowMain {

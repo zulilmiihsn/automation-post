@@ -379,6 +379,58 @@ function ensureSchema(db) {
 			error_message TEXT
 		);
 		CREATE INDEX IF NOT EXISTS idx_automation_runs_started ON automation_runs(started_at);
+		CREATE TABLE IF NOT EXISTS account_presets (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			targets_json TEXT NOT NULL DEFAULT '[]',
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS affiliate_items (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			url TEXT NOT NULL,
+			program TEXT NOT NULL DEFAULT 'shopee',
+			commission TEXT DEFAULT '',
+			keywords TEXT DEFAULT '',
+			talking_points TEXT DEFAULT '',
+			disclosure TEXT DEFAULT '#ad',
+			image_path TEXT,
+			score INTEGER DEFAULT 0,
+			status TEXT NOT NULL DEFAULT 'active',
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS content_bank_items (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			space TEXT NOT NULL DEFAULT 'growth' CHECK (space IN ('growth','affiliate')),
+			title TEXT NOT NULL DEFAULT '',
+			text TEXT NOT NULL,
+			image_path TEXT,
+			affiliate_item_id INTEGER,
+			pillar TEXT DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'draft',
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS content_bank_targets (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			item_id INTEGER NOT NULL,
+			channel TEXT NOT NULL CHECK (channel IN ('threads','x','instagram','facebook')),
+			account_id TEXT NOT NULL,
+			scheduled_at TEXT,
+			status TEXT NOT NULL DEFAULT 'draft',
+			post_url TEXT,
+			error TEXT,
+			expected_hash TEXT NOT NULL,
+			attempted_at DATETIME,
+			posted_at DATETIME,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY(item_id) REFERENCES content_bank_items(id) ON DELETE CASCADE
+		);
+		CREATE INDEX IF NOT EXISTS idx_content_bank_items_space ON content_bank_items(space, updated_at);
+		CREATE INDEX IF NOT EXISTS idx_content_bank_targets_item ON content_bank_targets(item_id);
+		CREATE INDEX IF NOT EXISTS idx_content_bank_targets_due ON content_bank_targets(status, scheduled_at);
 	`);
   const interactionColumns = db
     .prepare("PRAGMA table_info(threads_interactions)")
