@@ -209,6 +209,9 @@ function printHelp() {
     "  affiliate delete <id>                     Hapus link affiliate",
     "  affiliate draft <itemId> [--playbook=post|comment|quote|dm] [--channel=threads|x|instagram] [--context=...]",
     "  affiliate queue                           Daftar antrean post affiliate",
+    "  affiliate research <url> [--create]       Cari tahu produk dari link (judul, program, kata kunci, poin jual). --create langsung simpan; tanpa itu mode cek saja",
+    "  affiliate today [--limit=3] [--channel=threads] [--playbook=post] [--queue]  Rekomendasi link terbaik hari ini + draft AI (queue opsional)",
+    "  affiliate hunt <itemId> [--channel=threads|x] [--account=<id>] [--playbook=comment|quote] [--limit=3] [--queue]  Cari postingan target, skor niat beli, buatkan komentar/quote",
     "",
     "INBOX & DM (4 KANAL: facebook | threads | instagram | x):",
     "  inbox <channel> [--account=<id>]          Daftar percakapan tersimpan",
@@ -390,6 +393,559 @@ async function handlePresets(sub, flags) {
   throw new Error(`Sub-command presets tidak dikenal: ${sub}`);
 }
 
+const AFFILIATE_PLAYBOOK_LABELS = { post: "Post", comment: "Komentar", quote: "Quote", dm: "DM" };
+const AFFILIATE_CHANNEL_ACCOUNTS = {
+  threads: "/api/threads/accounts",
+  x: "/api/x/accounts",
+  instagram: "/api/instagram/accounts",
+  facebook: "/api/accounts",
+};
+const AFFILIATE_STOP_WORDS = new Set(
+  "dan yang untuk dengan dari ke di ini itu adalah ada atau tidak akan bisa lebih sangat juga pada oleh sebagai dapat murah promo diskon gratis sale jual beli produk termurah the and for with".split(
+    " ",
+  ),
+);
+const AFFILIATE_INTENT_WORDS = [
+  "harga",
+  "berapa",
+  "ready",
+  "masih",
+  "spill",
+  "link",
+  "beli",
+  "order",
+  "cara",
+  "rekomendasi",
+  "mau",
+  "cari",
+  "gas",
+  "cod",
+  "checkout",
+  "stok",
+  "ada",
+  "tanya",
+];
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function clampAffiliateScore(value, fallback = 50) {
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.min(100, Math.max(0, Math.round(num))) : fallback;
+}
+
+function decodeHtmlEntities(text) {
+  return String(text || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+}
+
+function metaContent(html, keys) {
+  for (const key of keys) {
+    const pattern = new RegExp(
+      `<meta[^>]+(?:property|name)=["']${key}["'][^>]*content=["']([^"']*)["']|<meta[^>]+content=["']([^"']*)["'][^>]*?(?:property|name)=["']${key}["']`,
+      "i",
+    );
+    const match = html.match(pattern);
+    const value = match?.[1] || match?.[2];
+    if (value) return decodeHtmlEntities(value).trim();
+  }
+  return "";
+}
+
+function extractJsonLdProduct(html) {
+  const blocks = [
+    ...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi),
+  ];
+  for (const block of blocks) {
+    let parsed;
+    try {
+      parsed = JSON.parse(block[1].trim());
+    } catch {
+      continue;
+    }
+    const queue = [...(Array.isArray(parsed) ? parsed : [parsed])];
+    while (queue.length) {
+      const node = queue.shift();
+      if (!node || typeof node !== "object") continue;
+      if (Array.isArray(node["@graph"])) queue.push(...node["@graph"]);
+      const types = Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
+      if (types.includes("Product")) return node;
+    }
+  }
+  return null;
+}
+
+function detectAffiliateProgram(urlStr) {
+  let host = "";
+  try {
+    host = new URL(urlStr).hostname.toLowerCase();
+  } catch {
+    return "other";
+  }
+  if (host.includes("shopee")) return "shopee";
+  if (host.includes("tiktok")) return "tiktok";
+  if (host.includes("tokopedia")) return "tokopedia";
+  if (host.includes("lazada")) return "lazada";
+  return "other";
+}
+
+function deriveAffiliateKeywords(text, max = 6) {
+  const seen = new Set();
+  const out = [];
+  for (const word of String(text || "")
+    .toLowerCase()
+    .match(/[a-z0-9]+/g) || []) {
+    if (word.length < 3 || AFFILIATE_STOP_WORDS.has(word) || seen.has(word)) continue;
+    seen.add(word);
+    out.push(word);
+    if (out.length >= max) break;
+  }
+  return out.join(", ");
+}
+
+function cleanAffiliateProductName(raw) {
+  const clean = decodeHtmlEntities(raw || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "";
+  const parts = clean
+    .split(/\s+[|\-–—]\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const head = parts.length && parts[0].length >= 8 ? parts[0] : clean;
+  return head.slice(0, 120);
+}
+
+function deriveAffiliateTalkingPoints(description) {
+  const clean = decodeHtmlEntities(description || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "";
+  return clean
+    .split(/(?<=[.!?])\s+/)
+    .slice(0, 2)
+    .join(" ")
+    .slice(0, 300);
+}
+
+async function researchAffiliateUrl(rawUrl, flags) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || "").trim());
+  } catch {
+    throw new Error("URL affiliate tidak valid.");
+  }
+  if (parsed.protocol !== "https:") throw new Error("URL affiliate wajib HTTPS.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  let response;
+  try {
+    response = await fetch(parsed.toString(), {
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        "user-agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        accept: "text/html,application/xhtml+xml",
+      },
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) throw new Error(`Gagal mengambil halaman produk (HTTP ${response.status}).`);
+  const html = (await response.text()).slice(0, 600000);
+  const ld = extractJsonLdProduct(html);
+  const title =
+    metaContent(html, ["og:title", "twitter:title"]) ||
+    String(ld?.name || "") ||
+    html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ||
+    "";
+  const description =
+    metaContent(html, ["og:description", "twitter:description", "description"]) ||
+    String(ld?.description || "");
+  const imageRaw = ld?.image;
+  const image =
+    metaContent(html, ["og:image", "twitter:image"]) ||
+    (Array.isArray(imageRaw) ? imageRaw[0] : imageRaw) ||
+    "";
+  const finalUrl = response.url || parsed.toString();
+  const name = cleanAffiliateProductName(title) || new URL(finalUrl).hostname.replace(/^www\./, "");
+  return {
+    name,
+    url: finalUrl,
+    program:
+      typeof flags.program === "string" && flags.program
+        ? flags.program
+        : detectAffiliateProgram(finalUrl),
+    commission: typeof flags.commission === "string" ? flags.commission : "",
+    keywords: deriveAffiliateKeywords(`${name} ${description}`),
+    talkingPoints: deriveAffiliateTalkingPoints(description),
+    disclosure: typeof flags.disclosure === "string" && flags.disclosure ? flags.disclosure : "#ad",
+    score: flags.score !== undefined && flags.score !== true ? Number(flags.score) : 50,
+    imageUrl: typeof image === "string" ? image : "",
+    sourceTitle: decodeHtmlEntities(title).trim(),
+  };
+}
+
+function scoreAffiliateForToday(item, queuedTodayIds) {
+  const reasons = [];
+  const breakdown = { priority: clampAffiliateScore(item?.score, 50) };
+  let total = breakdown.priority;
+  const commission = String(item?.commission || "").trim();
+  const pct = commission.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  let commissionBonus = 0;
+  if (pct) commissionBonus = Math.min(20, Math.round(Number(pct[1].replace(",", "."))));
+  else if (/rp/i.test(commission)) commissionBonus = 5;
+  breakdown.commission = commissionBonus;
+  total += commissionBonus;
+  if (commissionBonus) reasons.push(`komisi ${commission} (+${commissionBonus})`);
+  const hasImage = Boolean(
+    item?.image_path || item?.imagePath || item?.image_url || item?.imageUrl,
+  );
+  breakdown.image = hasImage ? 10 : 0;
+  total += breakdown.image;
+  if (hasImage) reasons.push("ada foto produk (+10)");
+  breakdown.talkingPoints = item?.talking_points || item?.talkingPoints ? 10 : 0;
+  total += breakdown.talkingPoints;
+  if (breakdown.talkingPoints) reasons.push("poin jual lengkap (+10)");
+  breakdown.keywords = item?.keywords ? 5 : 0;
+  total += breakdown.keywords;
+  if (breakdown.keywords) reasons.push("ada kata kunci (+5)");
+  const createdMs = Date.parse(String(item?.created_at || "").replace(" ", "T"));
+  breakdown.freshness = 0;
+  if (Number.isFinite(createdMs)) {
+    const ageDays = (Date.now() - createdMs) / 86400000;
+    if (ageDays <= 7) {
+      breakdown.freshness = 5;
+      reasons.push("baru ditambahkan (+5)");
+    } else if (ageDays > 30) {
+      breakdown.freshness = -10;
+      reasons.push("sudah lama tersimpan (-10)");
+    }
+  }
+  total += breakdown.freshness;
+  breakdown.queuedToday = queuedTodayIds.has(String(item?.id)) ? -25 : 0;
+  total += breakdown.queuedToday;
+  if (breakdown.queuedToday) reasons.push("sudah diantrekan hari ini (-25)");
+  return { total: Math.min(100, Math.max(0, Math.round(total))), reasons, breakdown };
+}
+
+async function firstLinkedAccount(channel) {
+  const endpoint = AFFILIATE_CHANNEL_ACCOUNTS[channel];
+  if (!endpoint) return null;
+  const rows = await apiRequest("GET", endpoint).catch(() => []);
+  return (
+    (Array.isArray(rows) ? rows : []).find((row) => row.linked === true || row.linked === 1) || null
+  );
+}
+
+async function handleAffiliateResearch(rest, flags) {
+  const rawUrl = rest[0] || flags.url;
+  if (!rawUrl) throw new Error("Isi URL affiliate: affiliate research <url>");
+  const proposal = await researchAffiliateUrl(rawUrl, flags);
+  const items = await apiRequest("GET", "/api/affiliate/items").catch(() => []);
+  const existing = (Array.isArray(items) ? items : []).find(
+    (item) => String(item.url || "") === proposal.url,
+  );
+  if (existing && !flags.force) return { exists: true, item: existing, proposal };
+  if (flags.create) {
+    const created = await apiRequest("POST", "/api/affiliate/items", {
+      name: proposal.name,
+      url: proposal.url,
+      program: proposal.program,
+      commission: proposal.commission,
+      keywords: proposal.keywords,
+      talkingPoints: proposal.talkingPoints,
+      disclosure: proposal.disclosure,
+      score: proposal.score,
+    });
+    return { created, proposal };
+  }
+  return { proposal, note: "Mode cek saja. Tambah --create untuk menyimpan ke Daftar Link." };
+}
+
+async function handleAffiliateToday(flags) {
+  const channel = String(flags.channel || "threads").toLowerCase();
+  if (!Object.hasOwn(AFFILIATE_CHANNEL_ACCOUNTS, channel))
+    throw new Error("Channel today wajib: threads | x | instagram | facebook.");
+  const playbook = String(flags.playbook || "post").toLowerCase();
+  if (!Object.hasOwn(AFFILIATE_PLAYBOOK_LABELS, playbook))
+    throw new Error("Playbook wajib: post | comment | quote | dm.");
+  const limit = Math.min(10, Math.max(1, Number(flags.limit) || 3));
+  const items = await apiRequest("GET", "/api/affiliate/items");
+  const queue = await apiRequest("GET", "/api/content-bank?space=affiliate").catch(() => []);
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const queuedTodayIds = new Set();
+  for (const row of Array.isArray(queue) ? queue : []) {
+    const affId = row.affiliateItemId ?? row.affiliate_item_id;
+    const createdToday = String(row.created_at || row.createdAt || "").startsWith(todayUtc);
+    if (affId !== undefined && affId !== null && createdToday) queuedTodayIds.add(String(affId));
+  }
+  const ranked = (Array.isArray(items) ? items : [])
+    .map((item) => ({ item, ...scoreAffiliateForToday(item, queuedTodayIds) }))
+    .sort((a, b) => b.total - a.total);
+  const picked = [];
+  const usedPrograms = new Set();
+  for (const entry of ranked) {
+    if (picked.length >= limit) break;
+    const program = String(entry.item.program || "other").toLowerCase();
+    if (usedPrograms.has(program)) continue;
+    usedPrograms.add(program);
+    picked.push(entry);
+  }
+  for (const entry of ranked) {
+    if (picked.length >= limit) break;
+    if (!picked.includes(entry)) picked.push(entry);
+  }
+  const account =
+    typeof flags.account === "string" && flags.account
+      ? { id: flags.account }
+      : await firstLinkedAccount(channel);
+  const picks = [];
+  for (const [index, entry] of picked.entries()) {
+    const pick = {
+      rank: index + 1,
+      itemId: entry.item.id,
+      name: entry.item.name,
+      program: entry.item.program || "",
+      commission: entry.item.commission || "",
+      score: entry.total,
+      reasons: entry.reasons,
+      breakdown: entry.breakdown,
+      accountId: account?.id || null,
+    };
+    try {
+      const draftRes = await apiRequest("POST", "/api/affiliate/draft", {
+        affiliateItemId: Number(entry.item.id),
+        playbook,
+        channel,
+        contextText: "",
+      });
+      pick.draft = {
+        text: draftRes?.draft || "",
+        charCount: draftRes?.charCount ?? String(draftRes?.draft || "").length,
+        maxChars: draftRes?.maxChars ?? null,
+      };
+      if (flags.queue && pick.draft.text) {
+        const created = await apiRequest("POST", "/api/content-bank", {
+          space: "affiliate",
+          title: `${entry.item.name} · ${AFFILIATE_PLAYBOOK_LABELS[playbook]}`,
+          text: pick.draft.text,
+          imagePath: entry.item.image_path || entry.item.imagePath || null,
+          affiliateItemId: Number(entry.item.id),
+          pillar: playbook,
+          targets: account?.id
+            ? [
+                {
+                  channel,
+                  accountId: String(account.id),
+                  scheduledAt: typeof flags.scheduledAt === "string" ? flags.scheduledAt : null,
+                },
+              ]
+            : [],
+        });
+        pick.queuedItemId = created?.id ?? null;
+      }
+    } catch (error) {
+      pick.error = error?.message || String(error);
+    }
+    picks.push(pick);
+  }
+  return {
+    generatedAt: new Date().toISOString(),
+    channel,
+    playbook,
+    considered: ranked.length,
+    ...(ranked.length === 0
+      ? { note: "Belum ada link affiliate. Tambah dulu pakai affiliate research --create." }
+      : {}),
+    picks,
+  };
+}
+
+function scoreAffiliateCandidate(text, queries) {
+  const lower = String(text || "").toLowerCase();
+  const matchedKeywords = [];
+  const matchedIntent = [];
+  const terms = new Set();
+  for (const query of queries) {
+    for (const word of String(query)
+      .toLowerCase()
+      .match(/[a-z0-9]+/g) || []) {
+      if (word.length >= 3) terms.add(word);
+    }
+  }
+  let score = 0;
+  for (const term of terms) {
+    if (lower.includes(term)) {
+      score += 3;
+      matchedKeywords.push(term);
+    }
+  }
+  for (const word of AFFILIATE_INTENT_WORDS) {
+    if (new RegExp(`\\b${word}\\b`).test(lower)) {
+      score += 2;
+      matchedIntent.push(word);
+    }
+  }
+  if (lower.length > 40) score += 1;
+  const reasons = [];
+  if (matchedKeywords.length) reasons.push(`kata kunci: ${matchedKeywords.slice(0, 5).join(", ")}`);
+  if (matchedIntent.length) reasons.push(`niat beli: ${matchedIntent.slice(0, 5).join(", ")}`);
+  return { score, reasons };
+}
+
+async function handleAffiliateHunt(rest, flags) {
+  const itemId = rest[0];
+  if (!itemId) throw new Error("Isi itemId: affiliate hunt <itemId>");
+  const channel = String(flags.channel || "threads").toLowerCase();
+  if (!["threads", "x"].includes(channel)) throw new Error("Channel hunt wajib: threads | x.");
+  const playbook = String(flags.playbook || "comment").toLowerCase();
+  if (!["comment", "quote"].includes(playbook))
+    throw new Error("Playbook hunt wajib: comment | quote.");
+  const limit = Math.min(10, Math.max(1, Number(flags.limit) || 3));
+  const items = await apiRequest("GET", "/api/affiliate/items");
+  const item = (Array.isArray(items) ? items : []).find((row) => String(row.id) === String(itemId));
+  if (!item) throw new Error(`Affiliate item ${itemId} tidak ditemukan.`);
+  const queries = String(item.keywords || "")
+    .split(/[,\n]/)
+    .map((q) => q.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (!queries.length) {
+    const derived = deriveAffiliateKeywords(item.name, 3)
+      .split(",")
+      .map((q) => q.trim())
+      .filter(Boolean);
+    queries.push(...derived);
+  }
+  if (!queries.length)
+    throw new Error("Item tidak punya kata kunci dan nama terlalu pendek untuk dicari.");
+  const account =
+    typeof flags.account === "string" && flags.account
+      ? { id: flags.account }
+      : await firstLinkedAccount(channel);
+  if (!account?.id) throw new Error(`Belum ada akun ${channel} yang login.`);
+  const ownUsername = String(account.username || "")
+    .replace(/^@/, "")
+    .toLowerCase();
+  const byUrl = new Map();
+  const errors = [];
+  await ensureQueueIdle();
+  if (channel === "threads") {
+    for (const query of queries) {
+      try {
+        await apiRequest("POST", "/api/threads/searches", {
+          accountId: String(account.id),
+          source: "search",
+          targetType: "home",
+          query,
+        });
+        let latest = null;
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          await sleep(3000);
+          latest = await apiRequest(
+            "GET",
+            `/api/threads/searches/latest?accountId=${encodeURIComponent(String(account.id))}&source=search`,
+          ).catch(() => null);
+          if (latest?.status === "completed" || latest?.status === "failed") break;
+        }
+        if (!latest || latest.status !== "completed") {
+          errors.push({
+            query,
+            error: `Pencarian Threads belum selesai (status: ${latest?.status || "timeout"})`,
+          });
+          continue;
+        }
+        const rows = latest.results || latest.items || latest.rows || [];
+        for (const row of Array.isArray(rows) ? rows : []) {
+          const postUrl = row.post_url || row.postUrl || row.href || row.url || "";
+          const author = String(row.author || "").replace(/^@/, "");
+          const text = String(row.body || row.text || "").trim();
+          if (postUrl && text && !byUrl.has(postUrl)) byUrl.set(postUrl, { postUrl, author, text });
+        }
+      } catch (error) {
+        errors.push({ query, error: error?.message || String(error) });
+      }
+    }
+  } else {
+    for (const query of queries.slice(0, 2)) {
+      try {
+        const rows = await apiRequest("POST", "/api/x/search", {
+          accountId: String(account.id),
+          query,
+          limit: 15,
+        });
+        for (const row of Array.isArray(rows) ? rows : []) {
+          const postUrl = row.postUrl || row.href || row.url || "";
+          const author = String(row.author || "").replace(/^@/, "");
+          const text = String(row.text || row.body || "").trim();
+          if (postUrl && text && !byUrl.has(postUrl)) byUrl.set(postUrl, { postUrl, author, text });
+        }
+      } catch (error) {
+        errors.push({ query, error: error?.message || String(error) });
+      }
+    }
+  }
+  const scored = [...byUrl.values()]
+    .filter((c) => String(c.author).toLowerCase() !== ownUsername)
+    .map((c) => ({ ...c, ...scoreAffiliateCandidate(c.text, queries) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+  const candidates = [];
+  for (const candidate of scored) {
+    const entry = {
+      postUrl: candidate.postUrl,
+      author: candidate.author,
+      excerpt: candidate.text.slice(0, 280),
+      score: candidate.score,
+      reasons: candidate.reasons,
+    };
+    try {
+      const draftRes = await apiRequest("POST", "/api/affiliate/draft", {
+        affiliateItemId: Number(item.id),
+        playbook,
+        channel,
+        contextText: candidate.text.slice(0, 1000),
+      });
+      entry.draft = draftRes?.draft || "";
+      if (flags.queue && entry.draft) {
+        const created = await apiRequest("POST", "/api/content-bank", {
+          space: "affiliate",
+          title: `${item.name} · ${AFFILIATE_PLAYBOOK_LABELS[playbook]} · @${candidate.author}`,
+          text: entry.draft,
+          imagePath: item.image_path || item.imagePath || null,
+          affiliateItemId: Number(item.id),
+          pillar: playbook,
+          targets: [{ channel, accountId: String(account.id), scheduledAt: null }],
+        });
+        entry.queuedItemId = created?.id ?? null;
+        entry.queueNote =
+          "Tersimpan sebagai draft antrean untuk dicek sebelum posting/balas manual.";
+      }
+    } catch (error) {
+      entry.error = error?.message || String(error);
+    }
+    candidates.push(entry);
+  }
+  return {
+    item: { id: item.id, name: item.name, url: item.url, program: item.program },
+    channel,
+    playbook,
+    queries,
+    accountId: String(account.id),
+    considered: byUrl.size,
+    errors,
+    candidates,
+  };
+}
+
 async function handleAffiliate(sub, rest, flags) {
   if (!sub || sub === "list") return apiRequest("GET", "/api/affiliate/items");
   if (sub === "queue") return apiRequest("GET", "/api/content-bank?space=affiliate");
@@ -419,6 +975,9 @@ async function handleAffiliate(sub, rest, flags) {
     if (!id) throw new Error("Isi ID link affiliate: affiliate delete <id>");
     return apiRequest("DELETE", `/api/affiliate/items/${encodeURIComponent(id)}`);
   }
+  if (sub === "research") return handleAffiliateResearch(rest, flags);
+  if (sub === "today") return handleAffiliateToday(flags);
+  if (sub === "hunt") return handleAffiliateHunt(rest, flags);
   if (sub === "draft") {
     const itemId = rest[0];
     if (!itemId) throw new Error("Isi itemId: affiliate draft <itemId>");

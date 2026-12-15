@@ -31,6 +31,11 @@ node scripts/agent-cli.js affiliate create --name="Produk" --url="https://..." -
 node scripts/agent-cli.js affiliate draft <itemId> --playbook=post --channel=threads
 node scripts/agent-cli.js affiliate queue
 
+# Affiliate Agentic — agent mencari tahu & memilih sendiri, user cukup beri link
+node scripts/agent-cli.js affiliate research "https://s.shopee.co.id/..." --create
+node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --queue
+node scripts/agent-cli.js affiliate hunt <itemId> --channel=threads --playbook=comment --limit=3
+
 # Riset & Inbox (facebook | threads | instagram | x)
 node scripts/agent-cli.js threads search --account=<id> --query="cari motor berau"
 node scripts/agent-cli.js x search --account=<id> --query="cari motor berau" --limit=15
@@ -92,6 +97,16 @@ Sample `post.json` for `posts create --json-file=post.json`:
 - `POST /api/content-bank/targets/:targetId/publish` / `POST /api/content-bank/targets/:targetId/cancel`
 - `GET /api/affiliate/items` / `POST /api/affiliate/items` / `PUT /api/affiliate/items/:id` / `DELETE /api/affiliate/items/:id`
 - `POST /api/affiliate/draft` (`{ affiliateItemId, playbook: "post"|"comment"|"quote"|"dm", channel, contextText }`)
+
+#### Affiliate Agentic Loop (terminal agent, bukan UI)
+
+User cukup memberi link affiliate. Agent yang bekerja penuh dari terminal:
+
+1. **Intake — `affiliate research <url> [--create]`**: CLI mengambil halaman produk (redirect shortlink, OG tags, JSON-LD Product), lalu mengusulkan nama produk, program/marketplace, kata kunci, dan poin jual. Tanpa `--create` hanya mode cek; dengan `--create` langsung tersimpan ke vault (URL yang sama tidak diduplikasi kecuali `--force`).
+2. **Rekomendasi harian — `affiliate today [--limit=N] [--channel=...] [--playbook=...] [--queue]`**: CLI menghitung skor transparan per item (prioritas manual + bonus komisi %, foto, poin jual, kata kunci, kesegaran, penalti bila sudah diantrekan hari ini), memilih yang terbaik dengan keragaman program, lalu membuat draft AI per item. `--queue` menyimpan draft ke antrean affiliate untuk approval; tidak pernah publish langsung.
+3. **Hunt target — `affiliate hunt <itemId> [--channel=threads|x] [--playbook=comment|quote] [--queue]`**: CLI mencari postingan publik berdasarkan kata kunci item, memberi skor niat beli, membuang postingan akun sendiri, lalu membuat draft komentar/quote per kandidat. `--queue` menyimpan draft ke antrean affiliate sebagai bahan review (judul memuat `@author` target); eksekusi balasan/publish tetap lewat alur konten yang sudah ada setelah user menyetujui.
+
+Approval gate tetap berlaku: agent menyajikan rencana (link terpilih, alasan skor, target, draft) dan hanya mengeksekusi antrean/publish setelah user menyetujui, kecuali user secara eksplisit memerintahkan mode auto-queue (--queue) untuk run tersebut.
 
 ### Facebook
 - `GET /api/accounts` / `POST /api/accounts` / `POST /api/accounts/:id/link`
