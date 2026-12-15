@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, RefreshCw, Users } from "lucide-react";
 import { api } from "../services/api";
-import { useAutomationStatus } from "../hooks/useAutomationStatus";
 import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
 import ThreadsDmPanel from "../components/threads/ThreadsDmPanel";
 import ChatDashboard from "./ChatDashboard";
@@ -485,14 +484,9 @@ function InboxContent({ automation, onManageAccounts }) {
   );
 }
 
-function AutomationFallbackInbox({ onManageAccounts }) {
-  const automation = useAutomationStatus();
-  return <InboxContent automation={automation} onManageAccounts={onManageAccounts} />;
-}
-
 export default function InboxPage({ automation, onManageAccounts }) {
-  if (!automation) {
-    return <AutomationFallbackInbox onManageAccounts={onManageAccounts} />;
-  }
+  // Single path: status always comes from the App-level hook. Without it,
+  // fail closed instead of fetching status a second way.
+  if (!automation) return null;
   return <InboxContent automation={automation} onManageAccounts={onManageAccounts} />;
 }

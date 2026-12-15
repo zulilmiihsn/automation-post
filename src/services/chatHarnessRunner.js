@@ -288,9 +288,8 @@ function killProcessTree(child) {
     }
     child.kill("SIGKILL");
   } catch (_err) {
-    try {
-      child.kill();
-    } catch (_ignored) {}
+    // Single kill path per platform; if it throws the process is already
+    // gone or unkillable here — do not retry with a different signal.
   }
 }
 
