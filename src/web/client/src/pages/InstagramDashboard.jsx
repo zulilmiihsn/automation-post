@@ -28,8 +28,24 @@ const TABS = [
   { id: "analytics", label: "Metrik", Icon: BarChart3 },
 ];
 
-export default function InstagramDashboard({ automation, onManageAccounts }) {
-  const [tab, setTab] = useState("publish");
+function resolveVisibleTabs(tabs, allowedTabs) {
+  return Array.isArray(allowedTabs) && allowedTabs.length > 0
+    ? tabs.filter((item) => allowedTabs.includes(item.id))
+    : tabs;
+}
+
+function resolveInitialTab(tabs, allowedTabs, initialTab, fallback) {
+  const visible = resolveVisibleTabs(tabs, allowedTabs);
+  return visible.some((item) => item.id === initialTab) ? initialTab : visible[0]?.id || fallback;
+}
+
+export default function InstagramDashboard({
+  automation,
+  onManageAccounts,
+  initialTab = "publish",
+  allowedTabs = null,
+}) {
+  const [tab, setTab] = useState(() => resolveInitialTab(TABS, allowedTabs, initialTab, "publish"));
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(INITIAL_DATA);
   const [accountId, setAccountId] = useState("");
@@ -98,18 +114,21 @@ export default function InstagramDashboard({ automation, onManageAccounts }) {
     }
   }
 
+  const visibleTabs = resolveVisibleTabs(TABS, allowedTabs);
   const shared = { busy, unavailable, run, styles };
 
   return (
     <section aria-label="Instagram" className={styles.page}>
       <div className={styles.toolbar}>
-        <div className={styles.tabs} role="group" aria-label="Bagian Instagram">
-          {TABS.map(({ id, label, Icon }) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
-              <Icon size={14} aria-hidden="true" /> {label}
-            </button>
-          ))}
-        </div>
+        {visibleTabs.length > 1 && (
+          <div className={styles.tabs} role="group" aria-label="Bagian Instagram">
+            {visibleTabs.map(({ id, label, Icon }) => (
+              <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+                <Icon size={14} aria-hidden="true" /> {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className={styles.toolbarRight}>
           {data.accounts.length > 0 && (

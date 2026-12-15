@@ -7,25 +7,51 @@ import ThreadsConversationModal from "../components/ThreadsConversationModal";
 import ThreadsDmPanel from "../components/threads/ThreadsDmPanel";
 import styles from "./ThreadsDashboard.module.css";
 
-export default function ThreadsDashboard({ automation, onManageAccounts }) {
-  const [tab, setTab] = useState("agent");
+const THREADS_TABS = [
+  { id: "agent", label: "Agent" },
+  { id: "history", label: "Riwayat" },
+  { id: "dm", label: "DM" },
+];
+
+function resolveThreadsTabs(allowedTabs, initialTab) {
+  const visibleTabs =
+    Array.isArray(allowedTabs) && allowedTabs.length > 0
+      ? THREADS_TABS.filter((item) => allowedTabs.includes(item.id))
+      : THREADS_TABS;
+  const resolvedInitialTab = visibleTabs.some((item) => item.id === initialTab)
+    ? initialTab
+    : visibleTabs[0]?.id || "agent";
+  return { visibleTabs, resolvedInitialTab };
+}
+
+export default function ThreadsDashboard({
+  automation,
+  onManageAccounts,
+  initialTab = "agent",
+  allowedTabs = null,
+}) {
+  const { visibleTabs, resolvedInitialTab } = resolveThreadsTabs(allowedTabs, initialTab);
+  const [tab, setTab] = useState(resolvedInitialTab);
   const [reader, setReader] = useState(null);
   const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
 
   return (
     <section aria-label="Threads" className={styles.threads}>
       <div className={styles.workspaceNav}>
-        <div role="group" aria-label="Bagian Threads" className={styles.tabs}>
-          <button type="button" aria-pressed={tab === "agent"} onClick={() => setTab("agent")}>
-            Agent
-          </button>
-          <button type="button" aria-pressed={tab === "history"} onClick={() => setTab("history")}>
-            Riwayat
-          </button>
-          <button type="button" aria-pressed={tab === "dm"} onClick={() => setTab("dm")}>
-            DM
-          </button>
-        </div>
+        {visibleTabs.length > 1 && (
+          <div role="group" aria-label="Bagian Threads" className={styles.tabs}>
+            {visibleTabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={tab === item.id}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className={styles.toolbarRight}>
           <div className={styles.readerActions} aria-label="Alat baca Threads">

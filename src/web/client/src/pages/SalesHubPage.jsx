@@ -1,0 +1,181 @@
+import { lazy, Suspense, useState } from "react";
+import { BarChart3, Package, Search, Send } from "lucide-react";
+import Workspace from "./Workspace";
+import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
+import styles from "./SalesHubPage.module.css";
+
+const InstagramDashboard = lazy(() => import("./InstagramDashboard"));
+const XDashboard = lazy(() => import("./XDashboard"));
+const ThreadsDashboard = lazy(() => import("./ThreadsDashboard"));
+const FacebookAgentPanel = lazy(() => import("./FacebookAgentPanel"));
+const Analytics = lazy(() => import("./Analytics"));
+
+const SECTIONS = [
+  { id: "catalog", label: "Katalog", Icon: Package },
+  { id: "channels", label: "Posting Kanal", Icon: Send },
+  { id: "buyers", label: "Cari Buyer", Icon: Search },
+  { id: "analytics", label: "Hasil", Icon: BarChart3 },
+];
+
+const PUBLISH_CHANNELS = [
+  { id: "instagram", label: "Instagram", Icon: InstagramIcon },
+  { id: "x", label: "X", Icon: XIcon },
+];
+
+const BUYER_CHANNELS = [
+  { id: "threads", label: "Threads", Icon: ThreadsIcon },
+  { id: "x", label: "X", Icon: XIcon },
+  { id: "facebook", label: "Facebook", Icon: FacebookIcon },
+];
+
+const IG_SALES_TABS = ["publish", "analytics"];
+const X_PUBLISH_TABS = ["publish"];
+const X_BUYER_TABS = ["search"];
+const THREADS_BUYER_TABS = ["agent", "history"];
+
+export default function SalesHubPage({
+  listings,
+  accounts,
+  groups,
+  selectedGroupId,
+  onSelectGroup,
+  onManageWorkspaces,
+  onManageAccounts,
+  onRefresh,
+  automation,
+  initialSection = "catalog",
+}) {
+  const [section, setSection] = useState(initialSection);
+  const [publishChannel, setPublishChannel] = useState("instagram");
+  const [buyerChannel, setBuyerChannel] = useState("threads");
+
+  return (
+    <section className={styles.page} aria-label="Jualan">
+      <div className={styles.toolbar}>
+        <div className={styles.sectionPills} role="tablist" aria-label="Bagian Jualan">
+          {SECTIONS.map(({ id, label, Icon }) => {
+            const active = section === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`${styles.sectionPill} ${active ? styles.sectionPillActive : ""}`}
+                onClick={() => setSection(id)}
+              >
+                <Icon size={14} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {section === "channels" && (
+          <div className={styles.channelSwitch} role="group" aria-label="Kanal Posting Jualan">
+            {PUBLISH_CHANNELS.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={publishChannel === id}
+                className={styles.channelBtn}
+                onClick={() => setPublishChannel(id)}
+              >
+                <Icon size={14} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {section === "buyers" && (
+          <div className={styles.channelSwitch} role="group" aria-label="Kanal Cari Buyer">
+            {BUYER_CHANNELS.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={buyerChannel === id}
+                className={styles.channelBtn}
+                onClick={() => setBuyerChannel(id)}
+              >
+                <Icon size={14} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {section === "catalog" && (
+        <Workspace
+          listings={listings}
+          accounts={accounts}
+          groups={groups}
+          selectedGroupId={selectedGroupId}
+          onSelectGroup={onSelectGroup}
+          onManageWorkspaces={onManageWorkspaces}
+          onRefresh={onRefresh}
+        />
+      )}
+
+      {section === "channels" && (
+        <Suspense fallback={<div className="suspense-fallback">Memuat kanal...</div>}>
+          <div className={styles.pane}>
+            {publishChannel === "instagram" && (
+              <InstagramDashboard
+                automation={automation}
+                onManageAccounts={onManageAccounts}
+                initialTab="publish"
+                allowedTabs={IG_SALES_TABS}
+              />
+            )}
+            {publishChannel === "x" && (
+              <XDashboard
+                automation={automation}
+                onManageAccounts={onManageAccounts}
+                initialTab="publish"
+                allowedTabs={X_PUBLISH_TABS}
+              />
+            )}
+          </div>
+        </Suspense>
+      )}
+
+      {section === "buyers" && (
+        <Suspense fallback={<div className="suspense-fallback">Memuat pencarian buyer...</div>}>
+          <div className={styles.pane}>
+            {buyerChannel === "threads" && (
+              <ThreadsDashboard
+                automation={automation}
+                onManageAccounts={onManageAccounts}
+                initialTab="agent"
+                allowedTabs={THREADS_BUYER_TABS}
+              />
+            )}
+            {buyerChannel === "x" && (
+              <XDashboard
+                automation={automation}
+                onManageAccounts={onManageAccounts}
+                initialTab="search"
+                allowedTabs={X_BUYER_TABS}
+              />
+            )}
+            {buyerChannel === "facebook" && <FacebookAgentPanel automation={automation} />}
+          </div>
+        </Suspense>
+      )}
+
+      {section === "analytics" && (
+        <Suspense fallback={<div className="suspense-fallback">Memuat hasil...</div>}>
+          <div className={styles.pane}>
+            <Analytics
+              selectedGroupId={selectedGroupId}
+              groups={groups}
+              onOpenProducts={() => setSection("catalog")}
+            />
+          </div>
+        </Suspense>
+      )}
+    </section>
+  );
+}

@@ -13,8 +13,30 @@ import XSearchPanel from "../components/x/XSearchPanel";
 import XDmPanel from "../components/x/XDmPanel";
 import styles from "./XDashboard.module.css";
 
-export default function XDashboard({ automation, onManageAccounts }) {
-  const [tab, setTab] = useState("publish");
+const X_TABS = [
+  { id: "publish", label: "Posting", Icon: Calendar },
+  { id: "search", label: "Cari Buyer", Icon: Search },
+  { id: "dm", label: "DM", Icon: MessageSquare },
+];
+
+function resolveVisibleXTabs(allowedTabs) {
+  return Array.isArray(allowedTabs) && allowedTabs.length > 0
+    ? X_TABS.filter((item) => allowedTabs.includes(item.id))
+    : X_TABS;
+}
+
+function resolveInitialXTab(allowedTabs, initialTab) {
+  const visible = resolveVisibleXTabs(allowedTabs);
+  return visible.some((item) => item.id === initialTab) ? initialTab : visible[0]?.id || "publish";
+}
+
+export default function XDashboard({
+  automation,
+  onManageAccounts,
+  initialTab = "publish",
+  allowedTabs = null,
+}) {
+  const [tab, setTab] = useState(() => resolveInitialXTab(allowedTabs, initialTab));
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState([]);
   const [listings, setListings] = useState([]);
@@ -121,23 +143,21 @@ export default function XDashboard({ automation, onManageAccounts }) {
     setDmResetSeq((seq) => seq + 1);
   }
 
+  const visibleTabs = resolveVisibleXTabs(allowedTabs);
+
   return (
     <section aria-label="X" className={styles.page}>
       <div className={styles.toolbar}>
-        <div className={styles.tabs} role="group" aria-label="Bagian X">
-          <button type="button" aria-pressed={tab === "publish"} onClick={() => setTab("publish")}>
-            <Calendar size={14} aria-hidden="true" />
-            Posting
-          </button>
-          <button type="button" aria-pressed={tab === "search"} onClick={() => setTab("search")}>
-            <Search size={14} aria-hidden="true" />
-            Cari Buyer
-          </button>
-          <button type="button" aria-pressed={tab === "dm"} onClick={() => setTab("dm")}>
-            <MessageSquare size={14} aria-hidden="true" />
-            DM
-          </button>
-        </div>
+        {visibleTabs.length > 1 && (
+          <div className={styles.tabs} role="group" aria-label="Bagian X">
+            {visibleTabs.map(({ id, label, Icon }) => (
+              <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+                <Icon size={14} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className={styles.toolbarRight}>
           {accounts.length > 0 && (

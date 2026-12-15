@@ -1,13 +1,11 @@
 import { useState, useEffect, lazy, Suspense } from "react";
 import Layout from "./components/Layout";
 import Accounts from "./pages/Accounts";
-import Workspace from "./pages/Workspace";
+import SalesHubPage from "./pages/SalesHubPage";
 import { applyTheme, getSavedTheme } from "./utils/theme";
 import { useAutomationStatus } from "./hooks/useAutomationStatus";
 
 // Lazy-load heavier pages (code splitting)
-const Analytics = lazy(() => import("./pages/Analytics"));
-const AgentDashboard = lazy(() => import("./pages/AgentDashboard"));
 const InboxPage = lazy(() => import("./pages/InboxPage"));
 const ContentBankPage = lazy(() => import("./pages/ContentBankPage"));
 const AffiliatePage = lazy(() => import("./pages/AffiliatePage"));
@@ -24,27 +22,27 @@ const TAB_INFO = {
   },
   workspace: {
     title: "Jualan",
-    subtitle: "Katalog produk & Marketplace",
+    subtitle: "Katalog, posting kanal, cari buyer & hasil",
   },
   "content-bank": {
-    title: "Bank Konten",
-    subtitle: "Stok konten Growth, target akun & jadwal",
+    title: "Post",
+    subtitle: "Stok konten, target akun & jadwal",
   },
   affiliate: {
     title: "Affiliate",
-    subtitle: "Link Vault, 4 playbook & antrean",
+    subtitle: "Link Vault, playbook, antrean & cari target",
   },
   workspaces: {
     title: "Toko & Brand",
     subtitle: "Kelola toko, akun & katalog",
   },
   analytics: {
-    title: "Hasil",
-    subtitle: "Statistik & laporan harian",
+    title: "Jualan",
+    subtitle: "Hasil & laporan harian",
   },
   agent: {
-    title: "Prospek & Kanal",
-    subtitle: "Threads, Instagram, X & Facebook",
+    title: "Jualan",
+    subtitle: "Cari buyer lintas kanal",
   },
   inbox: {
     title: "Inbox",
@@ -161,21 +159,35 @@ function App() {
           />
         );
       case "workspace":
+      case "agent":
+      case "analytics": {
+        const salesSection =
+          activeTab === "agent" ? "buyers" : activeTab === "analytics" ? "analytics" : "catalog";
         return (
-          <Workspace
+          <SalesHubPage
+            key={salesSection}
             listings={data.listings}
             accounts={data.accounts}
             groups={data.groups}
             selectedGroupId={selectedGroupId}
             onSelectGroup={handleSelectGroup}
             onManageWorkspaces={() => setActiveTab("workspaces")}
+            onManageAccounts={() => setActiveTab("accounts")}
             onRefresh={fetchData}
+            automation={automation}
+            initialSection={salesSection}
           />
         );
+      }
       case "content-bank":
         return <ContentBankPage />;
       case "affiliate":
-        return <AffiliatePage />;
+        return (
+          <AffiliatePage
+            automation={automation}
+            onManageAccounts={() => setActiveTab("accounts")}
+          />
+        );
       case "workspaces":
         return (
           <Groups
@@ -186,25 +198,6 @@ function App() {
               setActiveTab("workspace");
             }}
             onRefresh={fetchData}
-          />
-        );
-      case "analytics":
-        return (
-          <Analytics
-            selectedGroupId={selectedGroupId}
-            groups={data.groups}
-            onOpenProducts={() => {
-              handleSelectGroup(null);
-              setActiveTab("workspace");
-            }}
-          />
-        );
-      case "agent":
-        return (
-          <AgentDashboard
-            automation={automation}
-            onManageAccounts={() => setActiveTab("accounts")}
-            onManageProducts={() => setActiveTab("workspace")}
           />
         );
       case "inbox":
@@ -218,14 +211,16 @@ function App() {
         return <Notifications />;
       default:
         return (
-          <Workspace
+          <SalesHubPage
             listings={data.listings}
             accounts={data.accounts}
             groups={data.groups}
             selectedGroupId={selectedGroupId}
             onSelectGroup={handleSelectGroup}
             onManageWorkspaces={() => setActiveTab("workspaces")}
+            onManageAccounts={() => setActiveTab("accounts")}
             onRefresh={fetchData}
+            automation={automation}
           />
         );
     }

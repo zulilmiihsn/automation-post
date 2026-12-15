@@ -1,8 +1,6 @@
 import {
   Users,
   Zap,
-  BarChart3,
-  Bot,
   Settings,
   Bell,
   MessageSquare,
@@ -18,16 +16,21 @@ import { api } from "../services/api";
 import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "./ui/BrandIcons";
 
 const PRIMARY_NAV = [
-  { id: "workspace", label: "Jualan", icon: ShoppingBag, hint: "Katalog produk & Marketplace" },
-  { id: "content-bank", label: "Bank Konten", icon: FileText, hint: "Stok konten Growth & jadwal" },
-  { id: "affiliate", label: "Affiliate", icon: Link2, hint: "Link Vault & playbook AI" },
+  {
+    id: "workspace",
+    label: "Jualan",
+    icon: ShoppingBag,
+    hint: "Katalog, posting kanal, cari buyer & hasil",
+  },
+  { id: "content-bank", label: "Post", icon: FileText, hint: "Stok konten, target akun & jadwal" },
+  {
+    id: "affiliate",
+    label: "Affiliate",
+    icon: Link2,
+    hint: "Link Vault, playbook, antrean & cari target",
+  },
   { id: "inbox", label: "Inbox", icon: MessageSquare, hint: "Pesan masuk & balas cepat" },
   { id: "accounts", label: "Akun", icon: Users, hint: "Facebook, Threads, Instagram & X" },
-];
-
-const SECONDARY_NAV = [
-  { id: "agent", label: "Prospek & Kanal", icon: Bot, hint: "Threads, Instagram, X & Facebook" },
-  { id: "analytics", label: "Hasil", icon: BarChart3, hint: "Performa & laporan" },
 ];
 
 export default function Sidebar({
@@ -101,7 +104,9 @@ export default function Sidebar({
   };
 
   const isNavActive = (itemId) =>
-    activeTab === itemId || (itemId === "inbox" && activeTab === "chat");
+    activeTab === itemId ||
+    (itemId === "inbox" && activeTab === "chat") ||
+    (itemId === "workspace" && (activeTab === "agent" || activeTab === "analytics"));
 
   return (
     <aside className="sidebar">
@@ -152,25 +157,6 @@ export default function Sidebar({
               title={item.hint}
             >
               <Icon size={17} aria-hidden="true" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-
-        <div className="nav-group-label nav-group-label--spaced">LAINNYA</div>
-        {SECONDARY_NAV.map((item) => {
-          const Icon = item.icon;
-          const active = isNavActive(item.id);
-          return (
-            <button
-              type="button"
-              key={item.id}
-              className={`nav-item nav-item--compact${active ? " active" : ""}`}
-              aria-current={active ? "page" : undefined}
-              onClick={() => setActiveTab(item.id)}
-              title={item.hint}
-            >
-              <Icon size={16} aria-hidden="true" />
               <span>{item.label}</span>
             </button>
           );

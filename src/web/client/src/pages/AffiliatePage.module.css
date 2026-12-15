@@ -1175,3 +1175,55 @@ a.domainChip:hover {
     flex-wrap: wrap;
   }
 }
+
+.targetChannelSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.targetChannelBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.2s var(--ease-spring),
+    color 0.2s var(--ease-spring),
+    border-color 0.2s var(--ease-spring),
+    transform 0.14s var(--ease-spring);
+}
+
+.targetChannelBtn:hover:not([aria-pressed="true"]) {
+  color: var(--text);
+  background: var(--card-hover);
+}
+
+.targetChannelBtn:active {
+  transform: scale(0.98);
+}
+
+.targetChannelBtn[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-contrast);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+
+.targetSection {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
