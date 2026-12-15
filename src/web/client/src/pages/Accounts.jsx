@@ -385,9 +385,22 @@ export default function Accounts({
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadThreadsAccounts({ initial: true });
-    const timer = setInterval(() => loadThreadsAccounts(), 5000);
-    return () => clearInterval(timer);
   }, [loadThreadsAccounts]);
+
+  useEffect(() => {
+    if (!threadsLoginId) return undefined;
+    const timer = setInterval(() => {
+      if (!document.hidden) loadThreadsAccounts();
+    }, 5000);
+    const onVisibility = () => {
+      if (!document.hidden) loadThreadsAccounts();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [threadsLoginId, loadThreadsAccounts]);
 
   useEffect(() => {
     if (!threadsLoginId) return undefined;

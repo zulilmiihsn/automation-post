@@ -13,5 +13,7 @@ const db = new Database(DB_PATH, { verbose: null });
 db.pragma("journal_mode = WAL");
 db.pragma("synchronous = NORMAL");
 db.pragma("foreign_keys = ON");
+db.pragma("cache_size = -4000");
+db.pragma("temp_store = MEMORY");
 
 module.exports = { db, DB_PATH };

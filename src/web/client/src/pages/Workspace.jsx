@@ -142,6 +142,7 @@ export default function Workspace({
 
   useEffect(() => {
     const checkEngineStatus = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
         const res = await fetch("/api/automation-status");
         if (res.ok) {
@@ -164,9 +165,16 @@ export default function Workspace({
         /* silent */
       }
     };
+    const onVisibility = () => {
+      if (!document.hidden) checkEngineStatus();
+    };
     checkEngineStatus();
-    const timer = setInterval(checkEngineStatus, 3000);
-    return () => clearInterval(timer);
+    const timer = setInterval(checkEngineStatus, 5000);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   const deleteListing = async (item) => {

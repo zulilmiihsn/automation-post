@@ -82,6 +82,10 @@ class BrowserManager {
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-dev-shm-usage",
+            "--disable-background-networking",
+            "--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints",
+            "--js-flags=--max-old-space-size=512",
+            "--renderer-process-limit=2",
             "--mute-audio",
           ],
         });

@@ -287,14 +287,25 @@ export default function ChannelAccountsSection() {
     const initTimer = setTimeout(() => {
       loadAll({ initial: true });
     }, 0);
-    const pollTimer = setInterval(() => {
-      loadAll();
-    }, 5000);
     return () => {
       clearTimeout(initTimer);
-      clearInterval(pollTimer);
     };
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!loginKey && !automation.status.isAnyRunning) return undefined;
+    const pollTimer = setInterval(() => {
+      if (!document.hidden) loadAll();
+    }, 5000);
+    const onVisibility = () => {
+      if (!document.hidden) loadAll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [loginKey, automation.status.isAnyRunning, loadAll]);
 
   useEffect(() => {
     if (!loginKey) return undefined;

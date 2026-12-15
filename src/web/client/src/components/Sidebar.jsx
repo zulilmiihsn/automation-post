@@ -42,6 +42,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
 
   useEffect(() => {
     const fetchUnread = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
         const data = await api.getUnreadCount();
         setUnreadCount(data.count || 0);
@@ -51,10 +52,15 @@ export default function Sidebar({ activeTab, setActiveTab }) {
     };
     fetchUnread();
     const interval = setInterval(fetchUnread, 30000);
+    const onVisibility = () => {
+      if (!document.hidden) fetchUnread();
+    };
     window.addEventListener("autopost:notifications-changed", fetchUnread);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(interval);
       window.removeEventListener("autopost:notifications-changed", fetchUnread);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 

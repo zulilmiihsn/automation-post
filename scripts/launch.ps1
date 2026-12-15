@@ -65,7 +65,7 @@ function Start-AppServer {
   $env:PORT = "$($script:Port)"
   $proc = Start-Process `
     -FilePath $nodeCmd.Source `
-    -ArgumentList @("src/web/server.js") `
+    -ArgumentList @("--max-old-space-size=256", "src/web/server.js") `
     -WorkingDirectory $script:RepoRoot `
     -WindowStyle Hidden `
     -RedirectStandardOutput $script:StdoutLog `
