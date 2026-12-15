@@ -18,7 +18,7 @@ An autonomous social commerce & growth orchestration engine built with **Playwri
 
 ## Overview
 
-**Automation Post** is a fullstack automation platform designed to manage high-volume multi-account Facebook Marketplace listings, automated group broadcasting, auto-bumping (_sundul_), Messenger chat reply/follow-up, Threads and Instagram publishing/engagement, and AI-generated dynamic copywriting with anti-bot stealth protection and fail-closed safety guards.
+**LarisPosting** is a fullstack automation platform designed to manage high-volume multi-account Facebook Marketplace listings, automated group broadcasting, auto-bumping (_sundul_), Messenger chat reply/follow-up, Threads and Instagram publishing/engagement, and AI-generated dynamic copywriting with anti-bot stealth protection and fail-closed safety guards.
 
 ## Quick start
 

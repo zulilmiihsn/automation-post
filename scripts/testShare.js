@@ -4,7 +4,7 @@ async function run() {
   console.log("Memulai test viral share...");
   const bot = new FacebookBot({
     accountName: "Test_Viral_Share",
-    userDataDir: "D:\\Projects\\Automation Post\\profiles\\akun_1",
+    userDataDir: "D:\\Projects\\Project Mandiri\\automation-post\\profiles\\akun_1",
   });
 
   await bot.init();

@@ -36,7 +36,7 @@ class HealthController {
 
   static getAgentManifest(_req, res) {
     res.json({
-      name: "automation-post",
+      name: "larisposting",
       baseUrl: "http://127.0.0.1:3000",
       docs: {
         agents: "AGENTS.md",

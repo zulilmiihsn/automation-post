@@ -1,6 +1,6 @@
 # API & CLI Guide for Agentic AI
 
-Use this guide when operating **Automation Post** from a terminal AI Agent (Claude Code, Codex, OpenCode, Antigravity, Gemini CLI) or local automation scripts.
+Use this guide when operating **LarisPosting** from a terminal AI Agent (Claude Code, Codex, OpenCode, Antigravity, Gemini CLI) or local automation scripts.
 
 ## Recommended Entry Point: `scripts/agent-cli.js`
 
@@ -61,8 +61,8 @@ Sample `post.json` for `posts create --json-file=post.json`:
 ## Base URL & Discovery
 
 - Local server only: `http://127.0.0.1:3000` (binds strictly to localhost).
-- Start server (low-RAM, zero Electron): `node src/web/server.js` or `Launch-AutomationPost.vbs`.
-- Stop server cleanly: `Stop-AutomationPost.vbs` or `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/launch.ps1 -Stop`.
+- Start server (low-RAM, zero Electron): `node src/web/server.js` or `Launch-LarisPosting.vbs`.
+- Stop server cleanly: `Stop-LarisPosting.vbs` or `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/launch.ps1 -Stop`.
 - Machine-readable manifest: `GET http://127.0.0.1:3000/api/agent-manifest`.
 
 ## Mandatory Operating Rules (Zero Fail-Open Fallback)

@@ -1,6 +1,6 @@
 # Roadmap Revamp Blueprint (Locked)
 
-This document locks the product architecture, UI standards, and phased delivery plan for revamping **Automation Post** into a clean, operator-friendly multi-channel workstation.
+This document locks the product architecture, UI standards, and phased delivery plan for revamping **LarisPosting** into a clean, operator-friendly multi-channel workstation.
 
 ## 1. Information Architecture: 3 Strictly Separated Spaces
 
@@ -34,7 +34,7 @@ There is **NO mixed "Semua" bucket**. Every workflow lives in one of three isola
 
 ### Gelombang 1 — Foundation, Cleanup & One-Click Ops (Current)
 - Phase 0 UI/code cleanup and dead-path removal.
-- Windows One-Click Launcher & System Tray (`Launch-AutomationPost.vbs`, `scripts/launch.ps1`, Desktop shortcut installer).
+- Windows One-Click Launcher & System Tray (`Launch-LarisPosting.vbs`, `scripts/launch.ps1`, Desktop shortcut installer).
 - Agentic AI-ready repository docs (`AGENTS.md`, `CLAUDE.md`, `docs/CHANNEL_MATRIX.md`, `docs/ROADMAP_REVAMP.md`).
 - Standardized `package.json` CLI scripts (`x:login`, `x:post`, `verify:fast`, `launch`, `launch:shortcut`).
 

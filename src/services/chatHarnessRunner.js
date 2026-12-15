@@ -384,7 +384,7 @@ async function generateHarnessJson({
     throw createError("Skema harness tidak valid.", "INVALID_SCHEMA");
   }
 
-  const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "automation-post-chat-"));
+  const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "larisposting-chat-"));
   const started = Date.now();
   try {
     let payload;

@@ -1,4 +1,4 @@
-# CLAUDE.md — Automation Post
+# CLAUDE.md — LarisPosting
 
 Read `AGENTS.md` first for architecture, hard safety invariants, file-lookup map, and Windows PowerShell 5.1 rules.
 

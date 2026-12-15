@@ -123,7 +123,7 @@ export default function Sidebar({
       <div className="sidebar-brand-row">
         <div className="logo">
           <Zap fill="currentColor" size={18} aria-hidden="true" />
-          <span>Automation Post</span>
+          <span>LarisPosting</span>
         </div>
 
         <div className="sidebar-store-switcher">

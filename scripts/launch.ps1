@@ -148,8 +148,8 @@ function Open-ServerLog {
 
 function Install-DesktopShortcut {
   $desktopDir = [Environment]::GetFolderPath("Desktop")
-  $shortcutPath = Join-Path $desktopDir "Automation Post.lnk"
-  $vbsPath = Join-Path $script:RepoRoot "Launch-AutomationPost.vbs"
+  $shortcutPath = Join-Path $desktopDir "LarisPosting.lnk"
+  $vbsPath = Join-Path $script:RepoRoot "Launch-LarisPosting.vbs"
   $wscriptPath = Join-Path $env:SystemRoot "System32\wscript.exe"
 
   if (-not (Test-Path -LiteralPath $vbsPath)) {
@@ -161,7 +161,7 @@ function Install-DesktopShortcut {
   $shortcut.TargetPath = $wscriptPath
   $shortcut.Arguments = '"' + $vbsPath + '"'
   $shortcut.WorkingDirectory = $script:RepoRoot
-  $shortcut.Description = "Automation Post Local Workstation"
+  $shortcut.Description = "LarisPosting Local Workstation"
 
   $chromePath = Get-ChromePath
   if ($chromePath) {
@@ -185,7 +185,7 @@ function Start-TrayMode {
 
   $menu = New-Object System.Windows.Forms.ContextMenuStrip
 
-  $openItem = $menu.Items.Add("Buka Automation Post")
+  $openItem = $menu.Items.Add("Buka LarisPosting")
   $openItem.Add_Click({
     if (-not (Test-ServerReady)) {
       [void](Start-AppServer)
@@ -200,7 +200,7 @@ function Start-TrayMode {
     $ok = Start-AppServer
     if ($script:NotifyIcon) {
       $msg = if ($ok) { "Server aktif di $($script:BaseUrl)." } else { "Server gagal dimulai. Cek data/server.err.log." }
-      $script:NotifyIcon.ShowBalloonTip(3000, "Automation Post", $msg, [System.Windows.Forms.ToolTipIcon]::Info)
+      $script:NotifyIcon.ShowBalloonTip(3000, "LarisPosting", $msg, [System.Windows.Forms.ToolTipIcon]::Info)
     }
   })
 
@@ -222,7 +222,7 @@ function Start-TrayMode {
 
   $notifyIcon = New-Object System.Windows.Forms.NotifyIcon
   $notifyIcon.Icon = [System.Drawing.SystemIcons]::Application
-  $notifyIcon.Text = "Automation Post (127.0.0.1:$($script:Port))"
+  $notifyIcon.Text = "LarisPosting (127.0.0.1:$($script:Port))"
   $notifyIcon.ContextMenuStrip = $menu
   $notifyIcon.Visible = $true
   $notifyIcon.Add_DoubleClick({
@@ -236,7 +236,7 @@ function Start-TrayMode {
   if (-not $ready) {
     $notifyIcon.ShowBalloonTip(
       4000,
-      "Automation Post",
+      "LarisPosting",
       "Server belum siap. Klik Buka Log untuk memeriksa error.",
       [System.Windows.Forms.ToolTipIcon]::Warning
     )

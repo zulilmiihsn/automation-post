@@ -13,7 +13,7 @@ let externalBusy = false;
 function writeTitlesFile(titles) {
   const filePath = path.join(
     os.tmpdir(),
-    `automation-post-sundul-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`,
+    `larisposting-sundul-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`,
   );
   fs.writeFileSync(filePath, JSON.stringify(titles), { encoding: "utf8", mode: 0o600 });
   return filePath;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Automation Post — Terminal AI Agent CLI Toolkit
+ * LarisPosting — Terminal AI Agent CLI Toolkit
  *
  * Clean, zero-dependency command-line interface over the local HTTP API
  * (http://127.0.0.1:3000/api/*) for terminal AI agents (Claude Code, Codex,
@@ -18,12 +18,14 @@ const path = require("node:path");
 const DEFAULT_BASE_URL = "http://127.0.0.1:3000";
 
 function resolveBaseUrl() {
-  const raw = String(process.env.AUTOMATION_POST_URL || DEFAULT_BASE_URL).trim();
+  const raw = String(
+    process.env.LARISPOSTING_URL || process.env.AUTOMATION_POST_URL || DEFAULT_BASE_URL,
+  ).trim();
   let parsed;
   try {
     parsed = new URL(raw);
   } catch {
-    throw new Error(`AUTOMATION_POST_URL tidak valid: ${raw}`);
+    throw new Error(`LARISPOSTING_URL tidak valid: ${raw}`);
   }
   const host = parsed.hostname.toLowerCase();
   if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(host)) {
@@ -96,7 +98,7 @@ async function apiRequest(method, endpoint, body) {
     response = await fetch(url, init);
   } catch (error) {
     const err = new Error(
-      `Server Automation Post tidak aktif di ${baseUrl}. Jalankan dulu: node src/web/server.js (${error.message})`,
+      `Server LarisPosting tidak aktif di ${baseUrl}. Jalankan dulu: node src/web/server.js (${error.message})`,
     );
     err.exitCode = 3;
     throw err;
@@ -174,10 +176,10 @@ function printJson(value) {
 
 function printHelp() {
   const lines = [
-    "Automation Post CLI — Toolkit untuk Terminal AI Agent",
+    "LarisPosting CLI — Toolkit untuk Terminal AI Agent",
     "",
     "Cara pakai: node scripts/agent-cli.js <perintah> [sub] [--opsi=nilai]",
-    "Base URL  : http://127.0.0.1:3000 (override via AUTOMATION_POST_URL)",
+    "Base URL  : http://127.0.0.1:3000 (override via LARISPOSTING_URL)",
     "",
     "SYSTEM & AKUN:",
     "  status                                    Cek server, antrean browser, & ringkasan akun",

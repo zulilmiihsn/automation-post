@@ -1,4 +1,4 @@
-# AGENTS.md — Automation Post
+# AGENTS.md — LarisPosting
 
 Local-first 4-channel social commerce & growth workstation built with **Playwright Stealth**, **Node.js + Express 5**, **SQLite (`better-sqlite3`, WAL mode)**, **React 19 + Vite 8**, and an optional **Cloudflare Worker** (`workers/threads-publisher`) for official Threads API publishing.
 
@@ -64,7 +64,7 @@ node scripts/agent-cli.js send-dm threads --account=<id> --thread="https://..." 
 - **Scripts & package manager**: Use `pnpm` (`packageManager: pnpm@11.1.3`) or `bun` where compatible; verify CI parity with `pnpm`.
 - **Windows PowerShell 5.1**: Do NOT use `&&` or `||`. Chain with `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`.
 - **Localhost binding**: Server refuses non-localhost `HOST` (`127.0.0.1`, `localhost`, `::1`). Only `GET /api/catalog` is exempt for public storefront read access.
-- **One-Click Windows launcher (low-RAM, no Electron)**: `Launch-AutomationPost.vbs` starts Node hidden + opens Chrome `--app=http://127.0.0.1:3000` (PowerShell exits immediately, 0 MB tray overhead). `Stop-AutomationPost.vbs` shuts down cleanly. Optional tray: `scripts/launch.ps1 -Tray`.
+- **One-Click Windows launcher (low-RAM, no Electron)**: `Launch-LarisPosting.vbs` starts Node hidden + opens Chrome `--app=http://127.0.0.1:3000` (PowerShell exits immediately, 0 MB tray overhead). `Stop-LarisPosting.vbs` shuts down cleanly. Optional tray: `scripts/launch.ps1 -Tray`.
 
 ## Hard Safety Invariants (Never Violate)
 
@@ -93,7 +93,7 @@ node scripts/agent-cli.js send-dm threads --account=<id> --thread="https://..." 
 | X browser publish, search, reply, DM, scheduler | `scripts/x.js`, `src/services/xBrowser.js`, `src/services/x/*.js`, `src/services/xDm.js`, `src/services/xScheduler.js`, `src/web/controllers/XController.js` |
 | AI provider (Groq / NVIDIA NIM) & prompts | `src/services/aiProvider.js`, `src/services/aiClient.js`, `src/services/aiPrompts.js` |
 | React 19 dashboard shell & pages | `src/web/client/src/App.jsx`, `src/web/client/src/pages/*.jsx` |
-| Windows One-Click launcher & system tray | `scripts/launch.ps1`, `Launch-AutomationPost.vbs` |
+| Windows One-Click launcher & system tray | `scripts/launch.ps1`, `Launch-LarisPosting.vbs` |
 
 ## Verification Commands
 

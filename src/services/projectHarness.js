@@ -173,7 +173,7 @@ async function cleanupProjectWorktree(prepared) {
 
 async function prepareProjectWorktree({ baseDir = process.cwd(), label = "project" } = {}) {
   const repoRoot = await runGit(["rev-parse", "--show-toplevel"], baseDir);
-  const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `automation-post-${label}-`));
+  const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `larisposting-${label}-`));
   const worktreePath = path.join(tmpRoot, "worktree");
   const prepared = { repoRoot, tmpRoot, worktreePath, baseline: "" };
 

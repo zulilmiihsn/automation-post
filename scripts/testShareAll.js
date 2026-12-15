@@ -10,7 +10,7 @@ async function run() {
     console.log(`\n\n=== Menguji Akun: ${acc} ===`);
     const bot = new FacebookBot({
       accountName: acc,
-      userDataDir: `D:\\Projects\\Automation Post\\profiles\\${acc}`,
+      userDataDir: `D:\\Projects\\Project Mandiri\\automation-post\\profiles\\${acc}`,
     });
 
     try {

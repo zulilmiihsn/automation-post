@@ -14,7 +14,7 @@ const server = http.createServer(app);
 
 server.listen(PORT, HOST, () => {
   console.log(`\n=========================================`);
-  console.log(`   FB AUTOMATION WIZARD RUNNING        `);
+  console.log(`   LARISPOSTING RUNNING        `);
   console.log(`   URL: http://${HOST}:${PORT}        `);
   console.log(`=========================================\n`);
 
