@@ -97,6 +97,7 @@ test("registers the old Threads profile only through an explicit verified login"
   await main();
   expect(data.bindThreadsAccountSession).toHaveBeenCalledWith("threads", "operator", {
     adoptLegacy: true,
+    avatarUrl: null,
   });
   expect(publishThread).not.toHaveBeenCalled();
 });
