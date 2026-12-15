@@ -1,23 +1,12 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
-import {
-  User,
-  ExternalLink,
-  LogOut,
-  Plus,
-  X,
-  Star,
-  Trash,
-  Loader2,
-  AlertCircle,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { Plus, X, Star, Loader2, AlertCircle, RefreshCw, Search } from "lucide-react";
 import { api } from "../services/api";
 import { FacebookIcon, ThreadsIcon, InstagramIcon, XIcon } from "../components/ui/BrandIcons";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
 import ChannelAccountsSection from "../components/accounts/ChannelAccountsSection";
+import AccountItemCard from "../components/accounts/AccountItemCard";
 import Modal from "../components/ui/Modal";
 import styles from "./Accounts.module.css";
 
@@ -41,7 +30,7 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
       }),
     [acc.id],
   );
-  const { triggerSave } = useAutoSave(saveFn, 0); // instant for toggles
+  const { triggerSave } = useAutoSave(saveFn, 0);
 
   const handleToggle = (e) => {
     const val = e.target.checked;
@@ -49,84 +38,47 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
     triggerSave(val);
   };
 
+  const displayName = acc.fbName || acc.name;
+
   return (
-    <div
-      className="item-card"
-      style={{ padding: "14px 16px", borderColor: isAndalan ? "rgba(245,158,11,0.5)" : undefined }}
-    >
-      <div
-        style={{
-          fontSize: "0.65rem",
-          fontWeight: 700,
-          letterSpacing: "0.06em",
-          marginBottom: 6,
-          minHeight: 14,
-          color: isAndalan ? "#F59E0B" : "transparent",
-          userSelect: "none",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "4px",
-        }}
-        aria-hidden={!isAndalan}
-      >
-        <Star size={11} fill="currentColor" aria-hidden="true" />
-        <span>ANDALAN</span>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-        <div className="account-avatar">
-          {acc.fbPic ? <img src={acc.fbPic} alt="" /> : <User size={24} />}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h3
-            style={{
-              margin: 0,
-              fontSize: "1.05rem",
-              fontWeight: 700,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {acc.fbName || acc.name}
-          </h3>
-          <div className={`${styles.fbStatus} ${acc.linked ? styles.fbStatusLinked : ""}`}>
-            <span className={styles.statusDot} aria-hidden="true" />
-            <span>{acc.linked ? "Terhubung" : "Belum login"}</span>
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+    <AccountItemCard
+      name={displayName}
+      subtitle={acc.linked ? "Sesi Facebook aktif" : "Belum ada sesi Facebook"}
+      avatarSrc={acc.fbPic || ""}
+      AvatarIcon={FacebookIcon}
+      status={linking ? "pending" : acc.linked ? "linked" : "unlinked"}
+      statusLabel={linking ? "Login..." : acc.linked ? "Terhubung" : "Belum login"}
+      badge={isAndalan ? "Andalan" : null}
+      badgeGold={isAndalan}
+      highlight={isAndalan}
+      headerExtra={
+        <>
           <button
+            type="button"
             onClick={() => onSetAndalan(acc.id)}
             title={isAndalan ? "Akun andalan — klik untuk lepas" : "Jadikan akun andalan"}
             aria-label={
-              isAndalan
-                ? `Lepas andalan ${acc.fbName || acc.name}`
-                : `Jadikan andalan ${acc.fbName || acc.name}`
+              isAndalan ? `Lepas andalan ${displayName}` : `Jadikan andalan ${displayName}`
             }
             aria-pressed={!!isAndalan}
             style={{
-              background: isAndalan ? "rgba(245,158,11,0.12)" : "none",
-              border: isAndalan ? "1px solid rgba(245,158,11,0.5)" : "1px solid transparent",
+              background: isAndalan ? "var(--warning-soft)" : "transparent",
+              border: isAndalan ? "1px solid var(--warning-border)" : "1px solid transparent",
               borderRadius: 8,
               cursor: "pointer",
               padding: 0,
-              flexShrink: 0,
-              width: 32,
-              height: 32,
+              width: 30,
+              height: 30,
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
-              color: isAndalan ? "#F59E0B" : "var(--text-muted)",
+              color: isAndalan ? "var(--warning)" : "var(--text-muted)",
             }}
           >
-            <Star
-              size={16}
-              fill={isAndalan ? "currentColor" : "none"}
-              style={{ display: "block" }}
-            />
+            <Star size={15} fill={isAndalan ? "currentColor" : "none"} />
           </button>
           <label
-            style={{ display: "inline-flex", alignItems: "center", cursor: "pointer", height: 32 }}
+            style={{ display: "inline-flex", alignItems: "center", cursor: "pointer", height: 30 }}
             title="OFF = bot lewati akun ini"
           >
             <input
@@ -134,227 +86,68 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
               className="switch"
               checked={isActive}
               onChange={handleToggle}
-              aria-label={`Ikut jualan ${acc.fbName || acc.name}`}
+              aria-label={`Ikut jualan ${displayName}`}
             />
           </label>
-        </div>
-      </div>
-
-      {!acc.linked ? (
-        <>
-          <button
-            className="btn btn-primary"
-            style={{
-              width: "100%",
-              minHeight: "40px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "8px",
-              marginBottom: "6px",
-            }}
-            onClick={() => onLink(acc.id)}
-            disabled={!!linking}
-          >
-            <ExternalLink size={16} />
-            <span>{linking ? "Membuka browser..." : "Login Facebook"}</span>
-          </button>
-          <div style={{ display: "flex", justifyContent: "center", fontSize: "0.8rem" }}>
-            <button
-              onClick={() => onDelete(acc.id)}
-              aria-label={`Hapus akun ${acc.fbName || acc.name}`}
-              style={{
-                background: "none",
-                border: "none",
-                color: "var(--danger)",
-                cursor: "pointer",
-                padding: "6px",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-              }}
-            >
-              <Trash size={14} /> Hapus
-            </button>
-          </div>
         </>
-      ) : (
-        <>
-          <button
-            className="btn btn-outline"
-            style={{
-              width: "100%",
-              minHeight: "40px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "8px",
-              marginBottom: "6px",
-            }}
-            onClick={() => onLink(acc.id)}
-            disabled={!!linking}
-          >
-            <ExternalLink size={16} />
-            <span>{linking ? "Membuka browser…" : "Cek Login"}</span>
-          </button>
-          <div
-            style={{ display: "flex", justifyContent: "center", gap: "20px", fontSize: "0.8rem" }}
-          >
-            <button
-              onClick={() => onLogout(acc.id)}
-              style={{
-                background: "none",
-                border: "none",
-                color: "var(--text-muted)",
-                cursor: "pointer",
-                padding: "6px",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-              }}
-            >
-              <LogOut size={14} /> Keluar
-            </button>
-            <button
-              onClick={() => onDelete(acc.id)}
-              aria-label={`Hapus akun ${acc.fbName || acc.name}`}
-              style={{
-                background: "none",
-                border: "none",
-                color: "var(--danger)",
-                cursor: "pointer",
-                padding: "6px",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-              }}
-            >
-              <Trash size={14} /> Hapus
-            </button>
-          </div>
-        </>
-      )}
-    </div>
+      }
+      loginLabel={linking ? "Membuka..." : acc.linked ? "Cek Login" : "Login"}
+      loginBusy={Boolean(linking)}
+      loginDisabled={Boolean(linking)}
+      loginPrimary={!acc.linked}
+      onLogin={() => onLink(acc.id)}
+      onLogout={acc.linked ? () => onLogout(acc.id) : null}
+      onDelete={() => onDelete(acc.id)}
+      deleteAriaLabel={`Hapus akun ${displayName}`}
+    />
   );
-}
-
-function formatThreadsLogin(value) {
-  if (!value) return "";
-  const normalized = String(value).includes("T") ? String(value) : String(value).replace(" ", "T");
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString("id-ID", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelete }) {
   const hasError = Boolean(acc.last_error);
+  const status = isLoggingIn ? "pending" : hasError ? "error" : acc.linked ? "linked" : "unlinked";
   const statusLabel = isLoggingIn
-    ? "Menunggu login"
+    ? "Login..."
     : hasError
-      ? "Login gagal"
+      ? "Gagal"
       : acc.linked
         ? "Terhubung"
         : "Belum login";
-  const statusClass = isLoggingIn
-    ? styles.statusPending
-    : hasError
-      ? styles.statusError
-      : acc.linked
-        ? styles.statusLinked
-        : "";
-  const lastLogin = formatThreadsLogin(acc.last_login_at);
+  const subtitle = acc.linked
+    ? acc.username
+      ? `@${acc.username}`
+      : "Sesi aktif"
+    : "Belum ada sesi Threads";
 
   return (
-    <article className={`${styles.accountRow} ${isLoggingIn ? styles.accountRowActive : ""}`}>
-      <div className={styles.identity}>
-        <span className={styles.avatar} aria-hidden="true">
-          <ThreadsIcon size={16} />
-        </span>
-        <div className={styles.identityText}>
-          <div className={styles.nameLine}>
-            <h3 className={styles.accountName} title={acc.name}>
-              {acc.name}
-            </h3>
-            <span className={`${styles.status} ${statusClass}`}>
-              <span className={styles.statusDot} />
-              {statusLabel}
-            </span>
-          </div>
-          <div className={styles.handle}>
-            {acc.linked
-              ? acc.username
-                ? `@${acc.username}`
-                : "Sesi aktif, username belum terbaca"
-              : "Belum ada sesi Threads"}
-          </div>
-        </div>
-      </div>
-
-      <div className={styles.metaGrid}>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>ID akun</span>
-          <code className={styles.metaCode}>{acc.id}</code>
-        </div>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>Profil Chrome</span>
-          <span className={styles.metaCode} title={acc.profile}>
-            {acc.profile}
-          </span>
-        </div>
-        {lastLogin ? (
-          <div className={styles.metaItem}>
-            <span className={styles.metaLabel}>Login terakhir</span>
-            <span className={styles.metaValue}>{lastLogin}</span>
-          </div>
-        ) : null}
-      </div>
-
-      <div className={styles.rowActions}>
-        <button
-          className={`btn ${acc.linked ? "btn-outline" : "btn-primary"}`}
-          onClick={() => onLogin(acc.id)}
-          disabled={anyLoginRunning}
-          title={
-            isLoggingIn
-              ? "Selesaikan login di browser lokal"
-              : acc.linked
-                ? "Buka browser lokal untuk login ulang Threads"
-                : "Buka browser lokal untuk login Threads"
-          }
-        >
-          {isLoggingIn ? <Loader2 size={14} className={styles.spin} /> : <ExternalLink size={14} />}
-          <span>
-            {isLoggingIn ? "Menunggu login..." : acc.linked ? "Login Ulang" : "Login Browser"}
-          </span>
-        </button>
-        <button
-          className={styles.deleteButton}
-          onClick={() => onDelete(acc.id)}
-          disabled={anyLoginRunning}
-          title="Hapus akun dan profile Chrome"
-        >
-          <Trash size={13} /> Hapus akun
-        </button>
-      </div>
-
-      {isLoggingIn ? (
-        <div className={styles.pendingNote} role="status">
-          <Loader2 size={13} className={styles.spin} />
-          Login manual di browser lokal. Jangan tutup browser sampai halaman Threads terbuka.
-        </div>
-      ) : null}
-      {hasError && !isLoggingIn ? (
-        <div className={styles.errorLine} role="alert">
-          <AlertCircle size={13} />
-          <span>{acc.last_error}</span>
-        </div>
-      ) : null}
-    </article>
+    <AccountItemCard
+      name={acc.name}
+      subtitle={subtitle}
+      AvatarIcon={ThreadsIcon}
+      status={status}
+      statusLabel={statusLabel}
+      pendingNote={
+        isLoggingIn
+          ? "Selesaikan login di browser lokal. Jangan tutup browser sampai halaman Threads terbuka."
+          : ""
+      }
+      errorText={hasError ? acc.last_error : ""}
+      loginLabel={isLoggingIn ? "Menunggu..." : acc.linked ? "Login Ulang" : "Login"}
+      loginBusy={isLoggingIn}
+      loginDisabled={anyLoginRunning}
+      loginPrimary={!acc.linked}
+      loginTitle={
+        isLoggingIn
+          ? "Selesaikan login di browser lokal"
+          : acc.linked
+            ? "Buka browser lokal untuk login ulang Threads"
+            : "Buka browser lokal untuk login Threads"
+      }
+      onLogin={() => onLogin(acc.id)}
+      onDelete={() => onDelete(acc.id)}
+      deleteDisabled={anyLoginRunning}
+      deleteAriaLabel={`Hapus akun Threads ${acc.name}`}
+    />
   );
 }
 

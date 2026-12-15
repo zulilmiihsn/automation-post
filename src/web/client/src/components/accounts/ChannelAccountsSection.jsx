@@ -1,20 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  AlertCircle,
-  ExternalLink,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Loader2, Plus, RefreshCw, Search, X } from "lucide-react";
 import { api } from "../../services/api";
 import { InstagramIcon, XIcon } from "../ui/BrandIcons";
 import { useAutomationStatus } from "../../hooks/useAutomationStatus";
 import { useToast } from "../ToastContext";
 import { useConfirm } from "../ConfirmContext";
 import Modal from "../ui/Modal";
+import AccountItemCard from "./AccountItemCard";
 import styles from "./ChannelAccountsSection.module.css";
 
 function ChannelCard({
@@ -237,20 +229,13 @@ function ChannelCard({
             const key = `${channelKey}:${acc.id}`;
             const isLoggingIn = loginKey === key;
             const hasError = Boolean(acc.last_error);
-            const dotClass = isLoggingIn
-              ? styles.dotPending
+            const status = isLoggingIn
+              ? "pending"
               : hasError
-                ? styles.dotError
+                ? "error"
                 : acc.linked
-                  ? styles.dotLinked
-                  : "";
-            const statusClass = isLoggingIn
-              ? styles.statusPending
-              : hasError
-                ? styles.statusError
-                : acc.linked
-                  ? styles.statusLinked
-                  : "";
+                  ? "linked"
+                  : "unlinked";
             const statusLabel = isLoggingIn
               ? "Login..."
               : hasError
@@ -262,72 +247,30 @@ function ChannelCard({
               ? `@${acc.username}`
               : acc.linked
                 ? "Sesi aktif"
-                : "Belum login";
+                : `Belum ada sesi ${label}`;
 
             return (
-              <article
+              <AccountItemCard
                 key={acc.id}
-                className={`${styles.accountRow} ${isLoggingIn ? styles.accountRowPending : ""}`}
-              >
-                <div className={styles.rowMain}>
-                  <div className={styles.identity}>
-                    <span className={`${styles.statusDot} ${dotClass}`} aria-hidden="true" />
-                    <div className={styles.identityText}>
-                      <div className={styles.nameLine}>
-                        <h3 className={styles.accountName} title={acc.name}>
-                          {acc.name}
-                        </h3>
-                        <span className={`${styles.statusPill} ${statusClass}`}>{statusLabel}</span>
-                      </div>
-                      <div className={styles.metaLine}>
-                        <span className={styles.handle}>{handleText}</span>
-                        {showAccountType && acc.account_type ? (
-                          <span className={styles.typeTag}>{acc.account_type}</span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={`btn ${acc.linked ? "btn-outline" : "btn-primary"} ${styles.actionBtn}`}
-                      onClick={() => onLogin(acc.id)}
-                      disabled={automationBusy || Boolean(loginKey)}
-                      title={
-                        automationBusy
-                          ? "Antrean otomasi sedang dipakai"
-                          : `Login ${label} (${acc.name})`
-                      }
-                    >
-                      {isLoggingIn ? (
-                        <Loader2 size={13} className={styles.spin} aria-hidden="true" />
-                      ) : (
-                        <ExternalLink size={13} aria-hidden="true" />
-                      )}
-                      <span>Login</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.deleteBtn}
-                      onClick={() => onDelete(acc)}
-                      disabled={Boolean(loginKey)}
-                      aria-label={`Hapus akun ${label} ${acc.name}`}
-                      title="Hapus akun"
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-                </div>
-
-                {hasError && !isLoggingIn ? (
-                  <div className={styles.errorLine} role="alert">
-                    <AlertCircle size={12} aria-hidden="true" />
-                    <span>{acc.last_error}</span>
-                  </div>
-                ) : null}
-              </article>
+                name={acc.name}
+                subtitle={handleText}
+                AvatarIcon={Icon}
+                status={status}
+                statusLabel={statusLabel}
+                badge={showAccountType && acc.account_type ? acc.account_type : null}
+                errorText={hasError ? acc.last_error : ""}
+                loginLabel={isLoggingIn ? "Menunggu..." : acc.linked ? "Login Ulang" : "Login"}
+                loginBusy={isLoggingIn}
+                loginDisabled={automationBusy || Boolean(loginKey)}
+                loginPrimary={!acc.linked}
+                loginTitle={
+                  automationBusy ? "Antrean otomasi sedang dipakai" : `Login ${label} (${acc.name})`
+                }
+                onLogin={() => onLogin(acc.id)}
+                onDelete={() => onDelete(acc)}
+                deleteDisabled={Boolean(loginKey)}
+                deleteAriaLabel={`Hapus akun ${label} ${acc.name}`}
+              />
             );
           })
         )}
