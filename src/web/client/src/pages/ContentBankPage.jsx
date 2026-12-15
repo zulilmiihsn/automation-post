@@ -703,7 +703,7 @@ export default function ContentBankPage() {
             >
               <option value="">Semua Status</option>
               {STATUS_FILTERS.map((st) => (
-                <option key={st.key} value={st.key}>
+                <option key={st.key} value={st.key} className={styles[`opt_${st.tone}`]}>
                   {st.label}
                 </option>
               ))}
