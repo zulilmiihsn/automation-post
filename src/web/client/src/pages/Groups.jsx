@@ -1,5 +1,17 @@
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Trash2, Check, ChevronRight, Layers } from "lucide-react";
+import {
+  Plus,
+  Trash2,
+  Check,
+  ChevronRight,
+  Layers,
+  Store,
+  Users,
+  Package,
+  AlertCircle,
+  Pencil,
+  FolderOpen,
+} from "lucide-react";
 import { api } from "../services/api";
 import ListingsEdit from "./ListingsEdit";
 import GroupEditorModal from "../components/groups/GroupEditorModal";
@@ -170,6 +182,13 @@ export default function Groups({
             const groupAccounts = accounts.filter((a) => g.accounts.includes(a.id));
             const groupListings = listings.filter((l) => g.listings.includes(l.id));
             const activeAccsCount = groupAccounts.filter((a) => a.isActive && a.linked).length;
+            const isReady = activeAccsCount > 0 && groupListings.length > 0;
+            const missingNeeds = [
+              activeAccsCount === 0 ? "akun" : null,
+              groupListings.length === 0 ? "produk" : null,
+            ]
+              .filter(Boolean)
+              .join(" + ");
             const isExpanded = openId === g.id;
 
             return (
@@ -193,24 +212,30 @@ export default function Groups({
                     />
                   </button>
 
+                  <span className={styles.storeTile} aria-hidden="true">
+                    <Store size={22} strokeWidth={1.8} />
+                  </span>
+
                   <div className={styles.groupMetaCol}>
                     <div className={styles.groupTitleLine}>
                       <h3 className={styles.groupName}>{g.name}</h3>
                       {isCurrentActive && <span className={styles.activeBadge}>AKTIF</span>}
                     </div>
                     <div className={styles.groupStatsLine}>
-                      <span>
-                        {g.accounts.length} akun &bull; {g.listings.length} produk &bull;
+                      <span className={styles.statChip}>
+                        <Users size={12} aria-hidden="true" /> {g.accounts.length} akun
                       </span>
-                      {activeAccsCount > 0 && groupListings.length > 0 ? (
-                        <span className={styles.readyTag}>
-                          <Check size={13} strokeWidth={2.5} aria-hidden="true" /> Siap jalan
+                      <span className={styles.statChip}>
+                        <Package size={12} aria-hidden="true" /> {g.listings.length} produk
+                      </span>
+                      {isReady ? (
+                        <span className={styles.statusPillOk}>
+                          <Check size={12} strokeWidth={2.5} aria-hidden="true" /> Siap jalan
                         </span>
                       ) : (
-                        <span>
-                          Belum siap: tambah {activeAccsCount === 0 ? "akun" : ""}
-                          {activeAccsCount === 0 && groupListings.length === 0 ? " + " : ""}
-                          {groupListings.length === 0 ? "produk" : ""}
+                        <span className={styles.statusPillWarn}>
+                          <AlertCircle size={12} aria-hidden="true" /> Belum siap: tambah{" "}
+                          {missingNeeds}
                         </span>
                       )}
                     </div>
@@ -222,7 +247,7 @@ export default function Groups({
                       className={`btn btn-success ${styles.rowBtn}`}
                       onClick={() => onOpenWorkspace && onOpenWorkspace(g.id)}
                     >
-                      Buka
+                      <FolderOpen size={14} aria-hidden="true" /> Buka
                     </button>
                     <button
                       type="button"
@@ -232,11 +257,11 @@ export default function Groups({
                         setShowAddGroup(true);
                       }}
                     >
-                      Ubah
+                      <Pencil size={14} aria-hidden="true" /> Ubah
                     </button>
                     <button
                       type="button"
-                      className={`btn btn-danger ${styles.rowBtn}`}
+                      className={`btn ${styles.rowBtn} ${styles.deleteBtn}`}
                       onClick={() => deleteGroup(g.id)}
                       aria-label={`Hapus toko ${g.name}`}
                       title="Hapus toko"
