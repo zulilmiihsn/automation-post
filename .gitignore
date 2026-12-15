@@ -18,6 +18,8 @@ data/
 # Browser Profiles and Session Data
 profiles/
 profiles_backup/
+# Throwaway browser profiles created by tests (mock account profile names)
+/p-*/
 
 # Binary assets, scraped images, temporary screenshots
 assets/
