@@ -7,60 +7,39 @@
   gap: 20px;
 }
 
-.heading {
+.toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-}
-
-.titleRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
-}
-
-.titleMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  gap: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
-  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--surface-tint);
 }
 
-.heading h2 {
-  font-size: clamp(1.45rem, 2.2vw, 1.85rem);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  margin: 0;
-}
-
-.heading p {
-  color: var(--text-muted);
-  font-size: 0.86rem;
-  line-height: 1.5;
-  margin: 0;
+.toolbarRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px;
+  gap: 4px;
+  padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--card);
 }
 
 .tabs button,
-.accountBar button,
+.manageBtn,
+.emptyAccountBar button,
 .card button {
   display: inline-flex;
   align-items: center;
@@ -71,9 +50,9 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 500;
-  padding: 7px 12px;
+  padding: 6px 11px;
   cursor: pointer;
   transition:
     background 0.2s var(--ease-spring),
@@ -82,15 +61,25 @@
     opacity 0.2s var(--ease-out);
 }
 
+.tabs button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 .tabs button:hover:not(:disabled),
-.accountBar button:hover:not(:disabled),
+.manageBtn:hover:not(:disabled),
+.emptyAccountBar button:hover:not(:disabled),
 .card button:hover:not(:disabled) {
   background: var(--card-hover);
   border-color: var(--border-light);
+  color: var(--text);
 }
 
 .tabs button:active:not(:disabled),
-.accountBar button:active:not(:disabled),
+.manageBtn:active:not(:disabled),
+.emptyAccountBar button:active:not(:disabled),
 .card button:active:not(:disabled) {
   transform: scale(0.98);
 }
@@ -106,8 +95,7 @@
   color: var(--bg);
 }
 
-.card button:disabled,
-.accountBar button:disabled {
+.card button:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
@@ -128,62 +116,14 @@
   border-color: rgba(239, 68, 68, 0.28) !important;
 }
 
-.accountBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-tint);
-}
-
-.accountBar > strong {
-  font-size: 0.82rem;
-  letter-spacing: -0.01em;
-}
-
-.mutedInline {
-  color: var(--text-muted);
-  font-size: 0.78rem;
-}
-
-.accountChip {
+.accountPicker {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 8px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--card);
-  font-size: 0.8rem;
-}
-
-.accountChip[data-linked] {
-  border-color: rgba(74, 222, 128, 0.42);
-}
-
-.accountChip[data-selected] {
-  box-shadow: inset 0 0 0 1px var(--border-light);
-}
-
-.accountChip small {
-  color: var(--text-muted);
-  font-size: 0.74rem;
-}
-
-.accountChip button {
-  padding: 3px 8px;
-  font-size: 0.72rem;
-}
-
-.accountSelectBtn {
-  border: none !important;
-  background: transparent !important;
-  padding: 2px 4px !important;
-  font-weight: 600 !important;
 }
 
 .statusDot {
@@ -198,19 +138,40 @@
   background: var(--success);
 }
 
-.addAccount {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-left: auto;
+.accountSelect {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 6px 0;
+  max-width: 220px;
+  cursor: pointer;
 }
 
-.addAccount input,
-.addAccount select,
+.accountSelect:focus {
+  outline: none;
+}
+
+.emptyAccountBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface-tint);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .card select,
 .card input,
 .card textarea {
+  width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
@@ -218,16 +179,6 @@
   font: inherit;
   font-size: 0.82rem;
   padding: 7px 10px;
-}
-
-.card select,
-.card input,
-.card textarea {
-  width: 100%;
-}
-
-.addAccount input {
-  min-width: 150px;
 }
 
 .notice,
@@ -667,13 +618,19 @@
     grid-template-columns: 1fr;
   }
 
-  .addAccount {
+  .toolbarRight {
     margin-left: 0;
     width: 100%;
+    justify-content: space-between;
   }
 
-  .addAccount input {
+  .accountPicker {
     flex: 1;
     min-width: 0;
+  }
+
+  .accountSelect {
+    width: 100%;
+    max-width: none;
   }
 }

@@ -1,26 +1,138 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Store } from "lucide-react";
 import Sidebar from "./Sidebar";
 import GlobalConsole from "./GlobalConsole";
 
-export default function Layout({ activeTab, setActiveTab, title, subtitle, onRefresh, children }) {
+const GLOBAL_REFRESH_TABS = new Set(["workspace", "accounts", "analytics", "workspaces"]);
+
+const MODE_LABELS = {
+  all: "Semua",
+  marketplace: "Marketplace",
+  viral: "Share Grup",
+  comment: "Komentar",
+  sundul: "Sundul",
+  threads: "Threads",
+  dm: "DM",
+  instagram: "Instagram",
+  x: "X",
+  chat: "Inbox",
+  agent: "Agent",
+  scraper: "Scraper",
+};
+
+function getQueueStatusMeta(automation) {
+  if (!automation) return null;
+  if (automation.error) {
+    return {
+      pillClass: "ui-pill ui-pill--err top-bar-queue-pill",
+      dotClass: "ui-dot ui-dot--err",
+      label: "Offline",
+      title: `${automation.error} — Klik untuk muat ulang`,
+    };
+  }
+  if (!automation.ready) {
+    return {
+      pillClass: "ui-pill ui-pill--muted top-bar-queue-pill",
+      dotClass: "ui-dot",
+      label: "Memeriksa...",
+      title: "Memeriksa status antrean — Klik untuk muat ulang",
+    };
+  }
+  if (automation.status?.isAnyRunning) {
+    const modes = Array.isArray(automation.status.runningModes)
+      ? automation.status.runningModes
+      : [];
+    const modeLabel =
+      modes.length > 0 ? modes.map((mode) => MODE_LABELS[mode] || mode).join(", ") : "Otomasi";
+    return {
+      pillClass: "ui-pill ui-pill--warn top-bar-queue-pill",
+      dotClass: "ui-dot ui-dot--warn",
+      label: `Jalan: ${modeLabel}`,
+      title: `Antrean berjalan (${modeLabel}) — Klik untuk segarkan`,
+    };
+  }
+  return {
+    pillClass: "ui-pill ui-pill--ok top-bar-queue-pill",
+    dotClass: "ui-dot ui-dot--ok",
+    label: "Siap",
+    title: "Antrean siap — Klik untuk segarkan",
+  };
+}
+
+export default function Layout({
+  activeTab,
+  setActiveTab,
+  title,
+  subtitle,
+  onRefresh,
+  groups = [],
+  selectedGroupId = null,
+  onSelectGroup = null,
+  onManageStores = null,
+  automation = null,
+  children,
+}) {
+  const safeGroups = Array.isArray(groups) ? groups : [];
+  const activeGroup =
+    selectedGroupId !== null && selectedGroupId !== undefined && selectedGroupId !== ""
+      ? safeGroups.find((g) => String(g.id) === String(selectedGroupId)) || null
+      : null;
+
+  const queueMeta = getQueueStatusMeta(automation);
+  const showGlobalRefresh = GLOBAL_REFRESH_TABS.has(activeTab) && typeof onRefresh === "function";
+
   return (
     <div className="app-container">
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        groups={safeGroups}
+        selectedGroupId={selectedGroupId}
+        onSelectGroup={onSelectGroup}
+        onManageStores={onManageStores}
+      />
 
       <main className={`main-content${activeTab === "agent" ? " agent-main-content" : ""}`}>
-        <div className="top-bar">
-          <div className="welcome-msg">
-            <h1>{title}</h1>
-            <p>{subtitle}</p>
+        <header className="top-bar">
+          <div className="top-bar-title">
+            <h1 title={subtitle || undefined}>{title}</h1>
+            {activeGroup && (
+              <span
+                className="ui-pill ui-pill--muted top-bar-store-chip"
+                title={`Toko aktif: ${activeGroup.name}`}
+              >
+                <Store size={12} aria-hidden="true" />
+                <span>{activeGroup.name}</span>
+              </span>
+            )}
           </div>
-          {activeTab !== "agent" && (
+
+          {(queueMeta || showGlobalRefresh) && (
             <div className="top-bar-actions">
-              <button type="button" className="btn btn-outline" onClick={onRefresh}>
-                <RefreshCw size={16} aria-hidden="true" /> Refresh
-              </button>
+              {queueMeta && (
+                <button
+                  type="button"
+                  className={queueMeta.pillClass}
+                  onClick={() => automation.refresh?.()}
+                  title={queueMeta.title}
+                >
+                  <span className={queueMeta.dotClass} aria-hidden="true" />
+                  <span className="top-bar-queue-text">{queueMeta.label}</span>
+                </button>
+              )}
+              {showGlobalRefresh && (
+                <button
+                  type="button"
+                  className="top-bar-icon-btn"
+                  onClick={onRefresh}
+                  title="Segarkan"
+                  aria-label="Segarkan"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
-        </div>
+        </header>
 
         {children}
       </main>

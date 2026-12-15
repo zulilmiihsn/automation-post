@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { useAutomationStatus } from "../hooks/useAutomationStatus";
 import ThreadsDashboard from "./ThreadsDashboard";
 import InstagramDashboard from "./InstagramDashboard";
@@ -7,21 +8,18 @@ import FacebookAgentPanel from "./FacebookAgentPanel";
 import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
 import styles from "./ThreadsDashboard.module.css";
 
-export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
+function AgentWorkspace({ automation, onManageAccounts, onManageProducts }) {
   const [platform, setPlatform] = useState("threads");
   const [facebookOpened, setFacebookOpened] = useState(false);
-  const automation = useAutomationStatus();
+
   function selectPlatform(value) {
     if (value === "facebook") setFacebookOpened(true);
     setPlatform(value);
   }
+
   return (
     <div className={styles.workspace}>
       <div className={styles.platformBar}>
-        <div>
-          <p className={styles.eyebrow}>PILIH RUANG KERJA</p>
-          <p className={styles.muted}>Akun, kontrol, dan hasil tetap terpisah.</p>
-        </div>
         <div className={styles.platformSwitch} role="group" aria-label="Pilih platform">
           <button
             type="button"
@@ -48,7 +46,14 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
             <FacebookIcon size={15} /> Facebook
           </button>
         </div>
+
+        {onManageAccounts && (
+          <button type="button" className={styles.manageAccountsBtn} onClick={onManageAccounts}>
+            Kelola Akun <ArrowUpRight size={14} strokeWidth={1.7} aria-hidden="true" />
+          </button>
+        )}
       </div>
+
       <div className={styles.platformPane} hidden={platform !== "threads"}>
         <ThreadsDashboard
           automation={automation}
@@ -57,10 +62,10 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
         />
       </div>
       <div className={styles.platformPane} hidden={platform !== "instagram"}>
-        <InstagramDashboard automation={automation} />
+        <InstagramDashboard automation={automation} onManageAccounts={onManageAccounts} />
       </div>
       <div className={styles.platformPane} hidden={platform !== "x"}>
-        <XDashboard automation={automation} />
+        <XDashboard automation={automation} onManageAccounts={onManageAccounts} />
       </div>
       {facebookOpened && (
         <div className={styles.platformPane} hidden={platform !== "facebook"}>
@@ -68,5 +73,32 @@ export default function AgentDashboard({ onManageAccounts, onManageProducts }) {
         </div>
       )}
     </div>
+  );
+}
+
+function AgentWorkspaceWithStatus(props) {
+  const automation = useAutomationStatus();
+  return <AgentWorkspace automation={automation} {...props} />;
+}
+
+export default function AgentDashboard({
+  automation: externalAutomation,
+  onManageAccounts,
+  onManageProducts,
+}) {
+  if (externalAutomation) {
+    return (
+      <AgentWorkspace
+        automation={externalAutomation}
+        onManageAccounts={onManageAccounts}
+        onManageProducts={onManageProducts}
+      />
+    );
+  }
+  return (
+    <AgentWorkspaceWithStatus
+      onManageAccounts={onManageAccounts}
+      onManageProducts={onManageProducts}
+    />
   );
 }

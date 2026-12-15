@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
+  ArrowUpRight,
   BarChart3,
   Calendar,
   CheckCircle2,
-  LogIn,
   MessageSquare,
-  Plus,
-  Trash2,
 } from "lucide-react";
 import { api } from "../services/api";
-import { InstagramIcon } from "../components/ui/BrandIcons";
 import InstagramPublishPanel from "../components/instagram/InstagramPublishPanel";
 import InstagramDmPanel from "../components/instagram/InstagramDmPanel";
 import InstagramAnalyticsPanel from "../components/instagram/InstagramAnalyticsPanel";
@@ -31,19 +28,18 @@ const TABS = [
   { id: "analytics", label: "Metrik", Icon: BarChart3 },
 ];
 
-export default function InstagramDashboard({ automation }) {
+export default function InstagramDashboard({ automation, onManageAccounts }) {
   const [tab, setTab] = useState("publish");
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(INITIAL_DATA);
   const [accountId, setAccountId] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newType, setNewType] = useState("personal");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
   const activeAccount = data.accounts.find((item) => item.id === accountId) || null;
+  const hasLinkedAccount = data.accounts.some((item) => item.linked);
 
   const refresh = useCallback(async () => {
     try {
@@ -102,29 +98,11 @@ export default function InstagramDashboard({ automation }) {
     }
   }
 
-  async function handleAddAccount() {
-    const ok = await run(
-      () => api.createInstagramAccount({ name: newName.trim(), accountType: newType }),
-      "Akun ditambah.",
-    );
-    if (ok) setNewName("");
-  }
-
   const shared = { busy, unavailable, run, styles };
 
   return (
-    <section aria-labelledby="instagram-title" className={styles.page}>
-      <header className={styles.heading}>
-        <div>
-          <div className={styles.titleRow}>
-            <span className={styles.titleMark}>
-              <InstagramIcon size={16} />
-            </span>
-            <h2 id="instagram-title">Instagram</h2>
-          </div>
-          <p>Posting, jadwal, DM, dan metrik lokal.</p>
-        </div>
-
+    <section aria-label="Instagram" className={styles.page}>
+      <div className={styles.toolbar}>
         <div className={styles.tabs} role="group" aria-label="Bagian Instagram">
           {TABS.map(({ id, label, Icon }) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
@@ -132,72 +110,53 @@ export default function InstagramDashboard({ automation }) {
             </button>
           ))}
         </div>
-      </header>
 
-      <div className={styles.accountBar}>
-        <strong>Akun</strong>
-        {data.accounts.length === 0 && !loading && (
-          <small className={styles.mutedInline}>Kosong</small>
-        )}
-        {data.accounts.map((account) => (
-          <span
-            key={account.id}
-            className={styles.accountChip}
-            data-linked={account.linked || undefined}
-            data-selected={account.id === accountId || undefined}
-          >
-            <span className={styles.statusDot} data-linked={account.linked || undefined} />
-            <button
-              type="button"
-              className={styles.accountSelectBtn}
-              onClick={() => setAccountId(account.id)}
-            >
-              {account.name}
-            </button>
-            <small>
-              {account.linked ? `@${account.username || "terhubung"}` : account.account_type}
-            </small>
-            <button
-              type="button"
-              disabled={busy || unavailable}
-              onClick={() =>
-                run(() => api.loginInstagramAccount(account.id), "Browser login dibuka.")
-              }
-            >
-              <LogIn size={12} aria-hidden="true" /> Login
-            </button>
-            <button
-              type="button"
-              className={styles.dangerBtn}
-              disabled={busy}
-              onClick={() => run(() => api.deleteInstagramAccount(account.id), "Akun dihapus.")}
-            >
-              <Trash2 size={12} aria-hidden="true" /> Hapus
-            </button>
-          </span>
-        ))}
+        <div className={styles.toolbarRight}>
+          {data.accounts.length > 0 && (
+            <div className={styles.accountPicker}>
+              <span
+                className={styles.statusDot}
+                data-linked={activeAccount?.linked || undefined}
+                aria-hidden="true"
+              />
+              <select
+                className={styles.accountSelect}
+                aria-label="Pilih akun Instagram"
+                value={accountId}
+                onChange={(event) => setAccountId(event.target.value)}
+              >
+                {data.accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} (
+                    {account.linked ? `@${account.username || "terhubung"}` : "Belum login"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
-        <div className={styles.addAccount}>
-          <input
-            aria-label="Nama akun Instagram"
-            placeholder="Akun baru"
-            value={newName}
-            maxLength={100}
-            onChange={(event) => setNewName(event.target.value)}
-          />
-          <select
-            aria-label="Tipe akun"
-            value={newType}
-            onChange={(event) => setNewType(event.target.value)}
-          >
-            <option value="personal">Personal</option>
-            <option value="business">Business</option>
-          </select>
-          <button type="button" disabled={busy || !newName.trim()} onClick={handleAddAccount}>
-            <Plus size={14} aria-hidden="true" /> Tambah
-          </button>
+          {onManageAccounts && (
+            <button type="button" className={styles.manageBtn} onClick={onManageAccounts}>
+              Kelola Akun <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
+
+      {!loading && !hasLinkedAccount && (
+        <div className={styles.emptyAccountBar} role="status">
+          <span>
+            {data.accounts.length === 0
+              ? "Belum ada akun Instagram terdaftar."
+              : "Belum ada akun Instagram yang terhubung."}
+          </span>
+          {onManageAccounts && (
+            <button type="button" className={styles.primary} onClick={onManageAccounts}>
+              Buka Akun <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
       {notice && (
         <p className={styles.notice} role="status">

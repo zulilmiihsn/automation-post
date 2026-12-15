@@ -835,6 +835,7 @@ export default function AffiliatePage() {
 
   const [vaultItems, setVaultItems] = useState([]);
   const [queueItems, setQueueItems] = useState([]);
+  const [activeSection, setActiveSection] = useState("vault");
   const [accountCatalog, setAccountCatalog] = useState(() => new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1010,16 +1011,29 @@ export default function AffiliatePage() {
 
   return (
     <section className={styles.page} aria-label="Affiliate">
-      <header className={styles.header}>
-        <div className={styles.titleCluster}>
-          <span className={styles.titleMark} aria-hidden="true">
-            <Tag size={18} />
-          </span>
-          <h2 className={styles.title}>Affiliate</h2>
-          <span className={styles.countPill}>{vaultItems.length}</span>
+      <div className={styles.toolbar}>
+        <div className={styles.toolbarPills} role="group" aria-label="Bagian Affiliate">
+          <button
+            type="button"
+            aria-pressed={activeSection === "vault"}
+            className={`${styles.sectionPill} ${activeSection === "vault" ? styles.sectionPillActive : ""}`}
+            onClick={() => setActiveSection("vault")}
+          >
+            <span>Link Vault</span>
+            <span className={styles.pillCount}>{vaultItems.length}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeSection === "queue"}
+            className={`${styles.sectionPill} ${activeSection === "queue" ? styles.sectionPillActive : ""}`}
+            onClick={() => setActiveSection("queue")}
+          >
+            <span>Antrean</span>
+            <span className={styles.pillCount}>{queueItems.length}</span>
+          </button>
         </div>
 
-        <div className={styles.headerActions}>
+        <div className={styles.toolbarActions}>
           <button
             type="button"
             className={styles.iconBtn}
@@ -1034,7 +1048,7 @@ export default function AffiliatePage() {
             <span>Tambah Link</span>
           </button>
         </div>
-      </header>
+      </div>
 
       {error && (
         <div className={styles.errorBar} role="alert">
@@ -1046,315 +1060,321 @@ export default function AffiliatePage() {
         </div>
       )}
 
-      {loading ? (
-        <div className={styles.grid}>
-          <div className={styles.skeletonCard} />
-          <div className={styles.skeletonCard} />
-          <div className={styles.skeletonCard} />
-          <div className={styles.skeletonCard} />
-        </div>
-      ) : sortedVault.length === 0 ? (
-        <div className={styles.emptyCard}>
-          <span className={styles.emptyIcon} aria-hidden="true">
-            <Link2 size={22} />
-          </span>
-          <strong className={styles.emptyTitle}>Belum ada link affiliate</strong>
-          <button type="button" className={styles.primaryBtn} onClick={openAddModal}>
-            <Plus size={15} aria-hidden="true" />
-            <span>Tambah Link</span>
-          </button>
-        </div>
-      ) : (
-        <div className={styles.grid}>
-          {sortedVault.map((item) => {
-            const hasImage = Boolean(item.image_path);
-            const score = clampScore(item.score);
-            const commissionLabel = formatCommission(item.commission);
-            const safeUrl = isSafeHttpUrl(item.url) ? item.url : "";
-            const isDeleting = busyKey === `delVault:${item.id}`;
-
-            return (
-              <article key={item.id} className={styles.vaultCard}>
-                <div
-                  className={`${styles.vaultVisual} ${hasImage ? styles.vaultVisualImg : styles.vaultVisualSvg}`}
-                >
-                  {item.program && (
-                    <span className={styles.programBadge}>{formatProgramLabel(item.program)}</span>
-                  )}
-                  {commissionLabel && (
-                    <span className={styles.commissionPill}>{commissionLabel}</span>
-                  )}
-
-                  {hasImage ? (
-                    <img
-                      src={resolveAssetUrl(item.image_path)}
-                      alt={item.name}
-                      className={styles.vaultImg}
-                      loading="lazy"
-                    />
-                  ) : (
-                    <VaultPlaceholderGraphic />
-                  )}
-                </div>
-
-                <div className={styles.vaultBody}>
-                  <div className={styles.vaultHeadRow}>
-                    <h3 className={styles.vaultName}>{item.name}</h3>
-                    <div className={styles.vaultIconActions}>
-                      <button
-                        type="button"
-                        className={styles.tinyIconBtn}
-                        onClick={() => openEditModal(item)}
-                        aria-label={`Edit ${item.name}`}
-                        title="Edit"
-                      >
-                        <Pencil size={13} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.tinyIconBtn} ${styles.dangerIcon}`}
-                        onClick={() => handleDeleteVaultItem(item)}
-                        disabled={isDeleting}
-                        aria-label={`Hapus ${item.name}`}
-                        title="Hapus"
-                      >
-                        {isDeleting ? (
-                          <Loader2 size={13} className={styles.spin} aria-hidden="true" />
-                        ) : (
-                          <Trash2 size={13} aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className={styles.vaultMetaRow}>
-                    {safeUrl ? (
-                      <a
-                        href={safeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={styles.domainChip}
-                      >
-                        <Link2 size={11} aria-hidden="true" />
-                        <span>{extractDomain(item.url)}</span>
-                        <ExternalLink size={10} aria-hidden="true" />
-                      </a>
-                    ) : (
-                      <span className={styles.domainChip}>
-                        <Link2 size={11} aria-hidden="true" />
-                        <span>{extractDomain(item.url)}</span>
-                      </span>
-                    )}
-
-                    {item.disclosure && (
-                      <span className={styles.disclosureTag}>{item.disclosure}</span>
-                    )}
-                  </div>
-
-                  <div className={styles.scoreRow} aria-label={`Skor ${score} dari 100`}>
-                    <div className={styles.scoreTrack}>
-                      <div className={styles.scoreFill} style={{ width: `${score}%` }} />
-                    </div>
-                    <span className={styles.scoreValue}>{score}</span>
-                  </div>
-
-                  <div className={styles.playbookBar}>
-                    {PLAYBOOKS.map((pb) => {
-                      const Icon = pb.Icon;
-                      return (
-                        <button
-                          key={pb.key}
-                          type="button"
-                          className={styles.playbookBtn}
-                          onClick={() => openPlaybookModal(item, pb.key)}
-                        >
-                          <Icon size={13} aria-hidden="true" />
-                          <span>{pb.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      <section className={styles.queueSection} aria-label="Antrean Affiliate">
-        <div className={styles.sectionBar}>
-          <div className={styles.sectionTitleRow}>
-            <h3 className={styles.sectionTitle}>Antrean Affiliate</h3>
-            <span className={styles.countPill}>{queueItems.length}</span>
-          </div>
-        </div>
-
-        {loading ? (
+      {activeSection === "vault" &&
+        (loading ? (
           <div className={styles.grid}>
-            <div className={styles.skeletonQueue} />
-            <div className={styles.skeletonQueue} />
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
           </div>
-        ) : queueItems.length === 0 ? (
-          <div className={styles.queueEmpty}>
-            <span>Belum ada antrean affiliate</span>
+        ) : sortedVault.length === 0 ? (
+          <div className={styles.emptyCard}>
+            <span className={styles.emptyIcon} aria-hidden="true">
+              <Link2 size={22} />
+            </span>
+            <strong className={styles.emptyTitle}>Belum ada link affiliate</strong>
+            <button type="button" className={styles.primaryBtn} onClick={openAddModal}>
+              <Plus size={15} aria-hidden="true" />
+              <span>Tambah Link</span>
+            </button>
           </div>
         ) : (
           <div className={styles.grid}>
-            {queueItems.map((item) => {
-              const targets = Array.isArray(item.targets) ? item.targets : [];
-              const status = deriveItemStatus(item);
-              const tone = channelStatusTone(status);
+            {sortedVault.map((item) => {
               const hasImage = Boolean(item.image_path);
-              const schedule = pickEarliestSchedule(targets);
-              const isDeleting = busyKey === `delQueue:${item.id}`;
+              const score = clampScore(item.score);
+              const commissionLabel = formatCommission(item.commission);
+              const safeUrl = isSafeHttpUrl(item.url) ? item.url : "";
+              const isDeleting = busyKey === `delVault:${item.id}`;
 
               return (
-                <article key={item.id} className={styles.queueCard}>
-                  <div className={styles.queueTop}>
+                <article key={item.id} className={styles.vaultCard}>
+                  <div
+                    className={`${styles.vaultVisual} ${hasImage ? styles.vaultVisualImg : styles.vaultVisualSvg}`}
+                  >
+                    {item.program && (
+                      <span className={styles.programBadge}>
+                        {formatProgramLabel(item.program)}
+                      </span>
+                    )}
+                    {commissionLabel && (
+                      <span className={styles.commissionPill}>{commissionLabel}</span>
+                    )}
+
                     {hasImage ? (
                       <img
                         src={resolveAssetUrl(item.image_path)}
-                        alt={item.title || "Affiliate"}
-                        className={styles.queueThumb}
+                        alt={item.name}
+                        className={styles.vaultImg}
                         loading="lazy"
                       />
                     ) : (
-                      <div className={styles.queueThumbFallback} aria-hidden="true">
-                        <FileText size={16} />
-                      </div>
+                      <VaultPlaceholderGraphic />
                     )}
+                  </div>
 
-                    <div className={styles.queueHeadline}>
-                      <div className={styles.queueTitleRow}>
-                        <strong className={styles.queueTitle}>
-                          {item.title || "Konten Affiliate"}
-                        </strong>
-                        <span
-                          className={`${styles.statusBadge} ${tone ? styles[`tone_${tone}`] : styles.tone_draft}`}
+                  <div className={styles.vaultBody}>
+                    <div className={styles.vaultHeadRow}>
+                      <h3 className={styles.vaultName}>{item.name}</h3>
+                      <div className={styles.vaultIconActions}>
+                        <button
+                          type="button"
+                          className={styles.tinyIconBtn}
+                          onClick={() => openEditModal(item)}
+                          aria-label={`Edit ${item.name}`}
+                          title="Edit"
                         >
-                          {formatStatusLabel(status)}
-                        </span>
+                          <Pencil size={13} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.tinyIconBtn} ${styles.dangerIcon}`}
+                          onClick={() => handleDeleteVaultItem(item)}
+                          disabled={isDeleting}
+                          aria-label={`Hapus ${item.name}`}
+                          title="Hapus"
+                        >
+                          {isDeleting ? (
+                            <Loader2 size={13} className={styles.spin} aria-hidden="true" />
+                          ) : (
+                            <Trash2 size={13} aria-hidden="true" />
+                          )}
+                        </button>
                       </div>
-                      <p className={styles.queueExcerpt}>{item.text || "-"}</p>
                     </div>
-                  </div>
 
-                  <div className={styles.targetList}>
-                    {targets.length === 0 ? (
-                      <span className={styles.noTargetPill}>Belum ada tujuan</span>
-                    ) : (
-                      targets.map((target) => {
-                        const ch = String(target.channel || "").toLowerCase();
-                        const Icon = PLATFORM_META[ch]?.Icon;
-                        const tTone = channelStatusTone(target.status);
-                        const pubBusy = busyKey === `pub:${target.id}`;
-                        const cancelBusy = busyKey === `cancel:${target.id}`;
-                        const safePostUrl = isSafeHttpUrl(target.post_url) ? target.post_url : "";
+                    <div className={styles.vaultMetaRow}>
+                      {safeUrl ? (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={styles.domainChip}
+                        >
+                          <Link2 size={11} aria-hidden="true" />
+                          <span>{extractDomain(item.url)}</span>
+                          <ExternalLink size={10} aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <span className={styles.domainChip}>
+                          <Link2 size={11} aria-hidden="true" />
+                          <span>{extractDomain(item.url)}</span>
+                        </span>
+                      )}
 
+                      {item.disclosure && (
+                        <span className={styles.disclosureTag}>{item.disclosure}</span>
+                      )}
+                    </div>
+
+                    <div className={styles.scoreRow} aria-label={`Skor ${score} dari 100`}>
+                      <div className={styles.scoreTrack}>
+                        <div className={styles.scoreFill} style={{ width: `${score}%` }} />
+                      </div>
+                      <span className={styles.scoreValue}>{score}</span>
+                    </div>
+
+                    <div className={styles.playbookBar}>
+                      {PLAYBOOKS.map((pb) => {
+                        const Icon = pb.Icon;
                         return (
-                          <div
-                            key={target.id || accountKey(ch, target.account_id)}
-                            className={styles.targetRow}
-                            title={target.error || formatStatusLabel(target.status)}
+                          <button
+                            key={pb.key}
+                            type="button"
+                            className={styles.playbookBtn}
+                            onClick={() => openPlaybookModal(item, pb.key)}
                           >
-                            <span className={styles.targetIdentity}>
-                              <span
-                                className={`${styles.dot} ${tTone ? styles[`dot_${tTone}`] : styles.dot_draft}`}
-                                aria-hidden="true"
-                              />
-                              {Icon && <Icon size={12} />}
-                              <span className={styles.targetLabel}>
-                                {resolveTargetLabel(target)}
-                              </span>
-                            </span>
-
-                            <span className={styles.targetControls}>
-                              {safePostUrl && (
-                                <a
-                                  href={safePostUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className={styles.targetLinkBtn}
-                                  aria-label="Buka post"
-                                  title="Buka post"
-                                >
-                                  <ExternalLink size={12} aria-hidden="true" />
-                                </a>
-                              )}
-                              {canCancelTarget(target.status) && target.id && (
-                                <button
-                                  type="button"
-                                  className={styles.targetActionBtn}
-                                  onClick={() => handleCancelQueueTarget(target.id)}
-                                  disabled={Boolean(busyKey)}
-                                >
-                                  {cancelBusy ? (
-                                    <Loader2 size={11} className={styles.spin} aria-hidden="true" />
-                                  ) : (
-                                    <XCircle size={11} aria-hidden="true" />
-                                  )}
-                                  <span>Batal</span>
-                                </button>
-                              )}
-                              {canPublishTarget(target.status) && target.id && (
-                                <button
-                                  type="button"
-                                  className={`${styles.targetActionBtn} ${styles.targetPostBtn}`}
-                                  onClick={() => handlePublishQueueTarget(target.id)}
-                                  disabled={Boolean(busyKey)}
-                                >
-                                  {pubBusy ? (
-                                    <Loader2 size={11} className={styles.spin} aria-hidden="true" />
-                                  ) : (
-                                    <Send size={11} aria-hidden="true" />
-                                  )}
-                                  <span>Post</span>
-                                </button>
-                              )}
-                            </span>
-                          </div>
+                            <Icon size={13} aria-hidden="true" />
+                            <span>{pb.label}</span>
+                          </button>
                         );
-                      })
-                    )}
-                  </div>
-
-                  <div className={styles.queueFooter}>
-                    <span className={styles.metaItem}>
-                      <Clock size={12} aria-hidden="true" />
-                      <span>{formatScheduleTime(schedule)}</span>
-                    </span>
-
-                    <div className={styles.queueFooterRight}>
-                      <span className={styles.metaItem}>
-                        {hasImage ? (
-                          <ImageIcon size={12} aria-hidden="true" />
-                        ) : (
-                          <FileText size={12} aria-hidden="true" />
-                        )}
-                        <span>{hasImage ? "1 Foto" : "Teks"}</span>
-                      </span>
-
-                      <button
-                        type="button"
-                        className={`${styles.smallBtn} ${styles.dangerText}`}
-                        onClick={() => handleDeleteQueueItem(item)}
-                        disabled={isDeleting}
-                      >
-                        {isDeleting ? (
-                          <Loader2 size={12} className={styles.spin} aria-hidden="true" />
-                        ) : (
-                          <Trash2 size={12} aria-hidden="true" />
-                        )}
-                        <span>Hapus</span>
-                      </button>
+                      })}
                     </div>
                   </div>
                 </article>
               );
             })}
           </div>
-        )}
-      </section>
+        ))}
+
+      {activeSection === "queue" && (
+        <section className={styles.queueSection} aria-label="Antrean Affiliate">
+          {loading ? (
+            <div className={styles.grid}>
+              <div className={styles.skeletonQueue} />
+              <div className={styles.skeletonQueue} />
+            </div>
+          ) : queueItems.length === 0 ? (
+            <div className={styles.queueEmpty}>
+              <span>Belum ada antrean affiliate</span>
+            </div>
+          ) : (
+            <div className={styles.grid}>
+              {queueItems.map((item) => {
+                const targets = Array.isArray(item.targets) ? item.targets : [];
+                const status = deriveItemStatus(item);
+                const tone = channelStatusTone(status);
+                const hasImage = Boolean(item.image_path);
+                const schedule = pickEarliestSchedule(targets);
+                const isDeleting = busyKey === `delQueue:${item.id}`;
+
+                return (
+                  <article key={item.id} className={styles.queueCard}>
+                    <div className={styles.queueTop}>
+                      {hasImage ? (
+                        <img
+                          src={resolveAssetUrl(item.image_path)}
+                          alt={item.title || "Affiliate"}
+                          className={styles.queueThumb}
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className={styles.queueThumbFallback} aria-hidden="true">
+                          <FileText size={16} />
+                        </div>
+                      )}
+
+                      <div className={styles.queueHeadline}>
+                        <div className={styles.queueTitleRow}>
+                          <strong className={styles.queueTitle}>
+                            {item.title || "Konten Affiliate"}
+                          </strong>
+                          <span
+                            className={`${styles.statusBadge} ${tone ? styles[`tone_${tone}`] : styles.tone_draft}`}
+                          >
+                            {formatStatusLabel(status)}
+                          </span>
+                        </div>
+                        <p className={styles.queueExcerpt}>{item.text || "-"}</p>
+                      </div>
+                    </div>
+
+                    <div className={styles.targetList}>
+                      {targets.length === 0 ? (
+                        <span className={styles.noTargetPill}>Belum ada tujuan</span>
+                      ) : (
+                        targets.map((target) => {
+                          const ch = String(target.channel || "").toLowerCase();
+                          const Icon = PLATFORM_META[ch]?.Icon;
+                          const tTone = channelStatusTone(target.status);
+                          const pubBusy = busyKey === `pub:${target.id}`;
+                          const cancelBusy = busyKey === `cancel:${target.id}`;
+                          const safePostUrl = isSafeHttpUrl(target.post_url) ? target.post_url : "";
+
+                          return (
+                            <div
+                              key={target.id || accountKey(ch, target.account_id)}
+                              className={styles.targetRow}
+                              title={target.error || formatStatusLabel(target.status)}
+                            >
+                              <span className={styles.targetIdentity}>
+                                <span
+                                  className={`${styles.dot} ${tTone ? styles[`dot_${tTone}`] : styles.dot_draft}`}
+                                  aria-hidden="true"
+                                />
+                                {Icon && <Icon size={12} />}
+                                <span className={styles.targetLabel}>
+                                  {resolveTargetLabel(target)}
+                                </span>
+                              </span>
+
+                              <span className={styles.targetControls}>
+                                {safePostUrl && (
+                                  <a
+                                    href={safePostUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={styles.targetLinkBtn}
+                                    aria-label="Buka post"
+                                    title="Buka post"
+                                  >
+                                    <ExternalLink size={12} aria-hidden="true" />
+                                  </a>
+                                )}
+                                {canCancelTarget(target.status) && target.id && (
+                                  <button
+                                    type="button"
+                                    className={styles.targetActionBtn}
+                                    onClick={() => handleCancelQueueTarget(target.id)}
+                                    disabled={Boolean(busyKey)}
+                                  >
+                                    {cancelBusy ? (
+                                      <Loader2
+                                        size={11}
+                                        className={styles.spin}
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <XCircle size={11} aria-hidden="true" />
+                                    )}
+                                    <span>Batal</span>
+                                  </button>
+                                )}
+                                {canPublishTarget(target.status) && target.id && (
+                                  <button
+                                    type="button"
+                                    className={`${styles.targetActionBtn} ${styles.targetPostBtn}`}
+                                    onClick={() => handlePublishQueueTarget(target.id)}
+                                    disabled={Boolean(busyKey)}
+                                  >
+                                    {pubBusy ? (
+                                      <Loader2
+                                        size={11}
+                                        className={styles.spin}
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <Send size={11} aria-hidden="true" />
+                                    )}
+                                    <span>Post</span>
+                                  </button>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <div className={styles.queueFooter}>
+                      <span className={styles.metaItem}>
+                        <Clock size={12} aria-hidden="true" />
+                        <span>{formatScheduleTime(schedule)}</span>
+                      </span>
+
+                      <div className={styles.queueFooterRight}>
+                        <span className={styles.metaItem}>
+                          {hasImage ? (
+                            <ImageIcon size={12} aria-hidden="true" />
+                          ) : (
+                            <FileText size={12} aria-hidden="true" />
+                          )}
+                          <span>{hasImage ? "1 Foto" : "Teks"}</span>
+                        </span>
+
+                        <button
+                          type="button"
+                          className={`${styles.smallBtn} ${styles.dangerText}`}
+                          onClick={() => handleDeleteQueueItem(item)}
+                          disabled={isDeleting}
+                        >
+                          {isDeleting ? (
+                            <Loader2 size={12} className={styles.spin} aria-hidden="true" />
+                          ) : (
+                            <Trash2 size={12} aria-hidden="true" />
+                          )}
+                          <span>Hapus</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       <Modal
         open={itemModalOpen}

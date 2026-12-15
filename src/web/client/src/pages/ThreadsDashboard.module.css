@@ -12,11 +12,12 @@
 }
 .platformBar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 24px;
-  margin-bottom: 26px;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--border);
 }
 .eyebrow {
@@ -35,6 +36,7 @@
 }
 .platformSwitch {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   border: 1px solid var(--border);
   padding: 4px;
@@ -45,156 +47,113 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   border: 0;
-  padding: 11px 26px;
-  border-radius: 6px;
+  padding: 7px 14px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background 0.2s var(--ease-spring),
+    color 0.2s var(--ease-spring),
+    transform 0.14s var(--ease-spring);
+}
+.platformSwitch button:hover {
+  color: var(--text);
+}
+.platformSwitch button:active {
+  transform: scale(0.98);
 }
 .platformSwitch button[aria-pressed="true"] {
   background: var(--primary);
   color: var(--primary-contrast);
 }
-.pageHeading {
+.manageAccountsBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.2s var(--ease-spring),
+    border-color 0.2s var(--ease-spring),
+    transform 0.14s var(--ease-spring);
+}
+.manageAccountsBtn:hover {
+  background: var(--card-hover);
+  border-color: var(--border-light);
+}
+.manageAccountsBtn:active {
+  transform: scale(0.98);
+}
+.toolbarRight {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: start;
-  gap: 24px;
-  margin-bottom: 30px;
+  align-items: center;
+  gap: 10px;
 }
-.pageHeading h2 {
-  font-size: clamp(1.5rem, 2.2vw, 1.95rem);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  margin: 0 0 10px;
-}
-.pageHeading p {
-  color: var(--text-muted);
-  font-size: 0.95rem;
-  line-height: 1.65;
-  max-width: 58ch;
-}
-.quickLinks,
 .readerActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 20px;
+  gap: 6px;
 }
-.quickLinks button,
 .readerActions button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 0.8rem;
-  padding: 8px 0;
-  cursor: pointer;
-}
-.quickLinks button:hover,
-.readerActions button:hover {
-  color: var(--text);
-}
-.pathGuide {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
-  margin-bottom: 24px;
-}
-.pathCard {
-  min-width: 0;
-  padding: 12px 16px;
+  gap: 6px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-tint);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 6px 11px;
+  cursor: pointer;
+  transition:
+    background 0.2s var(--ease-spring),
+    border-color 0.2s var(--ease-spring),
+    transform 0.14s var(--ease-spring);
 }
-.pathCardHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+.readerActions button:hover:not(:disabled) {
+  background: var(--card-hover);
+  border-color: var(--border-light);
 }
-.pathTag {
-  display: inline-block;
-  color: var(--text-muted);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.readerActions button:active:not(:disabled) {
+  transform: scale(0.98);
 }
-.pathCard strong {
-  font-size: 0.85rem;
-  font-weight: 600;
+.readerActions button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 .specPills {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.specPills span,
-.specPills code {
+.specPills span {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--bg);
+  background: var(--card);
   color: var(--text-muted);
-  font-size: 0.72rem;
-  line-height: 1.35;
-}
-.specPills code {
-  font-family: var(--font-mono, monospace);
-  color: var(--text);
-}
-.queueBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 15px 20px;
-  background: var(--surface-tint);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin-bottom: 24px;
-}
-.queueMessage {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-.queueMessage > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 14px;
-}
-.queueMessage strong {
-  display: block;
-  font-size: 0.85rem;
+  font-size: 0.7rem;
   font-weight: 600;
-}
-.queueMessage span:not(.stateDot) {
-  display: block;
-  margin-top: 0;
-  color: var(--text-muted);
-  font-size: 0.79rem;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .stateDot {
   display: inline-block;
@@ -211,36 +170,50 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 22px;
+  gap: 10px 12px;
   flex-wrap: wrap;
-  margin-bottom: 30px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 20px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-tint);
 }
 .tabs {
   display: flex;
-  gap: 26px;
+  gap: 4px;
   flex-wrap: wrap;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
 }
 .tabs button {
-  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
-  padding: 15px 0 18px;
+  border-radius: 7px;
+  padding: 6px 12px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-weight: 500;
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
+  transition:
+    background 0.2s var(--ease-spring),
+    color 0.2s var(--ease-spring),
+    transform 0.14s var(--ease-spring);
 }
-.tabs button[aria-pressed="true"] {
+.tabs button:hover {
   color: var(--text);
 }
-.tabs button[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  bottom: -1px;
-  inset-inline: 0;
-  height: 2px;
-  background: var(--text);
+.tabs button:active {
+  transform: scale(0.98);
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-contrast);
 }
 .workspaceGrid {
   display: grid;
@@ -742,10 +715,9 @@
   .platformBar {
     flex-direction: column;
     align-items: stretch;
-    gap: 18px;
-    margin-bottom: 26px;
-    padding-bottom: 0;
-    border-bottom: 0;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
   }
   .platformSwitch {
     width: 100%;
@@ -753,44 +725,22 @@
   .platformSwitch button {
     flex: 1;
     min-width: 0;
-    gap: 6px;
-    padding: 11px 8px;
-  }
-  .pageHeading {
-    margin-bottom: 22px;
-    gap: 16px;
-  }
-  .pageHeading h2 {
-    font-size: 1.5rem;
-  }
-  .queueBar {
-    flex-direction: column;
-    align-items: start;
-    padding: 16px;
-    gap: 12px;
-  }
-  .queueBar[data-state="idle"] {
-    flex-direction: row;
-    align-items: center;
-  }
-  .queueBar[data-state="idle"] .queueMessage span:not(.stateDot) {
-    display: none;
-  }
-  .queueMessage > div {
-    display: block;
+    gap: 5px;
+    padding: 8px 6px;
   }
   .workspaceNav {
-    gap: 8px;
-    margin-bottom: 24px;
+    gap: 10px;
+    margin-bottom: 18px;
   }
   .tabs {
-    gap: 22px;
     width: 100%;
   }
-  .readerActions {
+  .tabs button {
+    flex: 1;
+  }
+  .toolbarRight {
     width: 100%;
-    gap: 18px;
-    padding-bottom: 12px;
+    justify-content: space-between;
   }
   .taskForm {
     padding: 20px;

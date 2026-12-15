@@ -663,16 +663,54 @@ export default function ContentBankPage() {
 
   return (
     <section className={styles.page} aria-label="Bank Konten">
-      <header className={styles.header}>
-        <div className={styles.titleCluster}>
-          <span className={styles.titleMark} aria-hidden="true">
-            <Layers size={18} />
+      <div className={styles.toolbar}>
+        <div className={styles.toolbarLeft}>
+          <div className={styles.filterGroup} role="group" aria-label="Filter platform">
+            {PLATFORM_FILTERS.map((plat) => {
+              const Icon = plat.Icon;
+              const active = platformFilter === plat.key;
+              return (
+                <button
+                  key={plat.key}
+                  type="button"
+                  aria-pressed={active}
+                  className={`${styles.filterPill} ${active ? styles.filterPillActive : ""}`}
+                  onClick={() => setPlatformFilter(active ? "" : plat.key)}
+                >
+                  <Icon size={13} />
+                  <span>{plat.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className={styles.filterDivider} aria-hidden="true" />
+
+          <div className={styles.filterGroup} role="group" aria-label="Filter status">
+            {STATUS_FILTERS.map((st) => {
+              const active = statusFilter === st.key;
+              return (
+                <button
+                  key={st.key}
+                  type="button"
+                  aria-pressed={active}
+                  className={`${styles.filterPill} ${active ? styles.filterPillActive : ""}`}
+                  onClick={() => setStatusFilter(active ? "" : st.key)}
+                >
+                  <span>{st.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className={styles.countPill} aria-label="Jumlah konten">
+            {filteredItems.length === items.length
+              ? items.length
+              : `${filteredItems.length}/${items.length}`}
           </span>
-          <h2 className={styles.title}>Bank Konten</h2>
-          <span className={styles.countPill}>{items.length}</span>
         </div>
 
-        <div className={styles.headerActions}>
+        <div className={styles.toolbarActions}>
           <button
             type="button"
             className={styles.iconBtn}
@@ -686,46 +724,6 @@ export default function ContentBankPage() {
             <Plus size={15} aria-hidden="true" />
             <span>Simpan</span>
           </button>
-        </div>
-      </header>
-
-      <div className={styles.filterBar}>
-        <div className={styles.filterGroup} role="group" aria-label="Filter platform">
-          {PLATFORM_FILTERS.map((plat) => {
-            const Icon = plat.Icon;
-            const active = platformFilter === plat.key;
-            return (
-              <button
-                key={plat.key}
-                type="button"
-                aria-pressed={active}
-                className={`${styles.filterPill} ${active ? styles.filterPillActive : ""}`}
-                onClick={() => setPlatformFilter(active ? "" : plat.key)}
-              >
-                <Icon size={13} />
-                <span>{plat.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className={styles.filterDivider} aria-hidden="true" />
-
-        <div className={styles.filterGroup} role="group" aria-label="Filter status">
-          {STATUS_FILTERS.map((st) => {
-            const active = statusFilter === st.key;
-            return (
-              <button
-                key={st.key}
-                type="button"
-                aria-pressed={active}
-                className={`${styles.filterPill} ${active ? styles.filterPillActive : ""}`}
-                onClick={() => setStatusFilter(active ? "" : st.key)}
-              >
-                <span>{st.label}</span>
-              </button>
-            );
-          })}
         </div>
       </div>
 

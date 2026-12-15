@@ -1,0 +1,185 @@
+/* Shared UI Primitives — consistent across dark & light themes */
+
+.ui-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    background 0.2s var(--ease-spring),
+    border-color 0.2s var(--ease-spring),
+    color 0.2s var(--ease-spring),
+    transform 0.15s var(--ease-spring);
+}
+
+button.ui-pill {
+  cursor: pointer;
+}
+
+button.ui-pill:hover {
+  background: var(--card-hover);
+  border-color: var(--border-light);
+}
+
+button.ui-pill:active {
+  transform: scale(0.98);
+}
+
+.ui-pill--muted {
+  background: var(--surface-tint);
+  color: var(--text-muted);
+}
+
+.ui-pill--ok {
+  border-color: rgba(74, 222, 128, 0.26);
+}
+
+.ui-pill--warn {
+  border-color: rgba(245, 158, 11, 0.36);
+}
+
+.ui-pill--err {
+  border-color: rgba(239, 68, 68, 0.3);
+  color: var(--danger);
+}
+
+:root[data-theme="light"] .ui-pill--ok {
+  border-color: rgba(21, 128, 61, 0.28);
+}
+
+:root[data-theme="light"] .ui-pill--warn {
+  border-color: rgba(217, 119, 6, 0.34);
+}
+
+:root[data-theme="light"] .ui-pill--err {
+  border-color: rgba(220, 38, 38, 0.3);
+}
+
+/* Status Dots */
+.ui-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--text-muted);
+}
+
+.ui-dot--ok {
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.16);
+}
+
+.ui-dot--warn {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+  animation: uiDotPulse 1.8s var(--ease-out) infinite;
+}
+
+.ui-dot--err {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+}
+
+:root[data-theme="light"] .ui-dot--ok {
+  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.15);
+}
+
+:root[data-theme="light"] .ui-dot--warn {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+}
+
+:root[data-theme="light"] .ui-dot--err {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15);
+}
+
+@keyframes uiDotPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.86);
+  }
+}
+
+/* Toolbar & Segmented Controls */
+.ui-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+}
+
+.ui-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  border: 1px solid var(--border);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ui-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: calc(var(--radius-sm) - 3px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s var(--ease-spring),
+    color 0.2s var(--ease-spring),
+    border-color 0.2s var(--ease-spring),
+    transform 0.15s var(--ease-spring);
+}
+
+.ui-seg-btn:hover {
+  color: var(--text);
+  background: var(--surface-hover-tint);
+}
+
+.ui-seg-btn:active {
+  transform: scale(0.98);
+}
+
+.ui-seg-btn.active,
+.ui-seg-btn.is-active,
+.ui-seg-btn[aria-pressed="true"],
+.ui-seg-btn[aria-selected="true"] {
+  background: var(--primary);
+  color: var(--primary-contrast);
+  border-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dot--warn {
+    animation: none;
+  }
+}

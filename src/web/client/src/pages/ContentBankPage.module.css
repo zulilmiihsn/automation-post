@@ -7,55 +7,43 @@
   gap: 20px;
 }
 
-.header {
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-}
-
-.titleCluster {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.titleMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  gap: 10px 12px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
-  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--surface-tint);
 }
 
-.title {
-  margin: 0;
-  font-size: clamp(1.35rem, 2vw, 1.75rem);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  color: var(--text);
+.toolbarLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .countPill {
   font-size: 0.74rem;
   font-weight: 600;
-  padding: 2px 9px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.headerActions {
+.toolbarActions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .iconBtn {
@@ -135,17 +123,6 @@
 .secondaryBtn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.filterBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-tint);
 }
 
 .filterGroup {

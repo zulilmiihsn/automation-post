@@ -1,28 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowUpRight,
   Calendar,
   CheckCircle2,
-  LogIn,
   MessageSquare,
-  Plus,
   Search,
-  Trash2,
 } from "lucide-react";
 import { api } from "../services/api";
-import { XIcon } from "../components/ui/BrandIcons";
 import XPublishPanel from "../components/x/XPublishPanel";
 import XSearchPanel from "../components/x/XSearchPanel";
 import XDmPanel from "../components/x/XDmPanel";
 import styles from "./XDashboard.module.css";
 
-export default function XDashboard({ automation }) {
+export default function XDashboard({ automation, onManageAccounts }) {
   const [tab, setTab] = useState("publish");
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState([]);
   const [listings, setListings] = useState([]);
   const [accountId, setAccountId] = useState("");
-  const [newName, setNewName] = useState("");
   const [posts, setPosts] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [searches, setSearches] = useState([]);
@@ -38,6 +34,7 @@ export default function XDashboard({ automation }) {
 
   const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
   const activeAccount = accounts.find((item) => item.id === accountId) || null;
+  const hasLinkedAccount = accounts.some((item) => item.linked);
 
   const refresh = useCallback(
     async (preferredAccountId = "") => {
@@ -125,104 +122,69 @@ export default function XDashboard({ automation }) {
   }
 
   return (
-    <section aria-labelledby="x-dashboard-title" className={styles.page}>
-      <header className={styles.heading}>
-        <div>
-          <div className={styles.titleRow}>
-            <span className={styles.titleMark}>
-              <XIcon size={16} />
-            </span>
-            <h2 id="x-dashboard-title">Ruang kerja X</h2>
-          </div>
-          <p>
-            Kelola posting listing 280 karakter, pencarian buyer dengan balasan terukur, dan kotak
-            masuk DM lewat browser lokal.
-          </p>
-        </div>
-
+    <section aria-label="X" className={styles.page}>
+      <div className={styles.toolbar}>
         <div className={styles.tabs} role="group" aria-label="Bagian X">
           <button type="button" aria-pressed={tab === "publish"} onClick={() => setTab("publish")}>
             <Calendar size={14} aria-hidden="true" />
-            Posting &amp; jadwal
+            Posting
           </button>
           <button type="button" aria-pressed={tab === "search"} onClick={() => setTab("search")}>
             <Search size={14} aria-hidden="true" />
-            Cari buyer &amp; balas
+            Cari Buyer
           </button>
           <button type="button" aria-pressed={tab === "dm"} onClick={() => setTab("dm")}>
             <MessageSquare size={14} aria-hidden="true" />
             DM
           </button>
         </div>
-      </header>
 
-      <div className={styles.accountBar}>
-        <strong>Akun X</strong>
-        {accounts.length === 0 && !loading && (
-          <small className={styles.threadPreview}>Belum ada akun X terdaftar.</small>
-        )}
-        {accounts.map((account) => (
-          <span
-            key={account.id}
-            className={styles.accountChip}
-            data-linked={account.linked || undefined}
-            data-selected={account.id === accountId || undefined}
-          >
-            <button type="button" onClick={() => handleSelectAccount(account.id)}>
-              {account.name}
-            </button>
-            <small>{account.linked ? `@${account.username || "terhubung"}` : "Belum login"}</small>
-            <button
-              type="button"
-              disabled={busy || unavailable}
-              onClick={() =>
-                runAction(
-                  () => api.loginXAccount(account.id),
-                  () => "Browser login X dibuka. Selesaikan login manual lalu tunggu verifikasi.",
-                )
-              }
-            >
-              <LogIn size={12} aria-hidden="true" /> Login
-            </button>
-            <button
-              type="button"
-              className={styles.dangerBtn}
-              disabled={busy || unavailable}
-              onClick={() =>
-                runAction(
-                  () => api.deleteXAccount(account.id),
-                  () => "Akun X dihapus.",
-                )
-              }
-            >
-              <Trash2 size={12} aria-hidden="true" /> Hapus
-            </button>
-          </span>
-        ))}
+        <div className={styles.toolbarRight}>
+          {accounts.length > 0 && (
+            <div className={styles.accountPicker}>
+              <span
+                className={styles.statusDot}
+                data-linked={activeAccount?.linked || undefined}
+                aria-hidden="true"
+              />
+              <select
+                className={styles.accountSelect}
+                aria-label="Pilih akun X"
+                value={accountId}
+                onChange={(event) => handleSelectAccount(event.target.value)}
+              >
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} (
+                    {account.linked ? `@${account.username || "terhubung"}` : "Belum login"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
-        <div className={styles.addAccount}>
-          <input
-            aria-label="Nama akun X baru"
-            placeholder="Nama akun X baru"
-            value={newName}
-            maxLength={100}
-            onChange={(event) => setNewName(event.target.value)}
-          />
-          <button
-            type="button"
-            disabled={busy || !newName.trim()}
-            onClick={async () => {
-              const created = await runAction(
-                () => api.createXAccount({ name: newName.trim() }),
-                () => "Akun X ditambahkan. Login terlebih dahulu sebelum menjalankan otomasi.",
-              );
-              if (created) setNewName("");
-            }}
-          >
-            <Plus size={14} aria-hidden="true" /> Tambah akun
-          </button>
+          {onManageAccounts && (
+            <button type="button" className={styles.manageBtn} onClick={onManageAccounts}>
+              Kelola Akun <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
+
+      {!loading && !hasLinkedAccount && (
+        <div className={styles.emptyAccountBar} role="status">
+          <span>
+            {accounts.length === 0
+              ? "Belum ada akun X terdaftar."
+              : "Belum ada akun X yang terhubung."}
+          </span>
+          {onManageAccounts && (
+            <button type="button" className={styles.primary} onClick={onManageAccounts}>
+              Buka Akun <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
       {notice && (
         <p className={styles.notice} role="status">

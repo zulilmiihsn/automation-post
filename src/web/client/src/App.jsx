@@ -3,11 +3,12 @@ import Layout from "./components/Layout";
 import Accounts from "./pages/Accounts";
 import Workspace from "./pages/Workspace";
 import { applyTheme, getSavedTheme } from "./utils/theme";
+import { useAutomationStatus } from "./hooks/useAutomationStatus";
 
 // Lazy-load heavier pages (code splitting)
 const Analytics = lazy(() => import("./pages/Analytics"));
 const AgentDashboard = lazy(() => import("./pages/AgentDashboard"));
-const ChatDashboard = lazy(() => import("./pages/ChatDashboard"));
+const InboxPage = lazy(() => import("./pages/InboxPage"));
 const ContentBankPage = lazy(() => import("./pages/ContentBankPage"));
 const AffiliatePage = lazy(() => import("./pages/AffiliatePage"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -34,20 +35,24 @@ const TAB_INFO = {
     subtitle: "Link Vault, 4 playbook & antrean",
   },
   workspaces: {
-    title: "Grup",
-    subtitle: "Grup akun & katalog produk",
+    title: "Toko & Brand",
+    subtitle: "Kelola toko, akun & katalog",
   },
   analytics: {
     title: "Hasil",
     subtitle: "Statistik & laporan harian",
   },
   agent: {
-    title: "Kanal & AI",
+    title: "Prospek & Kanal",
     subtitle: "Threads, Instagram, X & Facebook",
   },
+  inbox: {
+    title: "Inbox",
+    subtitle: "Threads, Facebook, Instagram & X",
+  },
   chat: {
-    title: "Inbox FB",
-    subtitle: "Balas Messenger Facebook",
+    title: "Inbox",
+    subtitle: "Threads, Facebook, Instagram & X",
   },
   settings: {
     title: "Pengaturan",
@@ -62,6 +67,7 @@ const TAB_INFO = {
 function App() {
   const [activeTab, setActiveTab] = useState("workspace");
   const [theme, setTheme] = useState(getSavedTheme);
+  const automation = useAutomationStatus();
   const [selectedGroupId, setSelectedGroupId] = useState(() => {
     const saved = localStorage.getItem("autopost_selected_group");
     return saved ? Number(saved) : null;
@@ -196,12 +202,16 @@ function App() {
       case "agent":
         return (
           <AgentDashboard
+            automation={automation}
             onManageAccounts={() => setActiveTab("accounts")}
             onManageProducts={() => setActiveTab("workspace")}
           />
         );
+      case "inbox":
       case "chat":
-        return <ChatDashboard />;
+        return (
+          <InboxPage automation={automation} onManageAccounts={() => setActiveTab("accounts")} />
+        );
       case "settings":
         return <Settings theme={theme} onThemeChange={setTheme} />;
       case "notifications":
@@ -228,11 +238,18 @@ function App() {
       title={tabInfo.title}
       subtitle={tabInfo.subtitle}
       onRefresh={fetchData}
+      groups={data.groups}
+      selectedGroupId={selectedGroupId}
+      onSelectGroup={handleSelectGroup}
+      onManageStores={() => setActiveTab("workspaces")}
+      automation={automation}
     >
       <Suspense fallback={<div className="suspense-fallback">Memuat halaman...</div>}>
         {!loading &&
           !loadError &&
           activeTab !== "agent" &&
+          activeTab !== "inbox" &&
+          activeTab !== "chat" &&
           activeTab !== "content-bank" &&
           activeTab !== "affiliate" &&
           (data.accounts.length === 0 || data.listings.length === 0) && (
