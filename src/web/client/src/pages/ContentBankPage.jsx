@@ -701,7 +701,9 @@ export default function ContentBankPage() {
               onChange={(event) => setStatusFilter(event.target.value)}
               aria-label="Filter status"
             >
-              <option value="">Semua Status</option>
+              <option value="" className={styles.opt_all}>
+                Semua Status
+              </option>
               {STATUS_FILTERS.map((st) => (
                 <option key={st.key} value={st.key} className={styles[`opt_${st.tone}`]}>
                   {st.label}

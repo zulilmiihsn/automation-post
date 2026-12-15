@@ -270,6 +270,10 @@
 }
 
 /* Per-option colors inside the opened dropdown list. */
+.opt_all {
+  color: var(--text);
+}
+
 .opt_muted {
   color: var(--text-muted);
 }
