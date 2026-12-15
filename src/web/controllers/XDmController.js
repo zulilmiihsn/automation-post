@@ -203,7 +203,11 @@ class XDmController {
               for (const item of rows) {
                 const saved = await DataService.addXDmMessage(
                   key,
-                  item.isOutgoing ? "bot" : "human",
+                  item.isOutgoing === true
+                    ? "bot"
+                    : item.isOutgoing === false
+                      ? "human"
+                      : "unknown",
                   item.text,
                   {
                     messageId: item.messageId,
@@ -294,6 +298,9 @@ class XDmController {
             log: dmLogger,
           })) || [];
         const last = before[before.length - 1];
+        if (before.some((item) => !item.directionVerified)) {
+          return { skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir." };
+        }
         if (!last || !last.directionVerified || !last.messageId || last.isOutgoing) {
           return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
         }
@@ -312,6 +319,7 @@ class XDmController {
               const current =
                 (await readXDmMessages(page, { threadUrl, username: counterpart })) || [];
               const latest = current[current.length - 1];
+              if (current.some((item) => !item.directionVerified)) return false;
               if (!latest || latest.messageId !== last.messageId || latest.text !== last.text) {
                 return false;
               }
@@ -384,6 +392,13 @@ class XDmController {
     if (!candidates.length) {
       return res.json({ success: true, handled: 0, uncertain: false });
     }
+    // Re-check after the await above: a queue run may have started while
+    // candidates were loading. Acquire only when still idle.
+    if (QueueService.isAnyRunning()) {
+      return res
+        .status(409)
+        .json({ error: "Ada otomasi yang sedang berjalan. Tunggu sampai selesai." });
+    }
     if (!tryAcquireDmOperation()) {
       return res
         .status(409)
@@ -392,7 +407,8 @@ class XDmController {
 
     let handled = 0;
     let uncertain = false;
-    const sessions = new Map();
+    let session = null;
+    let sessionAccountId = null;
 
     try {
       for (const thread of candidates) {
@@ -408,14 +424,14 @@ class XDmController {
             continue;
           }
           attemptAccountId = account.id;
-          let session = sessions.get(account.id);
-          if (!session) {
+          if (sessionAccountId !== account.id) {
+            if (session?.browser) await session.browser.close().catch(() => {});
             session = await openXSession({
               profileDir: account.profile,
               accountName: account.name,
               retryLogin: false,
             });
-            sessions.set(account.id, session);
+            sessionAccountId = account.id;
           }
 
           const page = session.page;
@@ -455,7 +471,7 @@ class XDmController {
             for (const item of rows) {
               const saved = await DataService.addXDmMessage(
                 thread.key,
-                item.isOutgoing ? "bot" : "human",
+                item.isOutgoing === true ? "bot" : item.isOutgoing === false ? "human" : "unknown",
                 item.text,
                 {
                   messageId: item.messageId,
@@ -472,6 +488,10 @@ class XDmController {
             safeTouchXDmFollowupSkip(thread.key);
             continue;
           }
+          if (rows.some((item) => !item.directionVerified)) {
+            safeTouchXDmFollowupSkip(thread.key);
+            continue;
+          }
 
           const previousHash = hashText(`followup\0${last.messageId}\0${last.text}`);
           attemptHash = previousHash;
@@ -480,7 +500,9 @@ class XDmController {
           try {
             draft = await generateReply({
               buyerMessage: last.text,
-              history: rows.slice(-5).map((row) => row.text),
+              history: rows
+                .slice(-5)
+                .map((row) => ({ text: row.text, isOutgoing: row.isOutgoing })),
               followup: true,
               username: counterpart,
             });
@@ -504,6 +526,7 @@ class XDmController {
                   requireBottom: true,
                 })) || [];
               const latest = current[current.length - 1];
+              if (current.some((item) => !item.directionVerified)) return false;
               if (!latest || latest.messageId !== last.messageId) return false;
               return Boolean(await DataService.reserveXDm(account.id, threadUrl, previousHash));
             },
@@ -557,10 +580,8 @@ class XDmController {
         uncertain,
       });
     } finally {
-      for (const session of sessions.values()) {
-        if (session?.browser) {
-          await session.browser.close().catch(() => {});
-        }
+      if (session?.browser) {
+        await session.browser.close().catch(() => {});
       }
       releaseDmOperation();
     }

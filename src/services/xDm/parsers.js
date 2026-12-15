@@ -17,12 +17,15 @@ function logInfo(log, message) {
 /**
  * Strictly fail-closed DM message direction classifier.
  * Only explicit horizontal alignment evidence verifies direction.
- * @param {{justify?: string} | null | undefined} raw
+ * @param {{justify?: string, text?: string} | null | undefined} raw
  */
 function classifyXDmMessage(raw) {
+  // Media-only rows carry no text evidence; alignment alone must not
+  // verify them as incoming/outgoing text messages.
+  if (raw?.text === "[media]") return { isOutgoing: null, directionVerified: false };
   if (raw?.justify === "flex-end") return { isOutgoing: true, directionVerified: true };
   if (raw?.justify === "flex-start") return { isOutgoing: false, directionVerified: true };
-  return { isOutgoing: false, directionVerified: false };
+  return { isOutgoing: null, directionVerified: false };
 }
 
 function buildMessageId(threadUrl, row, occurrence, direction) {

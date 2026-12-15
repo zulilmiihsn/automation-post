@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const DataService = require("../services/dataService");
+const QueueService = require("../services/queueService");
 const FacebookBot = require("../../core/bot");
 const ChatReplyService = require("../../services/chatReplyService");
 const ChatAgentPlanner = require("../../services/chatAgentPlanner");
@@ -43,17 +44,22 @@ const busyAccounts = new Set();
 
 async function withAccountLock(accountId, fn) {
   const key = String(accountId);
-  if (busyAccounts.has(key)) {
+  if (
+    busyAccounts.has(key) ||
+    (typeof QueueService.isAnyRunning === "function" && QueueService.isAnyRunning())
+  ) {
     /** @type {Error & { code?: string }} */
     const err = new Error("Akun sibuk, tunggu aksi berjalan selesai.");
     err.code = "ACCOUNT_BUSY";
     throw err;
   }
   busyAccounts.add(key);
+  if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(true);
   try {
     return await fn();
   } finally {
     busyAccounts.delete(key);
+    if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
   }
 }
 
@@ -171,7 +177,16 @@ class ChatController {
             const hash = createHash("sha256").update(`manual\0${clean}`).digest("hex");
             await sendTextToThread(bot.page, null, clean, {
               threadUrl: target,
-              beforeSubmit: () => DataService.reserveChatReply(account.id, target, hash),
+              beforeSubmit: async () => {
+                const current = await readChatBubbles(
+                  bot.page,
+                  { buyerFirst: thread.buyer || "" },
+                  target,
+                );
+                if (!current.length || current.some((b) => !b.sys && !b.directionVerified))
+                  return false;
+                return DataService.reserveChatReply(account.id, target, hash);
+              },
               onSubmitted: () =>
                 DataService.updateChatReplyAttempt(account.id, target, hash, "submitted"),
             });
@@ -227,7 +242,6 @@ class ChatController {
             bot.page,
             {
               buyerFirst: thread.buyer || "",
-              myName: account.fbName,
             },
             thread.href,
           );

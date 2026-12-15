@@ -285,7 +285,7 @@ test("nama depan mirip, awalan Anda, dan posisi bubble tidak membuktikan identit
     });
     expect(messages.map((m) => ({ out: m.out, verified: m.directionVerified }))).toEqual([
       { out: null, verified: false },
-      { out: true, verified: true },
+      { out: null, verified: false },
       { out: null, verified: false },
       { out: true, verified: true },
       { out: false, verified: true },
@@ -297,8 +297,8 @@ test("nama depan mirip, awalan Anda, dan posisi bubble tidak membuktikan identit
       myName: "Rayyan Isan",
     });
     expect(shared.find((m) => m.text === "Pesan 4")).toMatchObject({
-      out: null,
-      directionVerified: false,
+      out: false,
+      directionVerified: true,
     });
   } finally {
     await browser.close();
@@ -445,7 +445,7 @@ test("arah pesan tanpa bukti nama tidak dianggap berasal dari kita", async () =>
       .mockResolvedValue([{ text: "Pesan", out: true, sys: false, directionVerified: false }]),
   };
   const service = new ChatService(page, "Akun Sendiri");
-  await expect(service._readHistory("Pembeli", "", page.url())).resolves.toEqual([
+  await expect(service._readHistory("Pembeli", page.url())).resolves.toEqual([
     { text: "Pesan", messageId: null, isOutgoing: null },
   ]);
 });

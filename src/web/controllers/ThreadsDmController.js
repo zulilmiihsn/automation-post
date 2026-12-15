@@ -266,6 +266,10 @@ class ThreadsDmController {
             log: dmLogger,
           });
           const last = before[before.length - 1];
+          if (before.some((item) => !item.directionVerified))
+            return {
+              skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir.",
+            };
           if (!last || !last.directionVerified || !last.messageId || last.isOutgoing)
             return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
           const incomingHash = hashText(`${last.messageId}\0${last.text}`);
@@ -366,6 +370,10 @@ class ThreadsDmController {
           log: dmLogger,
         });
         const last = before[before.length - 1];
+        if (before.some((item) => !item.directionVerified))
+          return {
+            skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir.",
+          };
         if (last && (last.isOutgoing || !last.directionVerified) && last.text === text)
           return { skipped: "Pesan yang sama sudah terverifikasi terkirim pada percakapan ini." };
         const isReplyingToVerifiedIncoming = Boolean(
@@ -401,6 +409,9 @@ class ThreadsDmController {
               }
               const current = await readThreadsDmMessages(page, { username });
               const latest = current[current.length - 1];
+              if (current.some((item) => !item.directionVerified)) {
+                return false;
+              }
               if (
                 latest &&
                 (latest.isOutgoing || !latest.directionVerified) &&
@@ -526,7 +537,8 @@ class ThreadsDmController {
         .json({ error: "Ada otomasi yang sedang berjalan. Tunggu sampai selesai." });
     let handled = 0;
     let uncertain = false;
-    const sessions = new Map();
+    let session = null;
+    let sessionAccountId = null;
     try {
       for (const thread of candidates) {
         if (handled >= 3) break;
@@ -540,14 +552,14 @@ class ThreadsDmController {
             continue;
           }
           attemptAccountId = account.id;
-          let session = sessions.get(account.id);
-          if (!session) {
+          if (sessionAccountId !== account.id) {
+            if (session?.browser) await session.browser.close().catch(() => {});
             session = await openThreadsSession({
               profileDir: account.profile,
               accountName: account.name,
               retryLogin: false,
             });
-            sessions.set(account.id, session);
+            sessionAccountId = account.id;
           }
           const page = session.page;
           const threadUrl = normalizeThreadsDmThreadUrl(thread.href);
@@ -583,7 +595,7 @@ class ThreadsDmController {
             for (const item of rows) {
               const saved = DataService.addThreadsDmMessage(
                 thread.key,
-                item.isOutgoing ? "bot" : "human",
+                item.isOutgoing === true ? "bot" : item.isOutgoing === false ? "human" : "unknown",
                 item.text,
                 { messageId: item.messageId, directionVerified: item.directionVerified },
               );
@@ -596,13 +608,19 @@ class ThreadsDmController {
             safeTouchThreadsDmFollowupSkip(thread.key);
             continue;
           }
+          if (rows.some((item) => !item.directionVerified)) {
+            safeTouchThreadsDmFollowupSkip(thread.key);
+            continue;
+          }
           const previousHash = hashText(`followup\0${last.messageId}\0${last.text}`);
           attemptHash = previousHash;
           let draft;
           try {
             draft = await generateReply({
               buyerMessage: last.text,
-              history: rows.slice(-5).map((row) => row.text),
+              history: rows
+                .slice(-5)
+                .map((row) => ({ text: row.text, isOutgoing: row.isOutgoing })),
               followup: true,
               username: counterpart,
             });
@@ -622,6 +640,7 @@ class ThreadsDmController {
                 requireBottom: true,
               });
               const latest = current[current.length - 1];
+              if (current.some((item) => !item.directionVerified)) return false;
               if (!latest || latest.messageId !== last.messageId) return false;
               return DataService.reserveThreadsDm(account.id, threadUrl, previousHash);
             },
@@ -681,7 +700,7 @@ class ThreadsDmController {
         uncertain,
       });
     } finally {
-      for (const session of sessions.values()) await session.browser.close().catch(() => {});
+      if (session?.browser) await session.browser.close().catch(() => {});
       releaseDmOperation();
     }
   }

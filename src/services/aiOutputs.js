@@ -155,7 +155,7 @@ function parsePriceSuggestion(content) {
     if (!isScalar(raw)) {
       throw new Error(`AI price response has invalid ${key}`);
     }
-    const price = Number(normalizeListingPrice(raw, "Kendaraan"));
+    const price = Number(normalizeListingPrice(raw));
     if (!Number.isSafeInteger(price) || price <= 0)
       throw new Error(`AI price response has invalid ${key}`);
     return price;

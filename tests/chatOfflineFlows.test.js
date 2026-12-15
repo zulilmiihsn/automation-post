@@ -124,7 +124,7 @@ test.each([undefined, "Nama Facebook"])(
     expect(result.threads[0].status).toBe("submitted");
     const reads = f.page.evaluate.mock.calls.filter(([fn]) => fn === Thread.BUBBLES_JS);
     expect(reads.length).toBeGreaterThan(1);
-    for (const [, args] of reads) expect(args.myName || "").toBe(fbName || "");
+    for (const [, args] of reads) expect(args.myName).toBeUndefined();
   },
 );
 

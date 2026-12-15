@@ -9,8 +9,13 @@ describe("AI listing formatters", () => {
     ["18,5 jt", "18500000"],
     ["Rp 18,000,000", "18000000"],
     ["12.500.000", "12500000"],
-    ["18", "18000000"],
-  ])("normalizes vehicle price %s", (input, expected) => {
+    ["150.000", "150000"],
+    ["25 rb", "25000"],
+    ["850000", "850000"],
+    ["18", "18"],
+    ["18.5", ""],
+    ["abc", ""],
+  ])("normalizes price %s strictly", (input, expected) => {
     expect(normalizeListingPrice(input)).toBe(expected);
   });
 

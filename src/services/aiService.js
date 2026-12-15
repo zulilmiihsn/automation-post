@@ -102,7 +102,7 @@ class AIService {
 
       // Normalize price to full rupiah
       if (parsed?.mapping?.price) {
-        parsed.mapping.price = normalizeListingPrice(parsed.mapping.price, parsed.mapping.category);
+        parsed.mapping.price = normalizeListingPrice(parsed.mapping.price);
       }
 
       // Sanitize description natural price
@@ -249,12 +249,12 @@ class AIService {
 
       // Normalize price to full rupiah
       if (parsed.price) {
-        parsed.price = normalizeListingPrice(parsed.price, parsed.category);
+        parsed.price = normalizeListingPrice(parsed.price);
       }
 
       // Sanitize description natural price
       if (parsed.description) {
-        parsed.description = sanitizeListingDescription(parsed.description, parsed.category);
+        parsed.description = sanitizeListingDescription(parsed.description);
       }
 
       return parsed;

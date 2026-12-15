@@ -127,7 +127,7 @@ async function collectThreadRows(page, target = MAX_THREADS_PER_SYNC, options = 
   return [...rows.values()].slice(0, limit);
 }
 
-const BUBBLES_JS = ({ buyerFirst, myName }) => {
+const BUBBLES_JS = ({ buyerFirst }) => {
   const roots = [...document.querySelectorAll('[role="main"] [role="log"]')].filter(
     (log) => log.getClientRects().length > 0,
   );
@@ -153,7 +153,7 @@ const BUBBLES_JS = ({ buyerFirst, myName }) => {
     const messageElement = idsByArticle.get(article);
     let t = messageElement?.innerText.trim() ?? "";
     const label = messageElement?.getAttribute("aria-label") ?? "";
-    const fields = /^Pukul\s+([^,\n]+),\s*([^:\n]*):/i.exec(label);
+    const fields = /^(?:Pukul|At)\s+([^,\n]+),\s*([^:\n]*):/i.exec(label);
     const named = fields?.[2].trim() ?? "";
     const sentAt = fields?.[1].trim().slice(0, 40) ?? "";
     // Never silently drop a short, long or non-text latest message and then
@@ -170,11 +170,11 @@ const BUBBLES_JS = ({ buyerFirst, myName }) => {
         .toLowerCase();
     const author = normalizeName(named);
     const buyer = normalizeName(buyerFirst);
-    const self = normalizeName(myName);
+    // Identity comes only from the observed per-message label: the exact
+    // counterpart name (incoming) or Anda/You (outgoing). A local account
+    // name is never used to claim authorship.
     const buyerMatch = Boolean(author && buyer && author === buyer);
-    const selfMatch = Boolean(
-      author && (author === "anda" || author === "you" || (self && author === self)),
-    );
+    const selfMatch = Boolean(author && (author === "anda" || author === "you"));
     const messageId = messageElement?.getAttribute("data-message-id") || null;
     const directionVerified = Boolean(messageId && hasText && buyerMatch !== selfMatch);
     out.push({

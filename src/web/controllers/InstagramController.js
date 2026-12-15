@@ -48,17 +48,38 @@ function normalizeSchedulesDate(time) {
   return new Date(time).toISOString().replace("T", " ").slice(0, 19);
 }
 
+let instagramOperationBusy = false;
+
+function tryAcquireInstagramOperation() {
+  if (instagramOperationBusy) return false;
+  instagramOperationBusy = true;
+  if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(true);
+  return true;
+}
+
+function releaseInstagramOperation() {
+  instagramOperationBusy = false;
+  if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
+}
+
 async function withSession(account, fn) {
   if (!account || !account.linked) throw new Error("Akun Instagram belum login.");
-  const session = await openInstagramSession({
-    profileDir: account.profile,
-    accountName: account.name,
-  });
+  if (!tryAcquireInstagramOperation()) {
+    throw Object.assign(new Error("Ada operasi Instagram lain yang sedang berjalan."), {
+      code: "INSTAGRAM_BUSY",
+    });
+  }
+  let session = null;
   try {
+    session = await openInstagramSession({
+      profileDir: account.profile,
+      accountName: account.name,
+    });
     if (!(await isInstagramLoggedIn(session.page))) throw new Error("Sesi Instagram tidak valid.");
     return await fn(session.page, await getInstagramUsername(session.page, logger));
   } finally {
-    if (session.browser) await session.browser.close().catch(() => {});
+    if (session?.browser) await session.browser.close().catch(() => {});
+    releaseInstagramOperation();
   }
 }
 
@@ -216,7 +237,7 @@ class InstagramController {
             for (const item of rows) {
               const saved = DataService.addInstagramMessage(
                 key,
-                item.isOutgoing ? "bot" : "human",
+                item.isOutgoing === true ? "bot" : item.isOutgoing === false ? "human" : "unknown",
                 item.text,
                 {
                   messageId: item.messageId,
@@ -249,9 +270,13 @@ class InstagramController {
       const result = await withSession(account, async (page, username) => {
         const before = await readInstagramThread(page, { threadUrl, username, log: logger });
         const last = before[before.length - 1];
+        if (before.some((item) => !item.directionVerified))
+          return {
+            skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir.",
+          };
         if (!last || !last.directionVerified || !last.messageId || last.isOutgoing)
           return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
-        const incomingHash = hashText(last.text);
+        const incomingHash = hashText(`${last.messageId}\0${last.text}`);
         const threadId = new URL(threadUrl).pathname.split("/").filter(Boolean).pop();
         const key = DataService.upsertInstagramThread({
           accountId: account.id,
@@ -264,6 +289,7 @@ class InstagramController {
           beforeSubmit: async () => {
             const current = await readInstagramThread(page, { threadUrl, username, log: logger });
             const latest = current[current.length - 1];
+            if (current.some((item) => !item.directionVerified)) return false;
             if (!latest || latest.messageId !== last.messageId || latest.text !== last.text)
               return false;
             return DataService.reserveInstagramDm(account.id, threadUrl, incomingHash);
@@ -287,22 +313,24 @@ class InstagramController {
     if (QueueService.isAnyRunning()) return busy(res);
     const candidates = DataService.getInstagramFollowupCandidates();
     if (!candidates.length) return res.json({ success: true, handled: 0 });
+    if (!tryAcquireInstagramOperation()) return busy(res);
     let handled = 0;
     let uncertain = false;
-    const sessions = new Map();
+    let session = null;
+    let sessionAccountId = null;
     try {
       for (const thread of candidates) {
         const account = DataService.getInstagramAccount(thread.account_id);
         if (!account || !account.linked) continue;
-        let session = sessions.get(account.id);
-        if (!session) {
+        if (sessionAccountId !== account.id) {
+          if (session?.browser) await session.browser.close().catch(() => {});
           session = await openInstagramSession({
             profileDir: account.profile,
             accountName: account.name,
           });
           if (!(await isInstagramLoggedIn(session.page)))
             throw new Error("Sesi Instagram tidak valid.");
-          sessions.set(account.id, session);
+          sessionAccountId = account.id;
         }
         const threadUrl = normalizeInstagramThreadUrl(thread.href);
         if (!threadUrl) continue;
@@ -314,10 +342,11 @@ class InstagramController {
         });
         const last = rows[rows.length - 1];
         if (!last || !last.directionVerified || !last.isOutgoing || !last.messageId) continue;
+        if (rows.some((item) => !item.directionVerified)) continue;
         const previousHash = hashText(`followup\0${last.text}`);
         const draft = await generateReply({
           buyerMessage: last.text,
-          history: rows.slice(-5).map((row) => row.text),
+          history: rows.slice(-5).map((row) => ({ text: row.text, isOutgoing: row.isOutgoing })),
           followup: true,
           username,
         });
@@ -332,6 +361,7 @@ class InstagramController {
               log: logger,
             });
             const latest = current[current.length - 1];
+            if (current.some((item) => !item.directionVerified)) return false;
             if (!latest || latest.messageId !== last.messageId) return false;
             return DataService.reserveInstagramDm(account.id, threadUrl, previousHash);
           },
@@ -350,7 +380,8 @@ class InstagramController {
         .status(409)
         .json({ error: error.message || "Follow-up Instagram terhenti.", handled });
     } finally {
-      for (const session of sessions.values()) await session.browser.close().catch(() => {});
+      if (session?.browser) await session.browser.close().catch(() => {});
+      releaseInstagramOperation();
     }
   }
 }

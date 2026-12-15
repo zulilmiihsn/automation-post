@@ -147,15 +147,19 @@ describe("X DM parsers and DOM scripts", () => {
       directionVerified: true,
     });
     expect(classifyXDmMessage({ justify: "unknown" })).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
+      directionVerified: false,
+    });
+    expect(classifyXDmMessage({ justify: "flex-start", text: "[media]" })).toEqual({
+      isOutgoing: null,
       directionVerified: false,
     });
     expect(classifyXDmMessage({ justify: "center" })).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
     expect(classifyXDmMessage(null)).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
   });

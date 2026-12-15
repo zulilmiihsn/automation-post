@@ -383,32 +383,35 @@ async function sendXDmText(
     }
     logInfo(log, `[FLOW] DM X: ${message.length} char terverifikasi di composer`);
 
-    // Trigger submit ONCE: prefer unique enabled send button, otherwise Enter. Never retry.
+    // Single submit path: one unique enabled send button. No Enter
+    // fallback — if the button is missing, ambiguous, or disabled, fail
+    // closed before any submit is triggered. Never retry.
     const sendButtonLocator =
       typeof page.locator === "function" ? page.locator(DM_SEND_BUTTON_SELECTOR) : null;
     const sendButtonCount =
       sendButtonLocator && typeof sendButtonLocator.count === "function"
         ? await sendButtonLocator.count()
         : 0;
-    let clickedSendButton = false;
-    if (sendButtonCount === 1) {
-      const btn = sendButtonLocator.first();
-      const ariaDisabled =
-        typeof btn.getAttribute === "function"
-          ? await btn.getAttribute("aria-disabled").catch(() => null)
-          : null;
-      const disabled =
-        typeof btn.isDisabled === "function" ? await btn.isDisabled().catch(() => false) : false;
-      if (!disabled && ariaDisabled !== "true") {
-        await btn.click();
-        clickedSendButton = true;
-        logInfo(log, "[FLOW] DM X: tombol kirim diklik, menunggu composer kosong");
-      }
+    if (sendButtonCount !== 1) {
+      throw createCodedError(
+        "X_DM_SEND_BUTTON_AMBIGUOUS",
+        "Tombol kirim DM X tidak ditemukan atau tidak unik.",
+      );
     }
-    if (!clickedSendButton) {
-      await page.keyboard.press("Enter");
-      logInfo(log, "[FLOW] DM X: Enter dikirim, menunggu composer kosong");
+    const sendButton = sendButtonLocator.first();
+    const ariaDisabled =
+      typeof sendButton.getAttribute === "function"
+        ? await sendButton.getAttribute("aria-disabled").catch(() => null)
+        : null;
+    const disabled =
+      typeof sendButton.isDisabled === "function"
+        ? await sendButton.isDisabled().catch(() => false)
+        : false;
+    if (disabled || ariaDisabled === "true") {
+      throw createCodedError("X_DM_SEND_BUTTON_DISABLED", "Tombol kirim DM X nonaktif.");
     }
+    await sendButton.click();
+    logInfo(log, "[FLOW] DM X: tombol kirim diklik, menunggu composer kosong");
 
     if (typeof page.waitForFunction === "function") {
       await page.waitForFunction(() => {

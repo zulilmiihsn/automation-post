@@ -267,6 +267,20 @@ async function collectProfilePostLinks(
     nodes.map((node) => node.getAttribute("href")).filter(Boolean),
   );
   const links = hrefs.map((href) => normalizeInstagramPostUrl(href, username)).filter(Boolean);
+  if (links.length === 0) {
+    // Zero links is only trusted when the rendered profile itself proves an
+    // empty account. A slow/unrendered profile must fail, never pose as an
+    // empty baseline.
+    const emptyEvidence = await page.evaluate(() => {
+      const text = document.body ? document.body.innerText || "" : "";
+      return /no posts yet|belum ada (postingan|kiriman)|0\s*(posts?|postingan|kiriman)\b/i.test(
+        text,
+      );
+    });
+    if (!emptyEvidence) {
+      throw new Error("Profil Instagram tidak terbaca; baseline kosong tidak dipercaya.");
+    }
+  }
   logInfo(log, `[FLOW] ${label}: ${links.length} permalink terbaca`);
   return links;
 }
@@ -372,49 +386,62 @@ async function publishInstagramPost(page, { caption, imagePath, username, log = 
     throw new Error("Caption tidak sesuai setelah diketik; submit dibatalkan.");
   logInfo(log, "[FLOW] composer: caption terverifikasi di textarea");
 
-  await clickExact(page, SELECTORS.share, { log, step: "composer Share" });
-  logInfo(log, "[FLOW] composer: Share diklik, menunggu permalink dengan caption yang sesuai");
+  // From this point the submit may have happened. Any failure after the
+  // Share click is unverified, never a retryable "failed".
+  let submitTriggered = false;
+  try {
+    submitTriggered = true;
+    await clickExact(page, SELECTORS.share, { log, step: "composer Share" });
+    logInfo(log, "[FLOW] composer: Share diklik, menunggu permalink dengan caption yang sesuai");
 
-  const deadline = Date.now() + PROFILE_TIMEOUT_MS;
-  let postUrl = null;
-  let poll = 0;
-  while (Date.now() < deadline && !postUrl) {
-    await page.waitForTimeout(3000);
-    poll += 1;
-    // A failed read only retries; it can never prove a new permalink.
-    const links = await collectProfilePostLinks(page, username, {
-      log,
-      label: `verifikasi #${poll}`,
-      timeoutMs: Math.max(1, deadline - Date.now()),
-    }).catch(() => []);
-    for (const link of new Set(links)) {
-      if (baseline.includes(link)) continue;
-      const timeout = Math.min(8000, deadline - Date.now());
-      if (timeout <= 0) break;
-      if (!(await matchesPublishedCaption(page, link, username, text, timeout))) continue;
-      if (postUrl) {
-        logInfo(log, "[FLOW] publish selesai: unverified (lebih dari satu caption cocok)");
-        return {
-          status: "unverified",
-          reason: "Lebih dari satu permalink baru memiliki caption yang sama.",
-        };
+    const deadline = Date.now() + PROFILE_TIMEOUT_MS;
+    let postUrl = null;
+    let poll = 0;
+    while (Date.now() < deadline && !postUrl) {
+      await page.waitForTimeout(3000);
+      poll += 1;
+      // A failed read only retries; it can never prove a new permalink.
+      const links = await collectProfilePostLinks(page, username, {
+        log,
+        label: `verifikasi #${poll}`,
+        timeoutMs: Math.max(1, deadline - Date.now()),
+      }).catch(() => []);
+      for (const link of new Set(links)) {
+        if (baseline.includes(link)) continue;
+        const timeout = Math.min(8000, deadline - Date.now());
+        if (timeout <= 0) break;
+        if (!(await matchesPublishedCaption(page, link, username, text, timeout))) continue;
+        if (postUrl) {
+          logInfo(log, "[FLOW] publish selesai: unverified (lebih dari satu caption cocok)");
+          return {
+            status: "unverified",
+            reason: "Lebih dari satu permalink baru memiliki caption yang sama.",
+          };
+        }
+        postUrl = link;
       }
-      postUrl = link;
+      logInfo(
+        log,
+        `[FLOW] verifikasi #${poll}: ${links.length} link, caption cocok=${postUrl ? "ya" : "belum"}`,
+      );
     }
-    logInfo(
-      log,
-      `[FLOW] verifikasi #${poll}: ${links.length} link, caption cocok=${postUrl ? "ya" : "belum"}`,
-    );
-  }
-  if (!postUrl) {
-    logInfo(log, "[FLOW] publish selesai: unverified (tidak ada permalink baru yang cocok)");
+    if (!postUrl) {
+      logInfo(log, "[FLOW] publish selesai: unverified (tidak ada permalink baru yang cocok)");
+      return {
+        status: "unverified",
+        reason: "Share diklik tetapi permalink baru dengan caption yang sesuai belum ditemukan.",
+      };
+    }
+    logInfo(log, `[FLOW] publish selesai: published ${postUrl}`);
+    return { status: "published", postUrl };
+  } catch (error) {
+    if (!submitTriggered) throw error;
+    logInfo(log, "[FLOW] publish selesai: unverified (submit mungkin terjadi, verifikasi gagal)");
     return {
       status: "unverified",
-      reason: "Share diklik tetapi permalink baru dengan caption yang sesuai belum ditemukan.",
+      reason: `Share mungkin terkirim tetapi verifikasi gagal: ${error.message || String(error)}`,
     };
   }
-  logInfo(log, `[FLOW] publish selesai: published ${postUrl}`);
-  return { status: "published", postUrl };
 }
 
 function parseCount(text) {

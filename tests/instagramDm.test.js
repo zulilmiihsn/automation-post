@@ -54,15 +54,15 @@ describe("Instagram DM guarded submit", () => {
       directionVerified: true,
     });
     expect(classifyInstagramMessage({ side: "in" }, "shop")).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
     expect(classifyInstagramMessage({ side: "out" }, "shop")).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
     expect(classifyInstagramMessage({}, "shop")).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
   });

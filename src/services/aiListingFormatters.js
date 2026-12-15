@@ -1,33 +1,31 @@
-function normalizeListingPrice(price, category = "Kendaraan") {
+// Strict price parsing: one path, no magnitude guessing. Accepted forms:
+// explicit unit (jt/juta/rb/ribu), Indonesian thousand-grouped integer
+// ("12.500.000", "150.000"), or plain digits. Anything else is rejected
+// ("") so callers fail closed instead of publishing a guessed price.
+function normalizeListingPrice(price) {
   if (!price && price !== 0) return "";
-  let value = String(price).trim().toLowerCase();
-  value = value.replace(/rp\.?/g, "").trim();
-  value = value.replace(/(\d+),(\d+)/g, "$1.$2");
+  const value = String(price).trim().toLowerCase().replace(/rp\.?/g, "").trim();
 
-  if (value.includes("jt") || value.includes("juta")) {
-    const match = value.match(/([\d.]+)\s*(jt|juta)/);
-    if (match) {
-      const amount = Number.parseFloat(match[1]);
-      if (Number.isFinite(amount)) return String(Math.round(amount * 1_000_000));
-    }
+  const unitMatch = value.match(/^([\d.,]+)\s*(jt|juta|rb|ribu)$/);
+  if (unitMatch) {
+    const parsed = unitMatch[1].replace(/,(\d{1,2})$/, ".$1");
+    const amount = Number.parseFloat(parsed);
+    if (!Number.isFinite(amount) || amount <= 0) return "";
+    const multiplier = unitMatch[2] === "jt" || unitMatch[2] === "juta" ? 1_000_000 : 1_000;
+    return String(Math.round(amount * multiplier));
   }
 
-  if (/^\d+\.\d+$/.test(value)) {
-    const amount = Number.parseFloat(value);
-    if (Number.isFinite(amount) && amount < 1000) return String(Math.round(amount * 1_000_000));
+  if (/^\d{1,3}([.,]\d{3})+$/.test(value)) {
+    const amount = Number.parseInt(value.replace(/[.,]/g, ""), 10);
+    return Number.isSafeInteger(amount) && amount > 0 ? String(amount) : "";
   }
 
-  const digits = value.replace(/[^0-9]/g, "");
-  const amount = Number.parseInt(digits, 10);
-  if (!Number.isSafeInteger(amount) || amount === 0) return "";
-
-  if (category === "Kendaraan" || !category) {
-    if (amount < 100) return String(amount * 1_000_000);
-    if (amount < 1000) return String(amount * 100_000);
-    if (amount < 10000) return String(amount * 10_000);
+  if (/^\d+$/.test(value)) {
+    const amount = Number.parseInt(value, 10);
+    return Number.isSafeInteger(amount) && amount > 0 ? String(amount) : "";
   }
 
-  return String(amount);
+  return "";
 }
 
 function formatPriceNatural(price) {
@@ -45,16 +43,17 @@ function formatPriceNatural(price) {
   return `Rp ${amount.toLocaleString("id-ID")}`;
 }
 
-function sanitizeListingDescription(description, category = "Kendaraan") {
+function sanitizeListingDescription(description) {
   if (!description) return "";
   const pricePattern =
-    /Harga\s+(?:Rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{6,9}|\d+(?:[.,]\d+)?(?:\s*(?:jt|juta))?)/gi;
+    /Harga\s+(?:Rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?(?:\s*(?:jt|juta|rb|ribu))?)/gi;
   return String(description).replace(pricePattern, (match, rawPrice) => {
+    const hasUnit = /\b(?:jt|juta|rb|ribu)\b/i.test(rawPrice);
+    const grouped = /^\d{1,3}([.,]\d{3})+$/.test(rawPrice.trim());
     const digits = rawPrice.replace(/[^0-9]/g, "");
-    const hasMillionUnit = /\b(?:jt|juta)\b/i.test(rawPrice);
-    if (category !== "Kendaraan" && !hasMillionUnit && digits.length < 6) return match;
+    if (!hasUnit && !grouped && digits.length < 6) return match;
 
-    const normalized = normalizeListingPrice(rawPrice, category);
+    const normalized = normalizeListingPrice(rawPrice);
     return normalized ? `Harga ${formatPriceNatural(normalized)}` : match;
   });
 }

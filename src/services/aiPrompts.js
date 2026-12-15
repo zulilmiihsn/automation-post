@@ -91,7 +91,10 @@ function buildChatPrompt(
   const talk = (Array.isArray(history) ? history : [])
     .filter((m) => m && m.text)
     .slice(-8)
-    .map((m) => `${m.isOutgoing ? "KITA" : "PEMBELI"}: ${String(m.text).slice(0, 200)}`)
+    .map(
+      (m) =>
+        `${m.isOutgoing === true ? "KITA" : m.isOutgoing === false ? "PEMBELI" : "TIDAK PASTI"}: ${String(m.text).slice(0, 200)}`,
+    )
     .join("\n");
   const mem = String(memory || "").slice(0, 300);
 

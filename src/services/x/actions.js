@@ -333,24 +333,18 @@ async function replyToXPost(
     }
     logInfo(log, `[FLOW] X reply: ${message.length} char terverifikasi di composer`);
 
+    // Single submit path for replies: the inline reply button only.
     const inlineLocator = page.locator(SELECTORS.tweetButtonInline);
-    const primaryLocator = page.locator(SELECTORS.tweetButton);
     const inlineCount =
       typeof inlineLocator?.count === "function" ? await inlineLocator.count() : 0;
-    const primaryCount =
-      typeof primaryLocator?.count === "function" ? await primaryLocator.count() : 0;
 
-    let submitButton = null;
-    if (inlineCount === 1) {
-      submitButton = inlineLocator.first();
-    } else if (inlineCount === 0 && primaryCount === 1) {
-      submitButton = primaryLocator.first();
-    } else {
+    if (inlineCount !== 1) {
       throw createCodedError(
         "X_SUBMIT_BUTTON_AMBIGUOUS",
         "Tombol kirim balasan X tidak ditemukan atau tidak unik.",
       );
     }
+    const submitButton = inlineLocator.first();
 
     if (await isButtonDisabled(submitButton)) {
       throw createCodedError("X_SUBMIT_BUTTON_DISABLED", "Tombol kirim balasan X nonaktif.");

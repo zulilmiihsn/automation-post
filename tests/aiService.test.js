@@ -64,7 +64,7 @@ describe("AI listing field generation", () => {
         mapping: {
           category: "Kendaraan",
           title: "[READY] Honda Beat 2020",
-          price: "12,5",
+          price: "12,5 jt",
           tags: twentyTags,
           condition: "Bekas - Baik",
           attributes: {},

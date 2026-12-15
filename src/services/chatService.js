@@ -177,7 +177,6 @@ class ChatService {
             this.page,
             {
               buyerFirst: row.buyer,
-              myName: fbName,
             },
             threadUrl,
           );
@@ -195,6 +194,12 @@ class ChatService {
               shouldReply: false,
               reason: "Riwayat pesan tidak terbaca; balasan dibatalkan agar tidak menebak.",
               messages: [],
+            };
+          } else if (messages.some((m) => m.isOutgoing === null)) {
+            decision = {
+              shouldReply: false,
+              reason: "Ada pesan yang pengirimnya tidak dapat dipastikan; balasan diblokir.",
+              messages,
             };
           } else {
             const lastMsg = messages[messages.length - 1];
@@ -278,7 +283,7 @@ class ChatService {
             await sendTextToThread(this.page, this.engine, finalReply, {
               threadUrl,
               beforeEnter: async () => {
-                const history = await this._readHistory(row.buyer, fbName, threadUrl);
+                const history = await this._readHistory(row.buyer, threadUrl);
                 const latest = history[history.length - 1];
                 if (
                   !latest ||
@@ -376,7 +381,7 @@ class ChatService {
         await this.handleE2eeUnlock(pin);
         await this._loadFullHistory(4);
         const threadUrl = normalizeThreadUrl(thread.href);
-        const history = await this._readHistory(thread.buyer, account.fbName, threadUrl);
+        const history = await this._readHistory(thread.buyer, threadUrl);
         if (
           !history.length ||
           history[history.length - 1].isOutgoing !== true ||
@@ -427,7 +432,7 @@ class ChatService {
         await sendTextToThread(this.page, this.engine, finalReply, {
           threadUrl,
           beforeEnter: async () => {
-            const current = await this._readHistory(thread.buyer, account.fbName, threadUrl);
+            const current = await this._readHistory(thread.buyer, threadUrl);
             const latest = current[current.length - 1];
             if (
               !latest ||
@@ -463,12 +468,11 @@ class ChatService {
     return out;
   }
 
-  async _readHistory(buyerFirst, fbName, threadUrl) {
+  async _readHistory(buyerFirst, threadUrl) {
     const raw = await readChatBubbles(
       this.page,
       {
         buyerFirst: String(buyerFirst || ""),
-        myName: fbName,
       },
       threadUrl,
     );

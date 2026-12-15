@@ -4,7 +4,15 @@ const QueueService = require("../services/queueService");
 const { normalizeFacebookUrl } = require("../../utils/facebookUrl");
 
 const AUTOMATION_MODES = new Set(["all", "viral", "marketplace", "comment", "chat"]);
-const STOPPABLE_MODES = new Set([...AUTOMATION_MODES, "sundul", "threads", "instagram", "x"]);
+const STOPPABLE_MODES = new Set([
+  ...AUTOMATION_MODES,
+  "sundul",
+  "threads",
+  "instagram",
+  "x",
+  "agent",
+  "scraper",
+]);
 
 function queueBusyMessage(requestedMode) {
   const running =
@@ -61,6 +69,9 @@ class AutomationController {
       if (stopped) {
         return res.json({ success: true, message: `Otomasi ${mode} dihentikan` });
       }
+      // Single path: a specific mode that is idle never escalates to a
+      // global stop of unrelated running modes.
+      return res.json({ success: true, message: `Otomasi ${mode} tidak sedang berjalan` });
     }
     const stoppedAny = QueueService.stopAutomation();
     if (stoppedAny) {

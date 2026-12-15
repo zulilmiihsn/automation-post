@@ -1,6 +1,7 @@
 const path = require("node:path");
 const DataService = require("../services/dataService");
 const BrowserManager = require("../../core/browserManager");
+const QueueService = require("../services/queueService");
 
 /** Cegah dobel-klik / retry menumpuk: 1 akun = 1 sesi login/logout dalam 1 waktu. */
 const _accountBusy = new Set();
@@ -78,7 +79,13 @@ class AccountController {
           "Login akun ini sedang berjalan. Tunggu browser yang sudah terbuka, jangan klik berulang.",
       });
     }
+    if (typeof QueueService.isAnyRunning === "function" && QueueService.isAnyRunning()) {
+      return res.status(409).json({
+        error: "Ada otomasi yang sedang berjalan. Hentikan dulu sebelum login akun.",
+      });
+    }
     _accountBusy.add(accountId);
+    if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(true);
     const browser = await (async () => {
       const accounts = await DataService.getAccounts();
       const account = accounts.find((a) => a.id === accountId);
@@ -90,6 +97,7 @@ class AccountController {
     })();
     if (!browser) {
       _accountBusy.delete(accountId);
+      if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
       return res.status(404).json({ error: "Account not found" });
     }
     try {
@@ -147,6 +155,7 @@ class AccountController {
     } finally {
       await browser.close().catch(() => {});
       _accountBusy.delete(accountId);
+      if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
     }
   }
 
@@ -155,7 +164,13 @@ class AccountController {
     if (_accountBusy.has(accountId)) {
       return res.status(409).json({ error: "Akun ini sedang diproses. Tunggu sebentar." });
     }
+    if (typeof QueueService.isAnyRunning === "function" && QueueService.isAnyRunning()) {
+      return res.status(409).json({
+        error: "Ada otomasi yang sedang berjalan. Hentikan dulu sebelum logout akun.",
+      });
+    }
     _accountBusy.add(accountId);
+    if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(true);
     let browser = null;
     try {
       const accounts = await DataService.getAccounts();
@@ -186,6 +201,7 @@ class AccountController {
     } finally {
       if (browser) await browser.close().catch(() => {});
       _accountBusy.delete(accountId);
+      if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
     }
   }
 }

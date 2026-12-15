@@ -144,6 +144,8 @@ async function humanType(page, element, text) {
   await page.waitForTimeout(200 + Math.random() * 500);
 }
 
+let activeManager = null;
+
 async function run() {
   logger.info("Memulai AI Agent Robot Facebook...");
 
@@ -367,6 +369,7 @@ async function run() {
       accountName: fbName,
       userDataDir: userDataDir,
     });
+    activeManager = manager;
 
     let page;
     try {
@@ -486,7 +489,7 @@ async function run() {
           const postKey = `${post.author}_${post.text.substring(0, 50)}`;
 
           // Skip jika sudah pernah diproses sebelumnya
-          if (isPostProcessed(postKey) && !TARGET_URL) {
+          if (isPostProcessed(postKey)) {
             continue;
           }
 
@@ -510,14 +513,6 @@ async function run() {
           if (!decision) {
             logger.warn("Gagal mendapatkan analisis AI. Melewati postingan ini.");
             continue;
-          }
-
-          if (TARGET_URL) {
-            decision.should_like = true;
-            decision.should_comment = true;
-            decision.comment_text = `Up, robot proof ${Date.now()}`;
-            decision.reason = "Pengujian terarah TARGET_URL";
-            decision.updated_memory = "Pengguna pengujian sistem robot Facebook";
           }
 
           logger.info(
@@ -561,6 +556,18 @@ async function run() {
 
           // Semua komentar terikat ke dialog yang memuat teks postingan target.
           const commentScope = bindPost('div[aria-modal="true"][role="dialog"]');
+
+          // Reserve BEFORE any action: record the decision first so a crash
+          // mid-action can never re-present this post as unprocessed.
+          savePostInteraction(
+            postKey,
+            post.author,
+            post.text,
+            decision.should_like,
+            decision.should_comment,
+            decision.comment_text,
+            decision.reason,
+          );
 
           // 1. Eksekusi LIKE jika disetujui AI
           if (decision.should_like) {
@@ -623,17 +630,6 @@ async function run() {
             }
           }
 
-          // Catat ke database SQLite
-          savePostInteraction(
-            postKey,
-            post.author,
-            post.text,
-            decision.should_like,
-            decision.should_comment,
-            decision.comment_text,
-            decision.reason,
-          );
-
           // Update memori penulis jika ada
           if (decision.updated_memory) {
             saveOrUpdateMemory(post.author, decision.updated_memory);
@@ -691,7 +687,8 @@ async function run() {
           let replyCountThisPost = 0;
           for (const comment of comments) {
             if (replyCountThisPost >= 2) break; // Batasi maksimal 2 reply per kiriman untuk keamanan
-            if (comment.author.trim().toLowerCase() === fbName.trim().toLowerCase()) continue;
+            const observedAuthor = comment.author.trim().toLowerCase();
+            if (observedAuthor === "anda" || observedAuthor === "you") continue;
 
             const replyKey = `${comment.author}_${comment.text.substring(0, 50)}`;
             if (isReplyProcessed(replyKey)) {
@@ -716,13 +713,6 @@ async function run() {
               comment.author,
               commentMemory,
             );
-            if (TARGET_URL && replyDecision) {
-              replyDecision.should_reply = true;
-              replyDecision.reply_text = "Balasan otomatis sukses";
-              replyDecision.reason = "Pengujian terarah TARGET_URL";
-              replyDecision.updated_memory = "Teman terpercaya yang sering memberi feedback";
-            }
-
             if (replyDecision && replyDecision.should_reply && replyDecision.reply_text) {
               logger.info(
                 `[REACTION REPLY] Keputusan: REPLY. Teks: "${replyDecision.reply_text}". Alasan: ${replyDecision.reason}`,
@@ -801,12 +791,8 @@ async function run() {
                 continue;
               }
               await page.waitForTimeout(700);
-              await replyBox.press("Enter");
-              logger.success(`Berhasil mengirim balasan ke ${comment.author}!`);
-              replyCountThisPost++;
-              performedAction = true;
-
-              // Simpan ke database SQLite
+              // Reserve BEFORE submit: record first so a crash after Enter
+              // can never send this reply twice.
               saveCommentReply(
                 replyKey,
                 postKey,
@@ -816,6 +802,10 @@ async function run() {
                 replyDecision.reply_text,
                 replyDecision.reason,
               );
+              await replyBox.press("Enter");
+              logger.success(`Berhasil mengirim balasan ke ${comment.author}!`);
+              replyCountThisPost++;
+              performedAction = true;
 
               // Update memori komentator
               if (replyDecision.updated_memory) {
@@ -889,6 +879,7 @@ async function run() {
       logger.info(`Menutup browser untuk akun ${fbName}...`);
       if (manager) {
         await manager.close();
+        if (activeManager === manager) activeManager = null;
       }
     }
   } // Akhir dari loop akun
@@ -900,6 +891,9 @@ async function run() {
 // Graceful Shutdown Handler
 async function gracefulShutdown(signal) {
   logger.info(`Menerima sinyal ${signal}. Mengakhiri proses secara aman...`);
+  try {
+    if (activeManager) await activeManager.close();
+  } catch (_err) {}
   process.exit(0);
 }
 

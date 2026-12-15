@@ -37,12 +37,14 @@ const THREAD_MESSAGES_JS = `
       }
       return senders.size === 1 ? [...senders][0] : '';
     };
-    return nodes
-      .map((node) => ({
-        text: (node.innerText || '').trim().slice(0, 2000),
-        sender: senderOf(node),
-      }))
-      .filter((item) => item.text);
+    // Never drop non-text rows: a media-only latest message must stay as an
+    // unverified row so sends block instead of replying to an older text.
+    return nodes.map((node) => ({
+      text:
+        (node.innerText || '').trim().slice(0, 2000) ||
+        '[Pesan nonteks: isi tidak dapat diverifikasi]',
+      sender: senderOf(node),
+    }));
   })()
 `;
 
@@ -68,11 +70,10 @@ function classifyInstagramMessage(row, username) {
   const expected = normalizeInstagramUsername(username);
   const sender = normalizeInstagramUsername(row?.sender);
   if (sender && expected) return { isOutgoing: sender === expected, directionVerified: true };
-  return { isOutgoing: false, directionVerified: false };
+  return { isOutgoing: null, directionVerified: false };
 }
 
-function buildMessageId(threadUrl, row, occurrence, isOutgoing) {
-  const direction = isOutgoing ? "out" : "in";
+function buildMessageId(threadUrl, row, occurrence, direction) {
   return crypto
     .createHash("sha1")
     .update(`${threadUrl}\0${direction}\0${row.text}\0${occurrence}`, "utf8")
@@ -180,11 +181,12 @@ async function readInstagramThread(page, { threadUrl, username = "", log = null 
     const { isOutgoing, directionVerified } = classifyInstagramMessage(row, username);
     if (directionVerified) senderVerified += 1;
     else unknown += 1;
-    const base = `${isOutgoing ? "out" : "in"}\0${row.text}`;
+    const direction = isOutgoing === true ? "out" : isOutgoing === false ? "in" : "unknown";
+    const base = `${direction}\0${row.text}`;
     const occurrence = occurrences.get(base) || 0;
     occurrences.set(base, occurrence + 1);
     return {
-      messageId: buildMessageId(normalized, row, occurrence, isOutgoing),
+      messageId: buildMessageId(normalized, row, occurrence, direction),
       text: row.text,
       isOutgoing,
       directionVerified,
