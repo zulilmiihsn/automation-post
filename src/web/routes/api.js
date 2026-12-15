@@ -213,10 +213,11 @@ router.get("/logs", LogController.getLogs);
 router.delete("/logs", LogController.clearLogs);
 router.get("/logs/stats", LogController.getLogStats);
 
-// Health
+// Health & Agent Manifest
 router.get("/health", HealthController.getHealth);
 router.get("/health/action-budget", HealthController.getActionBudget);
 router.get("/health/selectors", HealthController.getSelectorHealth);
+router.get("/agent-manifest", HealthController.getAgentManifest);
 
 // Groups
 router.get("/groups", GroupController.getGroups);

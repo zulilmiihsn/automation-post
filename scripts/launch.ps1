@@ -1,5 +1,6 @@
 param(
   [switch]$Tray,
+  [switch]$Stop,
   [switch]$InstallShortcut,
   [switch]$NoOpen,
   [int]$Port = 3000
@@ -253,6 +254,11 @@ function Start-TrayMode {
     $menu.Dispose()
     Stop-AppServer
   }
+}
+
+if ($Stop) {
+  Stop-AppServer
+  exit 0
 }
 
 if ($InstallShortcut) {

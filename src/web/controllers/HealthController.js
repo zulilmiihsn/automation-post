@@ -33,6 +33,101 @@ class HealthController {
       res.status(500).json({ error: err.message });
     }
   }
+
+  static getAgentManifest(_req, res) {
+    res.json({
+      name: "automation-post",
+      baseUrl: "http://127.0.0.1:3000",
+      docs: {
+        agents: "AGENTS.md",
+        apiGuide: "docs/API_AGENT_GUIDE.md",
+        channelMatrix: "docs/CHANNEL_MATRIX.md",
+        roadmap: "docs/ROADMAP_REVAMP.md",
+      },
+      invariants: {
+        noFailOpenFallback: true,
+        reserveBeforeSubmit: true,
+        zeroRetryAfterSubmit: true,
+        noGateBypass: true,
+        singleBrowserLock: true,
+        lowResourceNoElectron: true,
+      },
+      channels: {
+        facebook: {
+          executor: "playwright",
+          textOnlyPost: true,
+          marketplaceRequiresPhoto: true,
+          features: ["marketplace", "viral-share", "sundul", "comment", "scraper", "agent", "chat"],
+        },
+        threads: {
+          executor: "playwright+worker",
+          textOnlyPost: true,
+          maxChars: 500,
+          features: ["publish", "schedule", "worker", "search", "replies", "dm", "dm-followup"],
+        },
+        instagram: {
+          executor: "playwright",
+          textOnlyPost: false,
+          requiresPhoto: true,
+          maxChars: 2200,
+          features: ["publish", "schedule", "insights", "dm", "dm-followup"],
+        },
+        x: {
+          executor: "playwright-chrome",
+          textOnlyPost: true,
+          maxChars: 280,
+          features: ["publish", "schedule", "buyer-search", "reply", "dm", "dm-followup"],
+        },
+      },
+      endpoints: {
+        status: ["GET /api/health", "GET /api/automation-status", "GET /api/health/action-budget"],
+        listings: ["GET /api/listings", "POST /api/listings", "POST /api/upload"],
+        facebook: [
+          "GET /api/accounts",
+          "POST /api/run-automation",
+          "POST /api/stop-automation",
+          "POST /api/run-sundul",
+          "GET /api/chat/threads",
+          "POST /api/chat/sync",
+          "POST /api/chat/send",
+        ],
+        threads: [
+          "GET /api/threads/accounts",
+          "GET /api/threads/preview",
+          "POST /api/threads/run",
+          "POST /api/threads/schedules",
+          "POST /api/threads/searches",
+          "GET /api/threads/dm/threads",
+          "POST /api/threads/dm/sync",
+          "POST /api/threads/dm/send",
+          "POST /api/threads/dm/followup",
+        ],
+        instagram: [
+          "GET /api/instagram/accounts",
+          "GET /api/instagram/preview",
+          "POST /api/instagram/run",
+          "POST /api/instagram/schedules",
+          "GET /api/instagram/threads",
+          "POST /api/instagram/threads/sync",
+          "POST /api/instagram/send",
+          "POST /api/instagram/followup",
+        ],
+        x: [
+          "GET /api/x/accounts",
+          "GET /api/x/preview",
+          "POST /api/x/run",
+          "POST /api/x/schedules",
+          "POST /api/x/search",
+          "POST /api/x/replies/draft",
+          "POST /api/x/replies",
+          "GET /api/x/dm/threads",
+          "POST /api/x/dm/sync",
+          "POST /api/x/dm/send",
+          "POST /api/x/dm/followup",
+        ],
+      },
+    });
+  }
 }
 
 module.exports = HealthController;

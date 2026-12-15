@@ -10,15 +10,15 @@ Channels: **Facebook** (Marketplace, Viral Share, Comment Attack, Sundul, Messen
 - **Scripts & package manager**: Use `pnpm` (`packageManager: pnpm@11.1.3`) or `bun` where compatible; verify CI parity with `pnpm`.
 - **Windows PowerShell 5.1**: Do NOT use `&&` or `||`. Chain with `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`.
 - **Localhost binding**: Server refuses non-localhost `HOST` (`127.0.0.1`, `localhost`, `::1`). Only `GET /api/catalog` is exempt for public storefront read access.
-- **One-Click Windows launcher**: `Launch-AutomationPost.vbs` -> `scripts/launch.ps1 -Tray` (`pnpm run launch`, `pnpm run launch:shortcut`).
+- **One-Click Windows launcher (low-RAM, no Electron)**: `Launch-AutomationPost.vbs` starts Node hidden + opens Chrome `--app=http://127.0.0.1:3000` (PowerShell exits immediately, 0 MB tray overhead). `Stop-AutomationPost.vbs` shuts down cleanly. Optional tray: `scripts/launch.ps1 -Tray`.
 
 ## Hard Safety Invariants (Never Violate)
 
-1. **Fail-closed**: Stop on ambiguous DOM, unknown sender direction, missing baseline, or challenge/checkpoint redirects. Never guess target IDs or fabricate empty baselines.
+1. **Fail-closed (ZERO fail-open fallbacks)**: Never add permissive fallbacks that guess target IDs, click unverified buttons, assume unknown sender direction, or fabricate empty baselines. Stop cleanly with a coded error / `409`.
 2. **Reserve-before-submit**: Atomically claim/reserve the SQLite row and action budget before clicking Post or pressing Enter.
 3. **Zero retry after submit**: A `submitted` or `unverified` outcome stops the batch and is never retried automatically. Manual reconciliation only (`scripts/resolve-chat-attempt.js`, `scripts/resolve-viral-master.js`).
 4. **Never bypass gates**: Never auto-solve CAPTCHA, 2FA, login screens, or Messenger PIN recovery. Login is always manual + headful.
-5. **Global single-browser lock**: All browser jobs go through `src/web/services/queueService.js` (`JobQueue` + `externalBusy`). One Playwright process at a time to stay within 6GB RAM and prevent profile corruption.
+5. **Low-resource & global single-browser lock**: Stay lightweight (no Electron wrapper; Playwright browsers launch on demand and close in `finally`). All browser jobs go through `src/web/services/queueService.js` (`JobQueue` + `externalBusy`) — one browser at a time to stay within 6GB RAM.
 6. **Atomic SQLite claims & boot reconciliation**: `src/web/server.js` reconciles orphaned queues, hanging `posting` listings, and interrupted searches/runs on startup. Preserve atomic transactions.
 7. **Secrets & live state stay untracked**: Never commit `data/`, `*.db`, `profiles/`, `assets/`, or `.env`.
 
@@ -56,6 +56,7 @@ Run from repo root before claiming work done:
 
 ## Companion Docs
 
+- Programmatic API & CLI guide for agents: `docs/API_AGENT_GUIDE.md` (live JSON: `GET /api/agent-manifest`)
 - Channel capabilities & honesty matrix: `docs/CHANNEL_MATRIX.md`
 - Locked revamp architecture & milestones: `docs/ROADMAP_REVAMP.md`
 - Channel specifics: `docs/threads-browser.md`, `docs/instagram-browser.md`, `docs/chat-offline-validation.md`
