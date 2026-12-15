@@ -99,9 +99,9 @@ export default function ThreadsDmPanel({ disabled = false }) {
     run(async () => {
       const result = await api.syncThreadsDm(accountId);
       const partialErrorNote =
-        result.errors?.length > 0 ? ` (${result.errors.length} akun gagal disinkronkan)` : "";
+        result.errors?.length > 0 ? ` (${result.errors.length} akun gagal dimuat)` : "";
       setNotice(
-        `Sinkron selesai: ${result.threads} thread, ${result.messages} pesan.${partialErrorNote}`,
+        `Chat diperbarui: ${result.threads} percakapan, ${result.messages} pesan.${partialErrorNote}`,
       );
       const rows = await loadThreads(accountId);
       if (active) {
@@ -116,9 +116,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
       const result = await api.runThreadsDmFollowup(accountId);
       setNotice(
         `Follow-up DM Threads selesai: ${result.handled} percakapan.${
-          result.uncertain
-            ? " Ada follow-up yang belum terverifikasi; periksa kembali sebelum mengulang."
-            : ""
+          result.uncertain ? " Ada pesan yang belum pasti masuk; cek dulu sebelum kirim ulang." : ""
         }`,
       );
       const rows = await loadThreads(accountId);
@@ -136,7 +134,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
         username: username.trim(),
         text: text.trim(),
       });
-      setNotice(result.message || "Submit diamati.");
+      setNotice(result.message || "Pesan dikirim, cek lagi di Threads untuk pastikan masuk.");
       setText("");
       const rows = await loadThreads(accountId);
       const fresh = rows.find((item) => item.href === result.threadUrl);
@@ -151,7 +149,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
         threadUrl: active.href,
         text: replyText.trim(),
       });
-      setNotice(result.message || "Submit diamati.");
+      setNotice(result.message || "Pesan dikirim, cek lagi di Threads untuk pastikan masuk.");
       setReplyText("");
       const rows = await loadThreads(accountId);
       const fresh = rows.find((item) => item.key === active.key) || active;
@@ -193,7 +191,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
           onClick={handleSync}
           disabled={controlsDisabled}
         >
-          <RefreshCw size={15} aria-hidden="true" /> Sinkron inbox
+          <RefreshCw size={15} aria-hidden="true" /> Ambil Chat Terbaru
         </button>
         <button
           type="button"
@@ -216,7 +214,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
           />
         </label>
         <label className={styles.field}>
-          Pesan DM baru
+          Pesan DM Baru
           <textarea
             value={text}
             onChange={(event) => setText(event.target.value)}
@@ -249,7 +247,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
       <div className={styles.layout}>
         <div className={styles.threadList} aria-label="Daftar DM Threads">
           {threads.length === 0 && (
-            <p className={styles.empty}>Belum ada thread tersimpan. Tekan Sinkron inbox.</p>
+            <p className={styles.empty}>Belum ada chat DM. Klik Ambil Chat Terbaru di atas.</p>
           )}
           {threads.map((thread) => (
             <button
@@ -283,7 +281,9 @@ export default function ThreadsDmPanel({ disabled = false }) {
         </div>
 
         <div className={styles.conversation}>
-          {!active && <p className={styles.empty}>Pilih thread untuk membaca dan membalas.</p>}
+          {!active && (
+            <p className={styles.empty}>Pilih chat di sebelah kiri buat baca &amp; balas.</p>
+          )}
           {active && (
             <>
               <strong>@{active.username}</strong>

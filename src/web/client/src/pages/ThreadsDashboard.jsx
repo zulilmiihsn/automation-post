@@ -8,7 +8,7 @@ import ThreadsDmPanel from "../components/threads/ThreadsDmPanel";
 import styles from "./ThreadsDashboard.module.css";
 
 const THREADS_TABS = [
-  { id: "agent", label: "Agent" },
+  { id: "agent", label: "Cari AI" },
   { id: "history", label: "Riwayat" },
   { id: "dm", label: "DM" },
 ];
@@ -39,7 +39,7 @@ export default function ThreadsDashboard({
     <section aria-label="Threads" className={styles.threads}>
       <div className={styles.workspaceNav}>
         {visibleTabs.length > 1 && (
-          <div role="group" aria-label="Bagian Threads" className={styles.tabs}>
+          <div role="group" aria-label="Menu Threads" className={styles.tabs}>
             {visibleTabs.map((item) => (
               <button
                 key={item.id}
@@ -61,10 +61,6 @@ export default function ThreadsDashboard({
             <button type="button" disabled={unavailable} onClick={() => setReader("conversation")}>
               <MessageCircle size={14} strokeWidth={1.7} aria-hidden="true" /> Baca Percakapan
             </button>
-          </div>
-          <div className={styles.specPills} aria-label="Jalur publish Threads">
-            <span title="Playwright browser lokal aktif di dashboard">Playwright</span>
-            <span title="Cloudflare Worker API resmi via scripts/push-threads.js">Worker CLI</span>
           </div>
         </div>
       </div>

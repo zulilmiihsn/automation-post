@@ -193,7 +193,9 @@ export default function ChatDashboard() {
     setEnabledMap(next);
     try {
       await api.setConfig("chat_enabled_accounts", JSON.stringify([...next]));
-      toast.success(next.has(String(id)) ? "Akun ikut ronda chat" : "Akun stop, tanpa browser");
+      toast.success(
+        next.has(String(id)) ? "Akun ikut auto-balas chat" : "Akun dimatikan dari auto-balas chat",
+      );
     } catch (err) {
       toast.error("Gagal simpan toggle: " + err.message);
     }
@@ -237,7 +239,7 @@ export default function ChatDashboard() {
     if (targets.length === 0 || syncing || agentRunning || agentSending) return;
     if (
       !(await confirm(
-        `Borong isi maks ${CHAT_AGENT_MAX_THREADS} thread per akun, ${targets.length} akun. Semua ditandai dibaca, makan menit.`,
+        `Ambil isi chat dari maks ${CHAT_AGENT_MAX_THREADS} percakapan per akun (${targets.length} akun)? Semua chat akan terbaca dan butuh beberapa menit, lanjut?`,
       ))
     )
       return;
@@ -276,7 +278,7 @@ export default function ChatDashboard() {
           }
         }
       }
-      toast.success("Borong selesai");
+      toast.success("Semua isi chat selesai diambil");
       loadThreads(accountId);
       if (activeKey) openThread(activeKey);
     } finally {
@@ -286,17 +288,18 @@ export default function ChatDashboard() {
   };
 
   const handleFollowup = async () => {
-    if (!(await confirm("Follow-up thread sunyi 2 hari (maks 2 per thread)?"))) return;
+    if (!(await confirm("Sapa ulang pembeli yang belum balas selama 2 hari (maks 2x per chat)?")))
+      return;
     setSyncing(true);
     try {
       const r = await api.runChatFollowup(accountId || undefined);
       const n = (r.results || []).filter((x) => x.status === "submitted").length;
       if (r.uncertain) {
         toast.error(
-          `Follow-up dihentikan: hasil ambigu. ${n} submit diamati; jangan kirim ulang sebelum diperiksa.`,
+          `Follow-up dihentikan karena ada hasil ragu. ${n} pesan sempat dikirim; cek dulu sebelum kirim ulang.`,
         );
       } else {
-        toast.success(`${n} submit follow-up diamati; pengiriman belum terverifikasi.`);
+        toast.success(`${n} pesan follow-up dikirim; cek di Facebook untuk pastikan masuk.`);
       }
       loadThreads(accountId);
     } catch (err) {
@@ -315,7 +318,7 @@ export default function ChatDashboard() {
       const th = threads.find((t) => t.key === activeKey);
       await api.sendChatMessage(th.account_id, activeKey, text);
       openThread(activeKey);
-      toast.success("Submit diamati; periksa pesan di Facebook sebelum mengirim lagi.");
+      toast.success("Pesan sudah dikirim; cek di Facebook untuk pastikan masuk.");
     } catch (err) {
       toast.error("Gagal kirim: " + err.message);
     } finally {
@@ -652,7 +655,7 @@ export default function ChatDashboard() {
       setAgentProgress("");
     }
     if (sent > 0) {
-      toast.success(`${sent} submit diamati; periksa di Facebook sebelum mengirim lagi.`);
+      toast.success(`${sent} pesan dikirim; cek di Facebook untuk pastikan masuk.`);
       loadThreads(accountId);
     }
   };
@@ -685,13 +688,13 @@ export default function ChatDashboard() {
           />
           <div>
             <div className={styles.statusTitle}>
-              {isRunningChat ? "Ronda chat berjalan" : "Ronda chat berhenti"}
+              {isRunningChat ? "Auto-balas chat aktif" : "Auto-balas chat mati"}
             </div>
             <div className={styles.statusMeta}>
               {loadingAccounts
                 ? "Memuat akun..."
                 : `${accounts.filter((a) => isChatOn(a.id)).length}/${accounts.length} akun aktif`}
-              {!loadingAccounts && lastSync ? ` · Sinkron ${lastSync}` : ""}
+              {!loadingAccounts && lastSync ? ` · Diperbarui ${lastSync}` : ""}
             </div>
           </div>
         </div>
@@ -704,16 +707,17 @@ export default function ChatDashboard() {
             className={`btn ${styles.compactButton}`}
             onClick={handleSync}
             disabled={syncing || reading || agentBusy}
-            title="Segarkan daftar semua akun aktif (isi pesan saat thread dibuka)"
+            title="Ambil daftar chat terbaru untuk semua akun aktif"
           >
-            <RefreshCw size={13} aria-hidden="true" /> {syncing ? "Jalan..." : "Segarkan semua"}
+            <RefreshCw size={13} aria-hidden="true" />{" "}
+            {syncing ? "Memuat..." : "Ambil Chat Terbaru"}
           </button>
           <button
             type="button"
             className={`btn ${styles.compactButton}`}
             onClick={handleFollowup}
             disabled={syncing || reading || agentBusy}
-            title="Sapa thread sunyi 2 hari, maks 2 per thread"
+            title="Sapa ulang pembeli yang belum balas selama 2 hari (maks 2x)"
           >
             <Send size={13} aria-hidden="true" /> Follow-up
           </button>
@@ -723,7 +727,7 @@ export default function ChatDashboard() {
               className={`btn btn-danger ${styles.compactButton}`}
               onClick={handleStopChat}
             >
-              <Square size={13} fill="currentColor" aria-hidden="true" /> Stop
+              <Square size={13} fill="currentColor" aria-hidden="true" /> Matikan Auto
             </button>
           ) : (
             <button
@@ -732,7 +736,7 @@ export default function ChatDashboard() {
               onClick={handleStartChat}
               disabled={accounts.length === 0 || agentBusy}
             >
-              <Play size={13} fill="currentColor" aria-hidden="true" /> Jalan
+              <Play size={13} fill="currentColor" aria-hidden="true" /> Jalankan Auto
             </button>
           )}
         </div>

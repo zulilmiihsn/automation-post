@@ -34,16 +34,16 @@ export default function ChatAgentPanel({
       <div className={styles.agentHeader}>
         <div className={styles.agentHeading}>
           <div className={styles.agentTitle} id="chat-agent-title">
-            <Bot size={16} aria-hidden="true" /> Chat Agent
+            <Bot size={16} aria-hidden="true" /> Asisten Chat AI
           </div>
           <p className={styles.agentDescription}>
-            Tulis instruksi bebas. Agent hanya membaca dan membuat draft; kirim setelah kamu
-            setujui.
+            Tulis perintah bebas. AI hanya membaca dan membuatkan draft balasan; dikirim kalau kamu
+            setuju.
           </p>
         </div>
         <div className={styles.agentControls}>
           <label className={styles.engineLabel} htmlFor="chat-agent-engine">
-            Engine
+            AI
           </label>
           <select
             id="chat-agent-engine"
@@ -82,7 +82,7 @@ export default function ChatAgentPanel({
           onClick={onPlan}
           disabled={busy || !instruction.trim()}
         >
-          <Sparkles size={13} aria-hidden="true" /> {planning ? "Merencanakan..." : "Rencanakan"}
+          <Sparkles size={13} aria-hidden="true" /> {planning ? "Menyusun..." : "Buat Rencana"}
         </button>
       </div>
 
@@ -101,7 +101,7 @@ export default function ChatAgentPanel({
                 disabled={running || sending || plan.steps.length === 0}
               >
                 <Play size={13} fill="currentColor" aria-hidden="true" />{" "}
-                {running ? "Jalan..." : "Jalankan Plan"}
+                {running ? "Lagi jalan..." : "Jalankan"}
               </button>
               <button
                 type="button"

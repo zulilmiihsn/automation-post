@@ -52,8 +52,8 @@ const PLATFORM_FILTERS = [
 const STATUS_FILTERS = [
   { key: "draft", label: "Draft" },
   { key: "scheduled", label: "Terjadwal" },
-  { key: "verified", label: "Terverifikasi" },
-  { key: "unverified", label: "Belum pasti" },
+  { key: "verified", label: "Sudah Tayang" },
+  { key: "unverified", label: "Belum Dipastikan" },
   { key: "failed", label: "Gagal" },
 ];
 
@@ -200,11 +200,11 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
       const data = await api.uploadPhotos(formData);
       const firstFile = data?.files?.[0];
       if (!firstFile) {
-        throw new Error("Upload foto gagal");
+        throw new Error("Gagal upload foto");
       }
       setImagePath(`/assets/${firstFile}`);
     } catch (err) {
-      toast?.error(err.message || "Gagal mengunggah foto");
+      toast?.error(err.message || "Gagal upload foto");
     } finally {
       setUploading(false);
     }
@@ -227,15 +227,15 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
   const handleSave = async (withSchedule) => {
     const trimmedText = text.trim();
     if (!trimmedText && !imagePath) {
-      toast?.error("Isi teks atau unggah foto terlebih dahulu");
+      toast?.error("Tulis teks atau pilih foto dulu ya");
       return;
     }
     if (withSchedule && !scheduleAt) {
-      toast?.error("Pilih waktu jadwal terlebih dahulu");
+      toast?.error("Pilih jam jadwal dulu ya");
       return;
     }
     if (withSchedule && targets.length === 0) {
-      toast?.error("Pilih minimal 1 akun tujuan untuk dijadwalkan");
+      toast?.error("Pilih minimal 1 akun tujuan dulu");
       return;
     }
 
@@ -291,13 +291,13 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
       <div className={styles.editorStack}>
         <div className={styles.fieldGroup}>
           <label className={styles.fieldLabel} htmlFor="cb-title">
-            Judul singkat
+            Judul (opsional)
           </label>
           <input
             id="cb-title"
             type="text"
             className={styles.input}
-            placeholder="Opsional"
+            placeholder="Kasih judul biar gampang dicari..."
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={120}
@@ -308,7 +308,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
         <div className={styles.fieldGroup}>
           <div className={styles.fieldLabelRow}>
             <label className={styles.fieldLabel} htmlFor="cb-text">
-              Isi konten
+              Isi postingan
             </label>
             <div className={styles.charBadges}>
               <span className={styles.charCount}>{charCount} karakter</span>
@@ -330,7 +330,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
             id="cb-text"
             className={styles.textarea}
             rows={5}
-            placeholder="Tulis teks konten..."
+            placeholder="Tulis isi postingan di sini..."
             value={text}
             onChange={(e) => setText(e.target.value)}
             disabled={saving}
@@ -386,14 +386,14 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
               ) : (
                 <Upload size={16} aria-hidden="true" />
               )}
-              <span>{uploading ? "Mengunggah..." : "Upload Foto"}</span>
+              <span>{uploading ? "Mengupload..." : "Pilih Foto"}</span>
             </button>
           )}
         </div>
 
         <div className={styles.fieldGroup}>
           <div className={styles.fieldLabelRow}>
-            <span className={styles.fieldLabel}>Akun tujuan</span>
+            <span className={styles.fieldLabel}>Mau dipost ke akun mana?</span>
             <button
               type="button"
               className={styles.smallBtn}
@@ -401,7 +401,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
               disabled={saving}
             >
               <Plus size={13} aria-hidden="true" />
-              <span>Tujuan</span>
+              <span>Pilih Akun</span>
             </button>
           </div>
 
@@ -413,7 +413,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
               disabled={saving}
             >
               <Users size={14} aria-hidden="true" />
-              <span>+ Tujuan akun</span>
+              <span>+ Pilih akun tujuan</span>
             </button>
           ) : (
             <div className={styles.selectedTargets}>
@@ -442,7 +442,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
         <div className={styles.fieldGroup}>
           <div className={styles.fieldLabelRow}>
             <label className={styles.fieldLabel} htmlFor="cb-schedule">
-              Jadwal
+              Jadwal posting (opsional)
             </label>
             {scheduleAt && (
               <button type="button" className={styles.clearLink} onClick={() => setScheduleAt("")}>
@@ -613,7 +613,9 @@ export default function ContentBankPage() {
     try {
       const res = await contentBankApi.publishContentTarget(targetId);
       toast?.success(
-        res?.status === "unverified" ? "Terkirim (belum pasti, cek profil)" : "Berhasil diposting",
+        res?.status === "unverified"
+          ? "Sudah diposting (cek profil untuk pastikan tayang)"
+          : "Berhasil diposting",
       );
       await loadData();
     } catch (err) {
@@ -722,7 +724,7 @@ export default function ContentBankPage() {
           </button>
           <button type="button" className={styles.primaryBtn} onClick={openCreateModal}>
             <Plus size={15} aria-hidden="true" />
-            <span>Simpan</span>
+            <span>Buat Post</span>
           </button>
         </div>
       </div>
@@ -750,12 +752,14 @@ export default function ContentBankPage() {
             <Layers size={22} />
           </span>
           <strong className={styles.emptyTitle}>
-            {items.length === 0 ? "Belum ada konten tersimpan" : "Tidak ada hasil filter"}
+            {items.length === 0
+              ? "Belum ada postingan tersimpan"
+              : "Tidak ada postingan yang cocok"}
           </strong>
           {items.length === 0 ? (
             <button type="button" className={styles.primaryBtn} onClick={openCreateModal}>
               <Plus size={15} aria-hidden="true" />
-              <span>Simpan</span>
+              <span>Buat Post</span>
             </button>
           ) : (
             <button
@@ -826,7 +830,7 @@ export default function ContentBankPage() {
 
                   <div className={styles.targetList}>
                     {targets.length === 0 ? (
-                      <span className={styles.noTargetPill}>Belum ada tujuan</span>
+                      <span className={styles.noTargetPill}>Belum pilih akun</span>
                     ) : (
                       targets.map((target) => {
                         const ch = String(target.channel || "").toLowerCase();
@@ -952,7 +956,7 @@ export default function ContentBankPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingItem ? "Edit Konten" : "Simpan Konten"}
+        title={editingItem ? "Edit Post" : "Buat Post Baru"}
         size="md"
       >
         {modalOpen && (

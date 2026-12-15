@@ -124,7 +124,7 @@ export default function Workspace({
     if (!item || !item.id) return;
     const photoCount = Array.isArray(item.photos) ? item.photos.length : 0;
     const ok = await confirm(
-      `Pindah "${item.title || "produk ini"}" (ID ${item.id}, ${photoCount} foto) ke sampah? Bisa diurungkan 10 detik. File foto tetap aman.`,
+      `Pindahkan "${item.title || "produk ini"}" (${photoCount} foto) ke sampah? Masih bisa dibatalkan dalam 10 detik, foto tetap aman.`,
     );
     if (!ok) return;
     try {
@@ -139,7 +139,7 @@ export default function Workspace({
     if (selectedIds.length === 0) return;
     if (
       !(await confirm(
-        `Pindah ${selectedIds.length} produk terpilih ke sampah? Bisa diurungkan 10 detik.`,
+        `Pindahkan ${selectedIds.length} produk terpilih ke sampah? Masih bisa dibatalkan dalam 10 detik.`,
       ))
     )
       return;
@@ -177,7 +177,7 @@ export default function Workspace({
 
   const bulkUpdateLocation = async () => {
     if (selectedIds.length === 0) return;
-    const loc = prompt("Masukkan nama Kota / Lokasi (mis: Balikpapan, Samarinda):");
+    const loc = prompt("Ketik nama kota / lokasi jualan (contoh: Balikpapan, Samarinda):");
     if (!loc) return;
     try {
       await api.bulkUpdateListings(selectedIds, { location: loc });
@@ -383,8 +383,8 @@ export default function Workspace({
       {photoHealth && photoHealth.missingCount > 0 ? (
         <div className={listStyles.healthBanner}>
           <span>
-            {photoHealth.missingCount} foto hilang di disk dari {photoHealth.totalRefs} referensi.
-            Klik Perbaiki di kartu.
+            {photoHealth.missingCount} foto belum ketemu di folder penyimpanan (dari{" "}
+            {photoHealth.totalRefs} data). Klik Perbaiki di kartu produk.
           </span>
           <button
             type="button"
@@ -432,8 +432,8 @@ export default function Workspace({
             </h3>
             <p className={styles.emptyDesc}>
               {activeGroup
-                ? "Tambahkan produk baru ke toko ini atau atur produk dari menu Kelola Toko."
-                : "Mulai dengan menambahkan produk secara manual atau gunakan fitur Scrape FB."}
+                ? "Tambahkan produk baru ke toko ini atau atur dari menu Toko & Brand (+ di kiri atas)."
+                : "Mulai dengan tambah produk manual atau ambil langsung dari postingan Facebook."}
             </p>
             <div className={styles.emptyActions}>
               {activeGroup && (
@@ -460,7 +460,7 @@ export default function Workspace({
                 onClick={() => setShowScrapeModal(true)}
               >
                 <ScanSearch size={15} aria-hidden="true" />
-                <span>Scrape FB</span>
+                <span>Ambil dari FB</span>
               </button>
             </div>
           </div>

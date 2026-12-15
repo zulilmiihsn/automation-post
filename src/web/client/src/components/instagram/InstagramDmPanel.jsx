@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ExternalLink, RefreshCw, Send, Sparkles } from "lucide-react";
 import { api } from "../../services/api";
-import { channelStatusTone, formatChannelStatus } from "../../utils/channelStatus";
 
 const MAX_DM_CHARS = 1000;
 
@@ -27,7 +26,7 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
   async function handleSync() {
     const ok = await run(
       () => api.syncInstagramThreads(),
-      (result) => `Sinkron: ${result.threads} thread, ${result.messages} pesan.`,
+      (result) => `Chat diperbarui: ${result.threads} percakapan, ${result.messages} pesan.`,
     );
     if (ok && activeThread) {
       await openThread(activeThread.key);
@@ -37,7 +36,7 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
   async function handleFollowup() {
     const ok = await run(
       () => api.runInstagramFollowup(),
-      (result) => `Follow-up: ${result.handled} thread.`,
+      (result) => `Follow-up selesai: ${result.handled} percakapan.`,
     );
     if (ok && activeThread) {
       await openThread(activeThread.key);
@@ -54,7 +53,8 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
           threadUrl: activeThread.href,
           text: dmText.trim(),
         }),
-      (result) => result?.message || "Submit diamati; belum terverifikasi.",
+      (result) =>
+        result?.message || "Pesan sudah dikirim, cek lagi di Instagram untuk pastikan masuk.",
     );
     if (ok === true) {
       setDmText("");
@@ -66,21 +66,21 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
     <div className={styles.dmGrid}>
       <div className={styles.card}>
         <div className={styles.cardHeader}>
-          <h3>Thread</h3>
+          <h3>Daftar Chat</h3>
           <span className={styles.charBadge}>{threads.length}</span>
         </div>
 
         <div className={styles.row}>
           <button type="button" disabled={busy || unavailable} onClick={handleSync}>
-            <RefreshCw size={14} aria-hidden="true" /> Sinkron
+            <RefreshCw size={14} aria-hidden="true" /> Ambil Chat Terbaru
           </button>
           <button type="button" disabled={busy || unavailable} onClick={handleFollowup}>
-            <Sparkles size={14} aria-hidden="true" /> Follow-up
+            <Sparkles size={14} aria-hidden="true" /> Follow-up AI
           </button>
         </div>
 
         {threads.length === 0 ? (
-          <p className={styles.empty}>Belum ada thread.</p>
+          <p className={styles.empty}>Belum ada chat masuk. Klik Ambil Chat Terbaru.</p>
         ) : (
           <div className={styles.threadList} aria-label="Daftar thread DM Instagram">
             {threads.map((thread) => (
@@ -114,7 +114,7 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
 
         <div className={styles.messages}>
           {messages.map((message) => {
-            const verifiedStatus = message.direction_verified ? "verified" : "unverified";
+            const verified = Boolean(message.direction_verified);
             return (
               <div
                 key={message.id}
@@ -124,8 +124,8 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
                 <span>{message.text}</span>
                 <span className={styles.bubbleMeta}>
                   <span>{message.sender === "bot" ? "Kita" : "Pembeli"}</span>
-                  <span className={styles.statusPill} data-tone={channelStatusTone(verifiedStatus)}>
-                    {formatChannelStatus(verifiedStatus)}
+                  <span className={styles.statusPill} data-tone={verified ? "ok" : "warn"}>
+                    {verified ? "Terkonfirmasi" : "Belum pasti"}
                   </span>
                 </span>
               </div>
@@ -133,7 +133,7 @@ export default function InstagramDmPanel({ accountId, threads, busy, unavailable
           })}
           {!messages.length && (
             <p className={styles.empty}>
-              {activeThread ? "Belum ada pesan." : "Pilih thread untuk membaca."}
+              {activeThread ? "Belum ada pesan." : "Pilih chat di sebelah kiri buat baca & balas."}
             </p>
           )}
         </div>

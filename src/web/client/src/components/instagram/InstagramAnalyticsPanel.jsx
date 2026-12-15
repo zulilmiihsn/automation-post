@@ -20,7 +20,7 @@ export default function InstagramAnalyticsPanel({
       <div className={styles.stats}>
         <div className={styles.statTile}>
           <span className={styles.statLabel}>
-            <Heart size={14} aria-hidden="true" /> Likes
+            <Heart size={14} aria-hidden="true" /> Like
           </span>
           <strong>{totals.likes ?? 0}</strong>
         </div>
@@ -32,7 +32,7 @@ export default function InstagramAnalyticsPanel({
         </div>
         <div className={styles.statTile}>
           <span className={styles.statLabel}>
-            <Image size={14} aria-hidden="true" /> Post
+            <Image size={14} aria-hidden="true" /> Postingan
           </span>
           <strong>{posts.length}</strong>
         </div>
@@ -47,11 +47,11 @@ export default function InstagramAnalyticsPanel({
       <div className={styles.grid}>
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Capture Metrik</h3>
+            <h3>Ambil Statistik</h3>
             <span className={styles.charBadge}>{permalinkPosts.length}</span>
           </div>
           {permalinkPosts.length === 0 ? (
-            <p className={styles.empty}>Belum ada post dengan permalink.</p>
+            <p className={styles.empty}>Belum ada postingan yang punya link.</p>
           ) : (
             <ul className={styles.list}>
               {permalinkPosts.map((post) => (
@@ -74,11 +74,11 @@ export default function InstagramAnalyticsPanel({
                             postId: post.id,
                           }),
                         (result) =>
-                          `Metrik tersimpan: ${result.metrics.likes} likes, ${result.metrics.comments} komentar.`,
+                          `Statistik tersimpan: ${result.metrics.likes} like, ${result.metrics.comments} komentar.`,
                       )
                     }
                   >
-                    <Activity size={13} aria-hidden="true" /> Capture Metrik
+                    <Activity size={13} aria-hidden="true" /> Ambil Statistik
                   </button>
                 </li>
               ))}
@@ -88,11 +88,11 @@ export default function InstagramAnalyticsPanel({
 
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Metrik Terbaru</h3>
+            <h3>Statistik Terbaru</h3>
             <span className={styles.charBadge}>{recentMetrics.length}</span>
           </div>
           {recentMetrics.length === 0 ? (
-            <p className={styles.empty}>Belum ada snapshot metrik.</p>
+            <p className={styles.empty}>Belum ada data statistik tersimpan.</p>
           ) : (
             <ul className={styles.list}>
               {recentMetrics.map((row) => (

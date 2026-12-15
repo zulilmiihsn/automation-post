@@ -24,7 +24,7 @@ export default function WorkspaceBulkBar({
         <div className={listStyles.controlGroup}>
           <div className={listStyles.controlIndicator}>
             <span className={listStyles.controlCircle} />
-            <span className={listStyles.controlLabel}>KE MARKETPLACE</span>
+            <span className={listStyles.controlLabel}>MARKETPLACE</span>
           </div>
           <div className={listStyles.toggleContainer}>
             <button
@@ -49,7 +49,7 @@ export default function WorkspaceBulkBar({
         <div className={listStyles.controlGroup}>
           <div className={listStyles.controlIndicator}>
             <span className={listStyles.controlCircle} />
-            <span className={listStyles.controlLabel}>KE GRUP</span>
+            <span className={listStyles.controlLabel}>SEBAR GRUP</span>
           </div>
           <div className={listStyles.toggleContainer}>
             <button
@@ -82,7 +82,7 @@ export default function WorkspaceBulkBar({
               className={`${listStyles.toggleBtnOn} ${styles.bulkLocationBtn}`}
               onClick={onBulkUpdateLocation}
             >
-              SET LOKASI
+              UBAH LOKASI
             </button>
           </div>
         </div>

@@ -18,23 +18,23 @@ import { api } from "./services/api";
 const TAB_INFO = {
   accounts: {
     title: "Akun",
-    subtitle: "Facebook, Threads, Instagram, X",
+    subtitle: "Kelola akun & login semua sosmed",
   },
   workspace: {
     title: "Jualan",
-    subtitle: "Katalog, posting kanal, cari buyer & hasil",
+    subtitle: "Produk, promosi sosmed, cari pembeli & hasil",
   },
   "content-bank": {
     title: "Post",
-    subtitle: "Stok konten, target akun & jadwal",
+    subtitle: "Siapkan konten, pilih akun & atur jadwal",
   },
   affiliate: {
     title: "Affiliate",
-    subtitle: "Link Vault, playbook, antrean & cari target",
+    subtitle: "Daftar link, bikin konten, antrean & cari target",
   },
   workspaces: {
     title: "Toko & Brand",
-    subtitle: "Kelola toko, akun & katalog",
+    subtitle: "Atur toko, akun & daftar produk",
   },
   analytics: {
     title: "Jualan",
@@ -42,15 +42,15 @@ const TAB_INFO = {
   },
   agent: {
     title: "Jualan",
-    subtitle: "Cari buyer lintas kanal",
+    subtitle: "Cari calon pembeli di sosmed",
   },
   inbox: {
     title: "Inbox",
-    subtitle: "Threads, Facebook, Instagram & X",
+    subtitle: "Balas pesan masuk dari semua akun",
   },
   chat: {
     title: "Inbox",
-    subtitle: "Threads, Facebook, Instagram & X",
+    subtitle: "Balas pesan masuk dari semua akun",
   },
   settings: {
     title: "Pengaturan",
@@ -58,7 +58,7 @@ const TAB_INFO = {
   },
   notifications: {
     title: "Notifikasi",
-    subtitle: "Notifikasi sistem & bot",
+    subtitle: "Info & pemberitahuan sistem",
   },
 };
 
@@ -246,22 +246,25 @@ function App() {
           activeTab !== "affiliate" &&
           (data.accounts.length === 0 || data.listings.length === 0) && (
             <div role="note" aria-label="Panduan mulai" className="quick-start-banner">
-              <strong>Mulai cepat:</strong>
-              <span>1. {data.accounts.length === 0 ? "Tambah akun di tab Akun" : "Akun siap"}</span>
+              <strong>Cara mulai:</strong>
+              <span>
+                1.{" "}
+                {data.accounts.length === 0 ? "Tambahkan akun dulu di tab Akun" : "Akun sudah siap"}
+              </span>
               <span>
                 2.{" "}
                 {data.listings.length === 0
-                  ? "Tambah produk / Scrape FB di Workspace"
-                  : "Produk siap"}
+                  ? "Tambah produk atau ambil dari Facebook di tab Jualan"
+                  : "Produk sudah siap"}
               </span>
-              <span>3. Jalankan Post / Viral dari bar aksi</span>
+              <span>3. Siap posting & promosi</span>
               {data.accounts.length === 0 && (
                 <button
                   type="button"
                   className="btn btn-primary"
                   onClick={() => setActiveTab("accounts")}
                 >
-                  Ke Akun
+                  Buka Akun
                 </button>
               )}
             </div>

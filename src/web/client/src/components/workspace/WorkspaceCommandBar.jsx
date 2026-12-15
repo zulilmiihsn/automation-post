@@ -55,9 +55,9 @@ export default function WorkspaceCommandBar({
           <span className={styles.readinessDivider} aria-hidden="true">
             |
           </span>
-          <div className={styles.readinessItem} title="Produk siap bagikan ke grup">
+          <div className={styles.readinessItem} title="Produk siap sebar ke grup Facebook">
             <strong className={styles.readinessVal}>{activeViralListingsCount}</strong>
-            <span className={styles.readinessLabel}>ke Grup</span>
+            <span className={styles.readinessLabel}>Sebar Grup</span>
           </div>
           <span className={styles.readinessDivider} aria-hidden="true">
             |
@@ -105,7 +105,7 @@ export default function WorkspaceCommandBar({
                   onClick={onToggleRunMenu}
                   disabled={isAnyBotRunning}
                   aria-expanded={showRunMenu}
-                  title="Aksi Facebook lain: Sundul, Bagikan ke Grup, Komentar"
+                  title="Aksi Facebook lainnya: Sundul, Sebar ke Grup, Komentar"
                 >
                   <span>Lainnya</span>
                   <ChevronDown size={14} aria-hidden="true" />
@@ -121,7 +121,7 @@ export default function WorkspaceCommandBar({
                       <Zap size={14} className={styles.menuIconSuccess} aria-hidden="true" />
                       <span>
                         <span className={styles.menuItemTitle}>Sundul</span>
-                        <span className={styles.menuItemDesc}>Naikkan postingan lama ke atas</span>
+                        <span className={styles.menuItemDesc}>Naikkan lagi iklan lama ke atas</span>
                       </span>
                     </button>
                     <button
@@ -132,8 +132,8 @@ export default function WorkspaceCommandBar({
                     >
                       <Flame size={14} className={styles.menuIconWarning} aria-hidden="true" />
                       <span>
-                        <span className={styles.menuItemTitle}>Bagikan ke Grup</span>
-                        <span className={styles.menuItemDesc}>Sebar postingan ke banyak grup</span>
+                        <span className={styles.menuItemTitle}>Sebar ke Grup</span>
+                        <span className={styles.menuItemDesc}>Bagikan iklan ke banyak grup FB</span>
                       </span>
                     </button>
                     <button
@@ -145,7 +145,7 @@ export default function WorkspaceCommandBar({
                       <MessageSquare size={14} className={styles.menuIconInfo} aria-hidden="true" />
                       <span>
                         <span className={styles.menuItemTitle}>Komentar</span>
-                        <span className={styles.menuItemDesc}>Komentar massal ke postingan</span>
+                        <span className={styles.menuItemDesc}>Komentar otomatis ke postingan</span>
                       </span>
                     </button>
                   </div>

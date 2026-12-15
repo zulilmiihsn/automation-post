@@ -198,9 +198,9 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
       }
       setPresetName("");
       setSavingPresetMode(false);
-      toast?.success("Preset tersimpan");
+      toast?.success("Paket akun tersimpan");
     } catch (err) {
-      toast?.error(err.message || "Gagal menyimpan preset");
+      toast?.error(err.message || "Gagal menyimpan paket akun");
     } finally {
       setPresetBusy(false);
     }
@@ -213,9 +213,9 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
     try {
       await contentBankApi.deleteAccountPreset(id);
       setPresets((prev) => prev.filter((item) => String(item.id) !== String(id)));
-      toast?.success("Preset dihapus");
+      toast?.success("Paket akun dihapus");
     } catch (err) {
-      toast?.error(err.message || "Gagal menghapus preset");
+      toast?.error(err.message || "Gagal menghapus paket akun");
     } finally {
       setDeletingPresetId("");
     }
@@ -247,10 +247,10 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
   return (
     <>
       <div className={styles.bodyStack}>
-        <section className={styles.presetStrip} aria-label="Preset akun">
+        <section className={styles.presetStrip} aria-label="Paket akun tersimpan">
           <div className={styles.presetLabel}>
             <Bookmark size={13} aria-hidden="true" />
-            <span>Preset</span>
+            <span>Paket Akun</span>
           </div>
 
           <div className={styles.presetChips}>
@@ -295,7 +295,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
                 <input
                   type="text"
                   className={styles.inlinePresetInput}
-                  placeholder="Nama preset..."
+                  placeholder="Nama paket akun..."
                   value={presetName}
                   onChange={(e) => setPresetName(e.target.value)}
                   maxLength={40}
@@ -333,12 +333,12 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
                 disabled={selected.length === 0}
                 title={
                   selected.length === 0
-                    ? "Pilih minimal 1 akun untuk membuat preset"
-                    : "Simpan pilihan saat ini sebagai preset"
+                    ? "Centang minimal 1 akun buat disimpan jadi paket"
+                    : "Simpan pilihan akun ini biar gampang dipakai lagi"
                 }
               >
                 <Plus size={12} aria-hidden="true" />
-                <span>Simpan Preset</span>
+                <span>Simpan Paket</span>
               </button>
             )}
           </div>
@@ -474,7 +474,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
             Batal
           </button>
           <button type="button" className={styles.primaryBtn} onClick={handleApply}>
-            Terapkan ({selected.length})
+            Pakai ({selected.length})
           </button>
         </div>
       </footer>

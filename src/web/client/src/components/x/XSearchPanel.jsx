@@ -58,7 +58,7 @@ export default function XSearchPanel({
         }),
       (result) => {
         setReplyDrafts((prev) => ({ ...prev, [postUrl]: result.reply || "" }));
-        return "Draf balasan AI siap ditinjau.";
+        return "Draft balasan AI siap, silakan cek dulu sebelum kirim.";
       },
       { refresh: false },
     );
@@ -73,8 +73,8 @@ export default function XSearchPanel({
       (result) => {
         setReplyDrafts((prev) => ({ ...prev, [postUrl]: "" }));
         return result.deliveryVerified
-          ? "Balasan terkirim dan terverifikasi."
-          : "Balasan dikirim; verifikasi tampilan belum pasti.";
+          ? "Balasan terkirim dan sudah masuk di X."
+          : "Balasan dikirim, tapi belum bisa dipastikan tampil. Cek dulu sebelum balas lagi.";
       },
     );
   }
@@ -83,7 +83,7 @@ export default function XSearchPanel({
     <div className={styles.stack}>
       <div className={styles.card}>
         <div className={styles.cardHeader}>
-          <h3>Cari postingan buyer di X</h3>
+          <h3>Cari target / calon pembeli di X</h3>
           {activeAccount && (
             <span className={styles.statusPill} data-tone={activeAccount.linked ? "ok" : "warn"}>
               {activeAccount.linked
@@ -118,7 +118,7 @@ export default function XSearchPanel({
             }
             onClick={handleSearchBuyer}
           >
-            <Search size={14} aria-hidden="true" /> Cari sekarang
+            <Search size={14} aria-hidden="true" /> Cari di X
           </button>
         </div>
 
@@ -146,7 +146,7 @@ export default function XSearchPanel({
       <div className={styles.grid}>
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Hasil tweet buyer</h3>
+            <h3>Hasil Pencarian</h3>
             <span className={styles.charBadge}>{searchResults.length}</span>
           </div>
 
@@ -176,7 +176,7 @@ export default function XSearchPanel({
                             className={styles.statusPill}
                             data-tone={Number(score) >= 60 ? "ok" : "warn"}
                           >
-                            Skor buyer: {score}
+                            Skor cocok: {score}
                           </span>
                         )}
                         {postUrl && (
@@ -216,7 +216,7 @@ export default function XSearchPanel({
                             disabled={busy || !(tweet.text || tweet.content)}
                             onClick={() => handleGenerateDraft(tweet)}
                           >
-                            <Sparkles size={14} aria-hidden="true" /> Draft AI
+                            <Sparkles size={14} aria-hidden="true" /> Bikin Draft AI
                           </button>
                           <button
                             type="button"

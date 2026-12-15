@@ -12,9 +12,9 @@ const FacebookAgentPanel = lazy(() => import("./FacebookAgentPanel"));
 const Analytics = lazy(() => import("./Analytics"));
 
 const SECTIONS = [
-  { id: "catalog", label: "Katalog", Icon: Package },
-  { id: "channels", label: "Posting Kanal", Icon: Send },
-  { id: "buyers", label: "Cari Buyer", Icon: Search },
+  { id: "catalog", label: "Produk", Icon: Package },
+  { id: "channels", label: "Promosi Sosmed", Icon: Send },
+  { id: "buyers", label: "Cari Pembeli", Icon: Search },
   { id: "analytics", label: "Hasil", Icon: BarChart3 },
 ];
 
@@ -63,7 +63,7 @@ export default function SalesHubPage({
   return (
     <section className={styles.page} aria-label="Jualan">
       <div className={styles.toolbar}>
-        <div className={styles.sectionPills} role="tablist" aria-label="Bagian Jualan">
+        <div className={styles.sectionPills} role="tablist" aria-label="Menu Jualan">
           {SECTIONS.map(({ id, label, Icon }) => {
             const active = section === id;
             return (
@@ -83,7 +83,7 @@ export default function SalesHubPage({
         </div>
 
         {section === "channels" && (
-          <div className={styles.channelSwitch} role="group" aria-label="Kanal Posting Jualan">
+          <div className={styles.channelSwitch} role="group" aria-label="Pilih Sosmed Promosi">
             {PUBLISH_CHANNELS.map(({ id, label, Icon }) => (
               <button
                 key={id}
@@ -100,7 +100,7 @@ export default function SalesHubPage({
         )}
 
         {section === "buyers" && (
-          <div className={styles.channelSwitch} role="group" aria-label="Kanal Cari Buyer">
+          <div className={styles.channelSwitch} role="group" aria-label="Pilih Sosmed Cari Pembeli">
             {BUYER_CHANNELS.map(({ id, label, Icon }) => (
               <button
                 key={id}
@@ -130,7 +130,7 @@ export default function SalesHubPage({
       )}
 
       {section === "channels" && (
-        <Suspense fallback={<div className="suspense-fallback">Memuat kanal...</div>}>
+        <Suspense fallback={<div className="suspense-fallback">Memuat halaman promosi...</div>}>
           <div className={styles.pane}>
             {publishChannel === "instagram" && (
               <InstagramDashboard
@@ -164,7 +164,7 @@ export default function SalesHubPage({
       )}
 
       {section === "buyers" && (
-        <Suspense fallback={<div className="suspense-fallback">Memuat pencarian buyer...</div>}>
+        <Suspense fallback={<div className="suspense-fallback">Memuat pencari pembeli...</div>}>
           <div className={styles.pane}>
             {buyerChannel === "threads" && (
               <ThreadsDashboard

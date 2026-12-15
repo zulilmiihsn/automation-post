@@ -20,17 +20,27 @@ const PRIMARY_NAV = [
     id: "workspace",
     label: "Jualan",
     icon: ShoppingBag,
-    hint: "Katalog, posting kanal, cari buyer & hasil",
+    hint: "Produk, promosi sosmed, cari pembeli & hasil",
   },
-  { id: "content-bank", label: "Post", icon: FileText, hint: "Stok konten, target akun & jadwal" },
+  {
+    id: "content-bank",
+    label: "Post",
+    icon: FileText,
+    hint: "Stok postingan, pilih akun & jadwal",
+  },
   {
     id: "affiliate",
     label: "Affiliate",
     icon: Link2,
-    hint: "Link Vault, playbook, antrean & cari target",
+    hint: "Daftar link, bikin konten, antrean & cari target",
   },
-  { id: "inbox", label: "Inbox", icon: MessageSquare, hint: "Pesan masuk & balas cepat" },
-  { id: "accounts", label: "Akun", icon: Users, hint: "Facebook, Threads, Instagram & X" },
+  { id: "inbox", label: "Inbox", icon: MessageSquare, hint: "Pesan masuk & balas chat" },
+  {
+    id: "accounts",
+    label: "Akun",
+    icon: Users,
+    hint: "Kelola akun Facebook, Threads, Instagram & X",
+  },
 ];
 
 export default function Sidebar({

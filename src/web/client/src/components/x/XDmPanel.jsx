@@ -59,8 +59,8 @@ export default function XDmPanel({
       () => api.syncXDm(dmScopeAccountId),
       (result) => {
         const partial =
-          result.errors?.length > 0 ? ` (${result.errors.length} akun gagal disinkronkan)` : "";
-        return `Sinkron DM selesai: ${result.threads} thread, ${result.messages} pesan.${partial}`;
+          result.errors?.length > 0 ? ` (${result.errors.length} akun gagal dimuat)` : "";
+        return `Chat diperbarui: ${result.threads} percakapan, ${result.messages} pesan.${partial}`;
       },
     );
     if (activeThread) {
@@ -73,9 +73,7 @@ export default function XDmPanel({
       () => api.runXDmFollowup(dmScopeAccountId),
       (result) =>
         `Follow-up AI selesai: ${result.handled} percakapan.${
-          result.uncertain
-            ? " Ada pengiriman yang belum terverifikasi; periksa sebelum mengulang."
-            : ""
+          result.uncertain ? " Ada pesan yang belum pasti masuk, cek dulu sebelum kirim ulang." : ""
         }`,
     );
     if (activeThread) {
@@ -93,7 +91,7 @@ export default function XDmPanel({
           threadUrl: activeThread.href,
           text: dmReplyText.trim(),
         }),
-      (result) => result.message || "Pesan DM diproses.",
+      (result) => result.message || "Pesan dikirim, cek lagi di X untuk pastikan masuk.",
     );
     if (sent) {
       setDmReplyText("");
@@ -127,7 +125,7 @@ export default function XDmPanel({
               disabled={busy || unavailable || (!dmAllAccounts && !activeAccount?.linked)}
               onClick={handleSyncDm}
             >
-              <RefreshCw size={14} aria-hidden="true" /> Sinkron inbox
+              <RefreshCw size={14} aria-hidden="true" /> Ambil Chat Terbaru
             </button>
             <button
               type="button"
@@ -143,13 +141,13 @@ export default function XDmPanel({
       <div className={styles.dmGrid}>
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Daftar thread DM</h3>
+            <h3>Daftar Chat DM</h3>
             <span className={styles.charBadge}>{dmThreads.length}</span>
           </div>
 
           {dmThreads.length === 0 ? (
             <p className={styles.empty}>
-              Belum ada thread DM tersimpan. Tekan Sinkron inbox untuk membaca pesan terbaru.
+              Belum ada chat DM masuk. Klik Ambil Chat Terbaru di atas.
             </p>
           ) : (
             <div className={styles.threadList} aria-label="Daftar thread DM X">
@@ -184,8 +182,8 @@ export default function XDmPanel({
           <div className={styles.cardHeader}>
             <h3>
               {activeThread
-                ? `Percakapan @${String(activeThread.username || "unknown").replace(/^@/, "")}`
-                : "Panel percakapan"}
+                ? `Chat dengan @${String(activeThread.username || "unknown").replace(/^@/, "")}`
+                : "Isi Chat"}
             </h3>
             {activeThread?.href && (
               <a href={activeThread.href} target="_blank" rel="noreferrer">
@@ -195,9 +193,7 @@ export default function XDmPanel({
           </div>
 
           {!activeThread ? (
-            <p className={styles.empty}>
-              Pilih thread DM di sebelah kiri untuk membaca dan membalas.
-            </p>
+            <p className={styles.empty}>Pilih chat di sebelah kiri untuk membaca dan membalas.</p>
           ) : dmHistoryLoading ? (
             <div className={styles.skeletonList} aria-busy="true">
               <div className={styles.skeletonBar} />
@@ -207,7 +203,7 @@ export default function XDmPanel({
             <>
               <div className={styles.messages}>
                 {dmMessages.length === 0 && (
-                  <p className={styles.empty}>Belum ada pesan tersimpan pada thread ini.</p>
+                  <p className={styles.empty}>Belum ada pesan di chat ini.</p>
                 )}
                 {dmMessages.map((msg) => {
                   const verified = isMessageVerified(msg);
@@ -221,7 +217,7 @@ export default function XDmPanel({
                       <span className={styles.bubbleMeta}>
                         <span>{msg.sender === "bot" ? "Kita" : "Pembeli"}</span>
                         <span className={styles.statusPill} data-tone={verified ? "ok" : "warn"}>
-                          {verified ? "Terverifikasi" : "Belum terverifikasi"}
+                          {verified ? "Terkonfirmasi" : "Belum pasti"}
                         </span>
                       </span>
                     </div>
@@ -230,12 +226,12 @@ export default function XDmPanel({
               </div>
 
               <label className={styles.field}>
-                Balas manual
+                Balas pesan
                 <textarea
                   aria-label="Balasan DM X"
                   rows={3}
                   maxLength={1000}
-                  placeholder="Tulis balasan ke pembeli terakhir yang terverifikasi..."
+                  placeholder="Tulis balasan untuk pembeli..."
                   value={dmReplyText}
                   onChange={(event) => setDmReplyText(event.target.value)}
                 />

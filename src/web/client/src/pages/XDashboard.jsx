@@ -15,7 +15,7 @@ import styles from "./XDashboard.module.css";
 
 const X_TABS = [
   { id: "publish", label: "Posting", Icon: Calendar },
-  { id: "search", label: "Cari Buyer", Icon: Search },
+  { id: "search", label: "Cari Pembeli", Icon: Search },
   { id: "dm", label: "DM", Icon: MessageSquare },
 ];
 
@@ -192,8 +192,8 @@ export default function XDashboard({
         <div className={styles.emptyAccountBar} role="status">
           <span>
             {accounts.length === 0
-              ? "Belum ada akun X terdaftar."
-              : "Belum ada akun X yang terhubung."}
+              ? "Belum ada akun X. Tambah dulu di tab Akun."
+              : "Akun X belum login. Login dulu di tab Akun."}
           </span>
           {onManageAccounts && (
             <button type="button" className={styles.primary} onClick={onManageAccounts}>

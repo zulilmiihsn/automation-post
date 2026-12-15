@@ -73,7 +73,7 @@ export default function InstagramPublishPanel({
               loadPreview(nextId);
             }}
           >
-            {listings.length === 0 && <option value="">Belum ada listing</option>}
+            {listings.length === 0 && <option value="">Belum ada produk</option>}
             {listings.map((listing) => (
               <option key={listing.id} value={listing.id}>
                 #{listing.id} - {listing.title}
@@ -88,7 +88,7 @@ export default function InstagramPublishPanel({
             disabled={busy || !listingId}
             onClick={() => loadPreview(listingId)}
           >
-            <RefreshCw size={14} aria-hidden="true" /> Preview
+            <RefreshCw size={14} aria-hidden="true" /> Lihat Preview
           </button>
           <button
             type="button"
@@ -107,7 +107,7 @@ export default function InstagramPublishPanel({
               )
             }
           >
-            <Send size={14} aria-hidden="true" /> Post
+            <Send size={14} aria-hidden="true" /> Posting Sekarang
           </button>
         </div>
 
@@ -138,7 +138,7 @@ export default function InstagramPublishPanel({
             </div>
           </div>
         ) : (
-          <p className={styles.empty}>Pilih listing lalu muat preview.</p>
+          <p className={styles.empty}>Pilih produk dulu lalu klik Lihat Preview.</p>
         )}
 
         <div className={styles.scheduleRow}>
@@ -175,11 +175,11 @@ export default function InstagramPublishPanel({
       <div className={styles.stack}>
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Jadwal</h3>
+            <h3>Jadwal Posting</h3>
             <span className={styles.charBadge}>{schedules.length}</span>
           </div>
           {schedules.length === 0 ? (
-            <p className={styles.empty}>Belum ada jadwal.</p>
+            <p className={styles.empty}>Belum ada jadwal posting.</p>
           ) : (
             <ul className={styles.list}>
               {schedules.map((schedule) => (
@@ -190,7 +190,7 @@ export default function InstagramPublishPanel({
                   >
                     {formatChannelStatus(schedule.status)}
                   </span>
-                  <strong>#{schedule.listing_id}</strong>
+                  <strong>Produk #{schedule.listing_id}</strong>
                   <span>{schedule.scheduled_at}</span>
                   {schedule.status === "scheduled" && (
                     <button
@@ -215,11 +215,11 @@ export default function InstagramPublishPanel({
 
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Riwayat</h3>
+            <h3>Riwayat Posting</h3>
             <span className={styles.charBadge}>{posts.length}</span>
           </div>
           {posts.length === 0 ? (
-            <p className={styles.empty}>Belum ada post.</p>
+            <p className={styles.empty}>Belum ada riwayat postingan.</p>
           ) : (
             <ul className={styles.list}>
               {posts.slice(0, 15).map((post) => (
@@ -227,7 +227,7 @@ export default function InstagramPublishPanel({
                   <span className={styles.statusPill} data-tone={channelStatusTone(post.status)}>
                     {formatChannelStatus(post.status)}
                   </span>
-                  <strong>#{post.listing_id}</strong>
+                  <strong>Produk #{post.listing_id}</strong>
                   {(post.posted_at || post.attempted_at) && (
                     <span>{post.posted_at || post.attempted_at}</span>
                   )}

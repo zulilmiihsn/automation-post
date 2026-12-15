@@ -268,9 +268,9 @@ export default function ThreadsModal({
       {!inline && (
         <header className={styles.header}>
           <div>
-            <p className={styles.eyebrow}>THREADS / POSTING</p>
-            <h2 id="threads-title">Siapkan posting</h2>
-            <p>Pilih akun dan produk, lalu periksa kontennya sebelum diterbitkan.</p>
+            <p className={styles.eyebrow}>THREADS</p>
+            <h2 id="threads-title">Posting Produk ke Threads</h2>
+            <p>Pilih akun dan produk, cek dulu preview-nya sebelum diposting.</p>
           </div>
           <button
             className={styles.close}
@@ -315,11 +315,11 @@ export default function ThreadsModal({
           </label>
           {!accounts.length && (
             <p className={styles.hint}>
-              Belum ada akun aktif yang terhubung. Tambah dan login di halaman Akun.
+              Belum ada akun Threads yang login. Tambah dan login dulu di tab Akun.
             </p>
           )}
           <label>
-            Listing
+            Pilih produk
             <select
               value={listingId}
               onChange={(e) => {
@@ -329,7 +329,7 @@ export default function ThreadsModal({
                 setListingId(e.target.value);
               }}
             >
-              <option value="">Pilih listing</option>
+              <option value="">Pilih produk</option>
               {active.map((listing) => (
                 <option key={listing.id} value={listing.id}>
                   {listing.title} · #{listing.id}
@@ -347,8 +347,8 @@ export default function ThreadsModal({
             />
           </label>
           <p className={styles.hint}>
-            Threads dapat menawarkan topik baru jika belum ada. Posting dibatalkan bila topik gagal
-            dipilih.
+            Topik baru bisa otomatis ditawarkan Threads. Kalau topik gagal dipilih, posting
+            dibatalkan biar aman.
           </p>
           <button
             type="button"
@@ -364,14 +364,10 @@ export default function ThreadsModal({
             }
             onClick={submit}
           >
-            {starting
-              ? "Memulai…"
-              : runPending || busy
-                ? "Proses berjalan…"
-                : "Publikasikan ke Threads"}
+            {starting ? "Memulai…" : runPending || busy ? "Lagi diproses…" : "Posting ke Threads"}
           </button>
           <label>
-            Jadwal sekali · WITA
+            Jadwalkan posting (WITA)
             <input
               type="datetime-local"
               value={scheduledLocal}
@@ -379,8 +375,8 @@ export default function ThreadsModal({
             />
           </label>
           <p className={styles.hint}>
-            Aplikasi harus berjalan. Jadwal yang terlewat atau berbenturan dengan proses lain tidak
-            otomatis dikirim ulang.
+            Pastikan aplikasi tetap nyala saat jam jadwal. Kalau terlewat atau bentrok antrean,
+            tidak otomatis dikirim ulang.
           </p>
           <button
             type="button"
@@ -415,27 +411,26 @@ export default function ThreadsModal({
                 />
               ) : (
                 <p className={styles.error}>
-                  Gambar listing tidak ditemukan. Tambahkan gambar sebelum posting.
+                  Foto produk belum ada. Tambah foto dulu sebelum diposting.
                 </p>
               )}
               <div className={styles.promoReply}>
                 <strong>Balasan promosi otomatis</strong>
                 <p>{preview.promoReply}</p>
                 <p className={styles.hint}>
-                  Dikirim satu kali setelah listing terverifikasi. Status dan tautan balasan
-                  tersedia di AI Agent → Threads → Riwayat Threads. Hasil belum pasti tidak dikirim
-                  ulang.
+                  Dikirim sekali setelah postingan masuk. Cek status dan link-nya di tab Jualan
+                  bagian Cari Pembeli.
                 </p>
               </div>
             </>
           ) : (
-            <p className={styles.hint}>Pilih listing aktif untuk melihat preview.</p>
+            <p className={styles.hint}>Pilih produk aktif dulu buat lihat tampilannya.</p>
           )}
         </section>
       </div>
       <section className={styles.history}>
         <div className={styles.sectionLabel}>
-          JADWAL WITA{" "}
+          JADWAL POSTING (WITA){" "}
           <button type="button" onClick={refreshSchedules}>
             Muat ulang
           </button>
@@ -451,7 +446,7 @@ export default function ThreadsModal({
           visibleSchedules.map((row) => (
             <div key={row.id} className={styles.historyRow}>
               <div>
-                <strong>Listing #{row.listing_id}</strong>
+                <strong>Produk #{row.listing_id}</strong>
                 <span className={styles.historyMeta}>
                   {" "}
                   · {formatWita(row.scheduled_at)} · {labels[row.status] || row.status}
@@ -480,7 +475,7 @@ export default function ThreadsModal({
       </section>
       <section className={styles.history}>
         <div className={styles.sectionLabel}>
-          RIWAYAT AKUN{" "}
+          RIWAYAT POSTING{" "}
           <button type="button" onClick={refreshHistory}>
             Muat ulang
           </button>
@@ -496,7 +491,7 @@ export default function ThreadsModal({
           visibleHistory.map((row) => (
             <div key={row.id} className={styles.historyRow}>
               <div>
-                <strong>Listing #{row.listing_id ?? "—"}</strong>
+                <strong>Produk #{row.listing_id ?? "—"}</strong>
                 <span className={styles.historyMeta}>
                   {" "}
                   {labels[row.status] || row.status} · {row.posted_at || row.attempted_at}
@@ -558,14 +553,14 @@ export default function ThreadsModal({
                           disabled={resolving || busy || runPending}
                           onClick={() => resolve(row, "published")}
                         >
-                          Tandai terbit
+                          Sudah Tayang
                         </button>
                         <button
                           type="button"
                           disabled={resolving || busy || runPending}
                           onClick={() => resolve(row, "failed")}
                         >
-                          Tidak tayang
+                          Tidak Tayang
                         </button>
                       </div>
                     </div>

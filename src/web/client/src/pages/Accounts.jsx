@@ -156,7 +156,7 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
             disabled={!!linking}
           >
             <ExternalLink size={16} />
-            <span>{linking ? "Membuka browser..." : "Hubungkan Facebook"}</span>
+            <span>{linking ? "Membuka browser..." : "Login Facebook"}</span>
           </button>
           <div style={{ display: "flex", justifyContent: "center", fontSize: "0.8rem" }}>
             <button
@@ -328,11 +328,7 @@ function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelet
         >
           {isLoggingIn ? <Loader2 size={14} className={styles.spin} /> : <ExternalLink size={14} />}
           <span>
-            {isLoggingIn
-              ? "Menunggu login..."
-              : acc.linked
-                ? "Login ulang browser"
-                : "Login browser lokal"}
+            {isLoggingIn ? "Menunggu login..." : acc.linked ? "Login Ulang" : "Login Browser"}
           </span>
         </button>
         <button
@@ -796,7 +792,7 @@ export default function Accounts({
           {displayedAccounts.length > 0 ? (
             <div className={styles.andalanHint}>
               <Star size={12} fill="currentColor" aria-hidden="true" />
-              <span>Andalan = akun utama scraper & debug</span>
+              <span>Andalan = akun utama untuk ambil data &amp; cek postingan</span>
             </div>
           ) : null}
         </div>

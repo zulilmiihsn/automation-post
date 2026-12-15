@@ -39,7 +39,7 @@ export default function XPublishPanel({
     <div className={styles.grid}>
       <div className={styles.card}>
         <div className={styles.cardHeader}>
-          <h3>Composer &amp; jadwal posting</h3>
+          <h3>Siapkan &amp; Jadwalkan Posting</h3>
           {activeAccount && (
             <span className={styles.statusPill} data-tone={activeAccount.linked ? "ok" : "warn"}>
               {activeAccount.linked
@@ -59,7 +59,7 @@ export default function XPublishPanel({
               loadPreview(nextId);
             }}
           >
-            {listings.length === 0 && <option value="">Belum ada listing</option>}
+            {listings.length === 0 && <option value="">Belum ada produk</option>}
             {listings.map((listing) => (
               <option key={listing.id} value={listing.id}>
                 #{listing.id} - {listing.title}
@@ -74,7 +74,7 @@ export default function XPublishPanel({
             disabled={busy || !listingId}
             onClick={() => loadPreview(listingId)}
           >
-            <RefreshCw size={14} aria-hidden="true" /> Muat preview
+            <RefreshCw size={14} aria-hidden="true" /> Lihat Preview
           </button>
           <button
             type="button"
@@ -99,7 +99,7 @@ export default function XPublishPanel({
               )
             }
           >
-            <Send size={14} aria-hidden="true" /> Post sekarang
+            <Send size={14} aria-hidden="true" /> Posting Sekarang
           </button>
         </div>
 
@@ -118,7 +118,7 @@ export default function XPublishPanel({
           </div>
         ) : (
           <p className={styles.empty}>
-            Pilih listing lalu tekan Muat preview untuk memeriksa panjang teks 280 karakter.
+            Pilih produk lalu klik Lihat Preview untuk cek batas 280 huruf di X.
           </p>
         )}
 
@@ -160,7 +160,7 @@ export default function XPublishPanel({
       <div className={styles.stack}>
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Daftar jadwal</h3>
+            <h3>Jadwal Posting</h3>
             <span className={styles.charBadge}>{schedules.length}</span>
           </div>
           {schedules.length === 0 ? (
@@ -172,7 +172,7 @@ export default function XPublishPanel({
                   <span className={styles.statusPill} data-tone={statusTone(schedule.status)}>
                     {schedule.status}
                   </span>
-                  <strong>Listing #{schedule.listing_id}</strong>
+                  <strong>Produk #{schedule.listing_id}</strong>
                   <span>{schedule.scheduled_at}</span>
                   {schedule.status === "scheduled" && (
                     <button
@@ -197,11 +197,11 @@ export default function XPublishPanel({
 
         <div className={styles.card}>
           <div className={styles.cardHeader}>
-            <h3>Riwayat post</h3>
+            <h3>Riwayat Posting</h3>
             <span className={styles.charBadge}>{posts.length}</span>
           </div>
           {posts.length === 0 ? (
-            <p className={styles.empty}>Belum ada riwayat postingan X.</p>
+            <p className={styles.empty}>Belum ada riwayat postingan di X.</p>
           ) : (
             <ul className={styles.list}>
               {posts.slice(0, 15).map((post) => (
@@ -209,7 +209,7 @@ export default function XPublishPanel({
                   <span className={styles.statusPill} data-tone={statusTone(post.status)}>
                     {post.status}
                   </span>
-                  <strong>Listing #{post.listing_id}</strong>
+                  <strong>Produk #{post.listing_id}</strong>
                   {post.posted_at && <span>{post.posted_at}</span>}
                   {post.post_url && (
                     <a

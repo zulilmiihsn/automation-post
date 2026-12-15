@@ -7,16 +7,16 @@ const GLOBAL_REFRESH_TABS = new Set(["workspace", "accounts", "analytics", "work
 const MODE_LABELS = {
   all: "Semua",
   marketplace: "Marketplace",
-  viral: "Share Grup",
+  viral: "Sebar Grup",
   comment: "Komentar",
   sundul: "Sundul",
   threads: "Threads",
   dm: "DM",
   instagram: "Instagram",
   x: "X",
-  chat: "Inbox",
-  agent: "Agent",
-  scraper: "Scraper",
+  chat: "Chat",
+  agent: "Cari Pembeli",
+  scraper: "Ambil FB",
 };
 
 function getQueueStatusMeta(automation) {
@@ -25,16 +25,16 @@ function getQueueStatusMeta(automation) {
     return {
       pillClass: "ui-pill ui-pill--err top-bar-queue-pill",
       dotClass: "ui-dot ui-dot--err",
-      label: "Offline",
-      title: `${automation.error} — Klik untuk muat ulang`,
+      label: "Bot Offline",
+      title: `${automation.error} — Klik buat muat ulang`,
     };
   }
   if (!automation.ready) {
     return {
       pillClass: "ui-pill ui-pill--muted top-bar-queue-pill",
       dotClass: "ui-dot",
-      label: "Memeriksa...",
-      title: "Memeriksa status antrean — Klik untuk muat ulang",
+      label: "Cek status...",
+      title: "Sedang memeriksa antrean — Klik buat muat ulang",
     };
   }
   if (automation.status?.isAnyRunning) {
@@ -42,19 +42,19 @@ function getQueueStatusMeta(automation) {
       ? automation.status.runningModes
       : [];
     const modeLabel =
-      modes.length > 0 ? modes.map((mode) => MODE_LABELS[mode] || mode).join(", ") : "Otomasi";
+      modes.length > 0 ? modes.map((mode) => MODE_LABELS[mode] || mode).join(", ") : "Bot";
     return {
       pillClass: "ui-pill ui-pill--warn top-bar-queue-pill",
       dotClass: "ui-dot ui-dot--warn",
       label: `Jalan: ${modeLabel}`,
-      title: `Antrean berjalan (${modeLabel}) — Klik untuk segarkan`,
+      title: `Bot lagi jalan (${modeLabel}) — Klik buat segarkan`,
     };
   }
   return {
     pillClass: "ui-pill ui-pill--ok top-bar-queue-pill",
     dotClass: "ui-dot ui-dot--ok",
     label: "Siap",
-    title: "Antrean siap — Klik untuk segarkan",
+    title: "Bot siap dipakai — Klik buat segarkan",
   };
 }
 

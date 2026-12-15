@@ -90,16 +90,13 @@ export default function GroupEditorModal({
         <header className={styles.modalHeader}>
           <div>
             <h3 id="group-editor-title" className={styles.modalTitle}>
-              {group.id ? "Edit Workspace" : "Workspace Baru"}
+              {group.id ? "Edit Toko" : "Toko Baru"}
             </h3>
-            <p className={styles.modalSubtitle}>Beri nama, lalu centang akun + produk.</p>
+            <p className={styles.modalSubtitle}>
+              Kasih nama toko, lalu centang akun &amp; produknya.
+            </p>
           </div>
-          <button
-            type="button"
-            className={styles.modalClose}
-            onClick={onClose}
-            aria-label="Tutup editor workspace"
-          >
+          <button type="button" className={styles.modalClose} onClick={onClose} aria-label="Tutup">
             <X size={18} aria-hidden="true" />
           </button>
         </header>
@@ -107,7 +104,7 @@ export default function GroupEditorModal({
         <div className={styles.modalBody}>
           <div>
             <label htmlFor="workspace-name-input" className={styles.fieldLabel}>
-              Nama workspace
+              Nama toko
             </label>
             <input
               id="workspace-name-input"

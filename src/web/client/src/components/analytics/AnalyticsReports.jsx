@@ -23,7 +23,7 @@ function ReportDetailView({ detail }) {
       </div>
 
       <section>
-        <h4 className={styles.detailSectionTitle}>Sesi automasi ({detail.runs.length})</h4>
+        <h4 className={styles.detailSectionTitle}>Riwayat Jalan Bot ({detail.runs.length})</h4>
         {detail.runs.length ? (
           <div className={styles.detailStack}>
             {detail.runs.map((run) => (
@@ -72,7 +72,7 @@ function ReportDetailView({ detail }) {
 
       <section>
         <h4 className={styles.detailSectionTitle}>
-          Listing Marketplace berhasil ({detail.listings.length})
+          Produk Berhasil Diposting ({detail.listings.length})
         </h4>
         {detail.listings.length ? (
           <div className={styles.detailStack}>
@@ -247,13 +247,13 @@ export default function AnalyticsReports({
                     Post Feed: <strong>{r.actual_feed_posts || 0}</strong>
                   </span>
                   <span>
-                    Share grup: <strong>{r.actual_shares || 0}</strong>
+                    Sebar grup: <strong>{r.actual_shares || 0}</strong>
                   </span>
                   <span>
-                    Aksi terverifikasi: <strong>{total}</strong>
+                    Berhasil masuk: <strong>{total}</strong>
                   </span>
                   <span>
-                    Sesi: <strong>{r.actual_runs || 0}</strong>
+                    Jalan bot: <strong>{r.actual_runs || 0}</strong>
                   </span>
                   <span>
                     Durasi: <strong>{formatDuration(r.duration_ms)}</strong>

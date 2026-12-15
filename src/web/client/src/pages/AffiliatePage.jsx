@@ -67,7 +67,7 @@ function formatProgramLabel(program) {
 
 const PLAYBOOKS = [
   { key: "post", label: "Post", Icon: FileText },
-  { key: "comment", label: "Comment", Icon: MessageSquare },
+  { key: "comment", label: "Komentar", Icon: MessageSquare },
   { key: "quote", label: "Quote", Icon: Quote },
   { key: "dm", label: "DM", Icon: Mail },
 ];
@@ -274,7 +274,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
       return;
     }
     if (!trimmedUrl.toLowerCase().startsWith("https://") || !isSafeHttpUrl(trimmedUrl)) {
-      toast?.error("URL affiliate harus menggunakan HTTPS yang valid");
+      toast?.error("Link affiliate harus pakai https:// yang valid");
       return;
     }
 
@@ -329,7 +329,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
 
       <div className={styles.fieldGroup}>
         <label className={styles.fieldLabel} htmlFor="aff-url">
-          URL Affiliate (HTTPS)
+          Link Affiliate (HTTPS)
         </label>
         <input
           id="aff-url"
@@ -346,7 +346,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
       <div className={styles.twoCol}>
         <div className={styles.fieldGroup}>
           <label className={styles.fieldLabel} htmlFor="aff-program">
-            Program
+            Marketplace / Platform
           </label>
           <select
             id="aff-program"
@@ -382,7 +382,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
       <div className={styles.twoCol}>
         <div className={styles.fieldGroup}>
           <label className={styles.fieldLabel} htmlFor="aff-score">
-            Skor (0-100)
+            Prioritas (0-100)
           </label>
           <input
             id="aff-score"
@@ -398,7 +398,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
 
         <div className={styles.fieldGroup}>
           <label className={styles.fieldLabel} htmlFor="aff-disclosure">
-            Disclosure
+            Tag Iklan (#ad)
           </label>
           <input
             id="aff-disclosure"
@@ -414,7 +414,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
 
       <div className={styles.fieldGroup}>
         <label className={styles.fieldLabel} htmlFor="aff-keywords">
-          Kata kunci pemicu
+          Kata kunci produk
         </label>
         <input
           id="aff-keywords"
@@ -429,7 +429,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
 
       <div className={styles.fieldGroup}>
         <label className={styles.fieldLabel} htmlFor="aff-points">
-          Poin review singkat
+          Kelebihan / poin jual
         </label>
         <textarea
           id="aff-points"
@@ -491,7 +491,7 @@ function AffiliateItemFormBody({ editingItem, onSaved, onClose }) {
             ) : (
               <Upload size={15} aria-hidden="true" />
             )}
-            <span>{uploading ? "Mengunggah..." : "Upload Foto"}</span>
+            <span>{uploading ? "Mengupload..." : "Pilih Foto"}</span>
           </button>
         )}
       </div>
@@ -571,7 +571,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
     async (chosenTargets) => {
       const trimmed = draft.trim();
       if (!trimmed) {
-        toast?.error("Buat atau tulis draft terlebih dahulu");
+        toast?.error("Tulis atau bikin teks AI dulu ya");
         return;
       }
 
@@ -601,7 +601,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
             scheduledAt: scheduledIso,
           })),
         });
-        toast?.success("Disimpan ke Antrean Affiliate");
+        toast?.success("Masuk ke Antrean Post Affiliate");
         onQueued?.();
         onClose?.();
       } catch (err) {
@@ -653,7 +653,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
           )}
         </div>
 
-        <div className={styles.segmentedRow} role="tablist" aria-label="Mode playbook">
+        <div className={styles.segmentedRow} role="tablist" aria-label="Jenis konten affiliate">
           {PLAYBOOKS.map((pb) => {
             const Icon = pb.Icon;
             const active = playbook === pb.key;
@@ -674,7 +674,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
         </div>
 
         <div className={styles.channelRow}>
-          <span className={styles.fieldLabel}>Channel</span>
+          <span className={styles.fieldLabel}>Mau dipost ke</span>
           <div className={styles.channelPills}>
             {DRAFT_CHANNELS.map((ch) => {
               const Icon = ch.Icon;
@@ -698,13 +698,13 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
         {needsContext && (
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel} htmlFor="pb-context">
-              Konteks post target (opsional)
+              Isi postingan yang mau dibalas / di-quote (opsional)
             </label>
             <textarea
               id="pb-context"
               className={styles.textarea}
               rows={2}
-              placeholder="Tempel teks post target untuk dibalas / di-quote..."
+              placeholder="Tempel isi postingan target di sini biar AI nyambung..."
               value={contextText}
               onChange={(e) => setContextText(e.target.value)}
               disabled={generating || savingQueue}
@@ -724,7 +724,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
             ) : (
               <Sparkles size={14} aria-hidden="true" />
             )}
-            <span>{generating ? "Menyusun..." : "Buat Draft AI"}</span>
+            <span>{generating ? "Menyusun..." : "Buatkan Teks AI"}</span>
           </button>
 
           <span className={`${styles.charCounter} ${overLimit ? styles.charOver : ""}`}>
@@ -735,7 +735,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
         <textarea
           className={styles.textarea}
           rows={5}
-          placeholder="Hasil draft AI muncul di sini atau tulis manual..."
+          placeholder="Hasil teks AI muncul di sini, atau ketik sendiri..."
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           disabled={savingQueue}
@@ -754,7 +754,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
               disabled={savingQueue}
             >
               <Users size={13} aria-hidden="true" />
-              <span>{targets.length > 0 ? `Tujuan (${targets.length})` : "+ Tujuan"}</span>
+              <span>{targets.length > 0 ? `Akun (${targets.length})` : "+ Pilih Akun"}</span>
             </button>
             {targets.slice(0, 3).map((t) => {
               const Icon = PLATFORM_META[t.channel]?.Icon;
@@ -817,7 +817,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
           ) : (
             <Plus size={14} aria-hidden="true" />
           )}
-          <span>Simpan ke Antrean Affiliate</span>
+          <span>Masukkan ke Antrean</span>
         </button>
       </footer>
 
@@ -830,7 +830,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
         initialTargets={targets}
         hasImage={Boolean(item?.image_path)}
         onApply={handleTargetsApplied}
-        title="Pilih Tujuan Antrean Affiliate"
+        title="Pilih Akun untuk Affiliate Ini"
       />
     </>
   );
@@ -1020,14 +1020,14 @@ export default function AffiliatePage({ automation = null, onManageAccounts = nu
   return (
     <section className={styles.page} aria-label="Affiliate">
       <div className={styles.toolbar}>
-        <div className={styles.toolbarPills} role="group" aria-label="Bagian Affiliate">
+        <div className={styles.toolbarPills} role="group" aria-label="Menu Affiliate">
           <button
             type="button"
             aria-pressed={activeSection === "vault"}
             className={`${styles.sectionPill} ${activeSection === "vault" ? styles.sectionPillActive : ""}`}
             onClick={() => setActiveSection("vault")}
           >
-            <span>Link Vault</span>
+            <span>Daftar Link</span>
             <span className={styles.pillCount}>{vaultItems.length}</span>
           </button>
           <button
@@ -1036,7 +1036,7 @@ export default function AffiliatePage({ automation = null, onManageAccounts = nu
             className={`${styles.sectionPill} ${activeSection === "queue" ? styles.sectionPillActive : ""}`}
             onClick={() => setActiveSection("queue")}
           >
-            <span>Antrean</span>
+            <span>Antrean Post</span>
             <span className={styles.pillCount}>{queueItems.length}</span>
           </button>
           <button
@@ -1294,7 +1294,7 @@ export default function AffiliatePage({ automation = null, onManageAccounts = nu
 
                     <div className={styles.targetList}>
                       {targets.length === 0 ? (
-                        <span className={styles.noTargetPill}>Belum ada tujuan</span>
+                        <span className={styles.noTargetPill}>Belum pilih akun</span>
                       ) : (
                         targets.map((target) => {
                           const ch = String(target.channel || "").toLowerCase();
@@ -1459,7 +1459,7 @@ export default function AffiliatePage({ automation = null, onManageAccounts = nu
       <Modal
         open={playbookModal.open}
         onClose={() => setPlaybookModal((prev) => ({ ...prev, open: false }))}
-        title="Playbook Affiliate"
+        title="Bikin Konten Affiliate"
         size="md"
       >
         {playbookModal.open && playbookModal.item && (

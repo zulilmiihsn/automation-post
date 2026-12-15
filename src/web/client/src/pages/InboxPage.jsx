@@ -49,8 +49,8 @@ function NoLinkedAccountState({ Icon, platformLabel, hasUnlinkedAccounts, onMana
       </p>
       <p className={styles.emptyHint}>
         {hasUnlinkedAccounts
-          ? `Login akun ${platformLabel} terlebih dahulu untuk sinkron dan balas DM.`
-          : `Tambahkan dan login akun ${platformLabel} di halaman Akun untuk membuka inbox.`}
+          ? `Login akun ${platformLabel} dulu biar bisa baca dan balas DM.`
+          : `Tambah lalu login akun ${platformLabel} di tab Akun untuk buka pesan masuk.`}
       </p>
       {onManageAccounts && (
         <div className={styles.emptyActions}>
@@ -256,7 +256,9 @@ function InstagramInboxTab({ unavailable, onManageAccounts }) {
           {linkedAccounts.length === 0 && (
             <div className={styles.warnBanner} role="status">
               <AlertCircle size={15} aria-hidden="true" />
-              <span>Belum ada akun Instagram login. Sinkron dan kirim dinonaktifkan.</span>
+              <span>
+                Belum ada akun Instagram yang login. Ambil &amp; kirim chat dimatikan dulu.
+              </span>
               {onManageAccounts && (
                 <button type="button" className={styles.bannerAction} onClick={onManageAccounts}>
                   Buka Akun
@@ -531,7 +533,7 @@ function XInboxTab({ unavailable, onManageAccounts }) {
           {linkedAccounts.length === 0 && (
             <div className={styles.warnBanner} role="status">
               <AlertCircle size={15} aria-hidden="true" />
-              <span>Belum ada akun X login. Sinkron dan kirim dinonaktifkan.</span>
+              <span>Belum ada akun X yang login. Ambil &amp; kirim chat dimatikan dulu.</span>
               {onManageAccounts && (
                 <button type="button" className={styles.bannerAction} onClick={onManageAccounts}>
                   Buka Akun

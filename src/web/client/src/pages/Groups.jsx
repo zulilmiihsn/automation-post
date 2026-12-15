@@ -149,19 +149,19 @@ export default function Groups({
 
       <div className={styles.list}>
         {loading ? (
-          <div className={styles.loadingList} aria-label="Memuat workspace">
+          <div className={styles.loadingList} aria-label="Memuat daftar toko">
             <div className={`skeleton ${styles.skeletonCard}`} />
             <div className={`skeleton ${styles.skeletonCard}`} />
           </div>
         ) : groups.length === 0 ? (
           <div className={styles.emptyCard}>
             <Layers size={44} strokeWidth={1.5} className={styles.emptyIcon} aria-hidden="true" />
-            <h3 className={styles.emptyTitle}>Belum ada workspace</h3>
+            <h3 className={styles.emptyTitle}>Belum ada toko</h3>
             <p className={styles.emptyDesc}>
-              Buat workspace untuk memisahkan akun dan produk per toko.
+              Buat toko biar akun dan produk tiap jualan terpisah rapi.
             </p>
             <button type="button" className="btn btn-success" onClick={() => setShowAddGroup(true)}>
-              <Plus size={16} aria-hidden="true" /> Buat Workspace
+              <Plus size={16} aria-hidden="true" /> Buat Toko Baru
             </button>
           </div>
         ) : (
@@ -196,7 +196,7 @@ export default function Groups({
                   <div className={styles.groupMetaCol}>
                     <div className={styles.groupTitleLine}>
                       <h3 className={styles.groupName}>{g.name}</h3>
-                      {isCurrentActive && <span className={styles.activeBadge}>DIPAKAI</span>}
+                      {isCurrentActive && <span className={styles.activeBadge}>AKTIF</span>}
                     </div>
                     <div className={styles.groupStatsLine}>
                       <span>
@@ -238,8 +238,8 @@ export default function Groups({
                       type="button"
                       className={`btn btn-danger ${styles.rowBtn}`}
                       onClick={() => deleteGroup(g.id)}
-                      aria-label={`Hapus workspace ${g.name}`}
-                      title="Hapus workspace"
+                      aria-label={`Hapus toko ${g.name}`}
+                      title="Hapus toko"
                     >
                       <Trash2 size={14} aria-hidden="true" /> Hapus
                     </button>

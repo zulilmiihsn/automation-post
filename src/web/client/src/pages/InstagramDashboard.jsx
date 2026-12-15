@@ -25,7 +25,7 @@ const INITIAL_DATA = {
 const TABS = [
   { id: "publish", label: "Posting", Icon: Calendar },
   { id: "dm", label: "DM", Icon: MessageSquare },
-  { id: "analytics", label: "Metrik", Icon: BarChart3 },
+  { id: "analytics", label: "Statistik", Icon: BarChart3 },
 ];
 
 function resolveVisibleTabs(tabs, allowedTabs) {
@@ -163,8 +163,8 @@ export default function InstagramDashboard({
         <div className={styles.emptyAccountBar} role="status">
           <span>
             {data.accounts.length === 0
-              ? "Belum ada akun Instagram terdaftar."
-              : "Belum ada akun Instagram yang terhubung."}
+              ? "Belum ada akun Instagram. Tambah dulu di tab Akun."
+              : "Akun Instagram belum login. Login dulu di tab Akun."}
           </span>
           {onManageAccounts && (
             <button type="button" className={styles.primary} onClick={onManageAccounts}>

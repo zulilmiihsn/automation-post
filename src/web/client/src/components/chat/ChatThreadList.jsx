@@ -14,7 +14,7 @@ export default function ChatThreadList({
     <section className={`${styles.panel} ${styles.threadPanel}`} aria-label="Daftar thread">
       <div className={styles.threadHeader}>
         <div className={styles.panelTitle}>
-          <MessageSquare size={15} aria-hidden="true" /> Thread
+          <MessageSquare size={15} aria-hidden="true" /> Daftar Chat
         </div>
         <span className={styles.threadCount}>{threads.length}</span>
       </div>
@@ -31,7 +31,7 @@ export default function ChatThreadList({
       <div className={styles.threadList}>
         {threads.length === 0 ? (
           <div className={styles.threadEmpty}>
-            {loading ? "Memuat thread..." : "Belum ada thread. Klik Segarkan."}
+            {loading ? "Memuat chat..." : "Belum ada chat. Klik Ambil Chat Terbaru."}
           </div>
         ) : null}
         {threads.map((t) => (

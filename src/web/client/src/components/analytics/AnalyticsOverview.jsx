@@ -66,12 +66,12 @@ export default function AnalyticsOverview({
 
   const statCards = [
     { label: "Total Post", value: totals.posts, icon: Package, color: "#38bdf8" },
-    { label: "Like Diberikan", value: totals.likes, icon: Heart, color: "#f59e0b" },
+    { label: "Like", value: totals.likes, icon: Heart, color: "#f59e0b" },
     { label: "Komentar", value: totals.comments, icon: MessageCircle, color: "#34d399" },
-    { label: "Share", value: totals.shares, icon: Share2, color: "#60a5fa" },
+    { label: "Sebar Grup", value: totals.shares, icon: Share2, color: "#60a5fa" },
     { label: "Balasan Chat", value: totals.chats, icon: TrendingUp, color: "#fbbf24" },
     {
-      label: "Tingkat Keberhasilan",
+      label: "Keberhasilan",
       value: successRate == null ? "—" : `${successRate}%`,
       icon: rateTone.Icon,
       color: rateTone.color,
@@ -228,7 +228,7 @@ export default function AnalyticsOverview({
               ))}
             </div>
           ) : (
-            <div className={styles.mutedText}>Belum ada data listing</div>
+            <div className={styles.mutedText}>Belum ada data produk</div>
           )}
         </div>
 

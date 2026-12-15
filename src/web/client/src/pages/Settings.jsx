@@ -300,11 +300,11 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
           <nav className={styles.tabs} aria-label="Bagian pengaturan">
             {[
               { id: "bot", label: "Bot", icon: SettingsIcon },
-              { id: "ratelimit", label: "Rate Limiter", icon: Clock },
-              { id: "ai", label: "AI Settings", icon: Brain },
+              { id: "ratelimit", label: "Batas Harian", icon: Clock },
+              { id: "ai", label: "AI", icon: Brain },
               { id: "display", label: "Tampilan", icon: Sun },
               { id: "schedules", label: "Jadwal", icon: Play },
-              { id: "care", label: "Perawatan", icon: Wrench },
+              { id: "care", label: "Perawatan Data", icon: Wrench },
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -325,22 +325,23 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
           {tab === "bot" && (
             <section className={styles.panel}>
               <header className={styles.panelHeader}>
-                <h3 className={styles.panelTitle}>Perilaku bot</h3>
+                <h3 className={styles.panelTitle}>Cara kerja bot</h3>
                 <p className={styles.panelDescription}>
-                  Akun scraper dan debug mengikuti akun berbintang di tab Akun.
+                  Akun utama untuk ambil data &amp; cek postingan mengikuti akun berbintang di tab
+                  Akun.
                 </p>
               </header>
               <div className={styles.settingsRows}>
-                {renderConfigRow("Mode browser", "headless_mode", {
+                {renderConfigRow("Tampilkan layar browser", "headless_mode", {
                   type: "toggle",
-                  help: "Hanya untuk browser lokal (Playwright). Headless menjalankannya di latar; matikan untuk melihat prosesnya. Tidak memengaruhi Cloudflare Worker.",
+                  help: "Aktif = browser jalan sembunyi di background. Matikan kalau mau lihat langsung browser bekerja.",
                 })}
-                {renderConfigRow("Maksimal sundul per run", "sundul_max_actions", {
+                {renderConfigRow("Batas sundul sekali jalan", "sundul_max_actions", {
                   type: "number",
                   min: 1,
                   max: 100,
                   placeholder: "20",
-                  help: "Batas jumlah listing yang disundul per akun dalam satu proses. Sisa target dicoba pada run berikutnya.",
+                  help: "Maksimal berapa produk yang disundul per akun tiap kali jalan. Sisanya lanjut di putaran berikutnya.",
                 })}
               </div>
             </section>

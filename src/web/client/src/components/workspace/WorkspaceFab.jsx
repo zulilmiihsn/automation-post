@@ -25,8 +25,8 @@ export default function WorkspaceFab({
     },
     {
       n: 3,
-      title: "Clone produk",
-      desc: "Salin + foto ikut",
+      title: "Duplikat produk",
+      desc: "Salin produk beserta fotonya",
       icon: <ShieldCheck size={16} className={styles.menuIconSuccess} aria-hidden="true" />,
       run: onCloneToAppliance,
     },

@@ -37,9 +37,9 @@ function ListingToggle({ item, type }) {
       <span className={active ? styles.toggleDotActive : styles.toggleDot} aria-hidden="true" />
       <span
         className={active ? styles.toggleTextActive : styles.toggleText}
-        title={type === "mp" ? "Tampil di Marketplace Facebook" : "Bagikan otomatis ke grup"}
+        title={type === "mp" ? "Tampil di Marketplace Facebook" : "Sebar otomatis ke grup Facebook"}
       >
-        {type === "mp" ? "MARKETPLACE" : "KE GRUP"}
+        {type === "mp" ? "MARKETPLACE" : "SEBAR GRUP"}
       </span>
       {status !== "idle" && <SaveStatus status={status} />}
     </button>
@@ -102,7 +102,7 @@ export default function WorkspaceListingCard({ item, selected, onToggleSelect, o
           onClick={() => onEdit(item)}
         >
           <Edit2 size={14} aria-hidden="true" />
-          <span>Edit Data</span>
+          <span>Edit Produk</span>
         </button>
         <button
           type="button"

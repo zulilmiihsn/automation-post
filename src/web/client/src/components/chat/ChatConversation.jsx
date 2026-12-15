@@ -31,9 +31,9 @@ export default function ChatConversation({
           <span className={styles.emptyIcon} aria-hidden="true">
             <Inbox size={20} />
           </span>
-          <h2 className={styles.emptyTitle}>Pilih thread</h2>
+          <h2 className={styles.emptyTitle}>Pilih percakapan</h2>
           <p className={styles.emptyText}>
-            Buka salah satu percakapan di kiri untuk melihat riwayat dan membalas manual.
+            Klik salah satu chat di sebelah kiri untuk baca isi pesan dan balas manual.
           </p>
         </div>
       ) : (
@@ -63,7 +63,7 @@ export default function ChatConversation({
                     onClick={() => onLoadHistory(activeKey)}
                     disabled={reading || syncing || agentBusy}
                   >
-                    {reading ? "Membuka thread..." : "Muat riwayat dari FB"}
+                    {reading ? "Membuka chat..." : "Muat riwayat dari FB"}
                   </button>
                   <button
                     type="button"
@@ -71,7 +71,7 @@ export default function ChatConversation({
                     onClick={onReadAll}
                     disabled={reading || syncing || agentBusy}
                   >
-                    {reading ? "Borong jalan..." : `Borong semua isi (maks ${maxThreads})`}
+                    {reading ? "Memuat semua..." : `Ambil semua isi chat (maks ${maxThreads})`}
                   </button>
                 </div>
               </div>
@@ -132,9 +132,9 @@ export default function ChatConversation({
                 title="Buat draft tanpa mengirim"
               >
                 <Sparkles size={13} aria-hidden="true" />{" "}
-                {generatingReply ? "Membuat..." : "Generate Draft"}
+                {generatingReply ? "Menyusun..." : "Buatkan Draft AI"}
               </button>
-              <span className={styles.composerHint}>Draft tidak dikirim otomatis.</span>
+              <span className={styles.composerHint}>Draft tidak langsung terkirim.</span>
             </div>
             <div className={styles.composerInputRow}>
               <input
