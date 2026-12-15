@@ -50,11 +50,11 @@ const PLATFORM_FILTERS = [
 ];
 
 const STATUS_FILTERS = [
-  { key: "draft", label: "Draft" },
-  { key: "scheduled", label: "Terjadwal" },
-  { key: "verified", label: "Sudah Tayang" },
-  { key: "unverified", label: "Belum Dipastikan" },
-  { key: "failed", label: "Gagal" },
+  { key: "draft", label: "Draft", tone: "muted" },
+  { key: "scheduled", label: "Terjadwal", tone: "info" },
+  { key: "verified", label: "Sudah Tayang", tone: "ok" },
+  { key: "unverified", label: "Belum Dipastikan", tone: "warn" },
+  { key: "failed", label: "Gagal", tone: "err" },
 ];
 
 const VERIFIED_SET = new Set(["published", "submitted", "completed", "verified"]);
@@ -688,24 +688,48 @@ export default function ContentBankPage() {
 
           <div className={styles.filterDivider} aria-hidden="true" />
 
-          <select
-            className={styles.statusSelect}
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter status"
-          >
-            <option value="">Semua Status</option>
-            {STATUS_FILTERS.map((st) => (
-              <option key={st.key} value={st.key}>
-                {st.label}
-              </option>
-            ))}
-          </select>
+          <span className={styles.statusWrap}>
+            <span
+              className={`${styles.statusDot} ${
+                styles[
+                  `dot_${STATUS_FILTERS.find((st) => st.key === statusFilter)?.tone || "muted"}`
+                ]
+              }`}
+              aria-hidden="true"
+            />
+            <select
+              className={styles.statusSelect}
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter status"
+            >
+              <option value="">Semua Status</option>
+              {STATUS_FILTERS.map((st) => (
+                <option key={st.key} value={st.key}>
+                  {st.label}
+                </option>
+              ))}
+            </select>
+          </span>
 
-          <span className={styles.countPill} aria-label="Jumlah konten">
-            {filteredItems.length === items.length
-              ? items.length
-              : `${filteredItems.length}/${items.length}`}
+          <span
+            className={`${styles.countPill} ${
+              statusFilter || platformFilter ? styles.countPillActive : ""
+            }`}
+            aria-label="Jumlah konten"
+            title={
+              filteredItems.length === items.length
+                ? `${items.length} post tersimpan`
+                : `${filteredItems.length} dari ${items.length} post cocok dengan filter`
+            }
+          >
+            <Layers size={12} aria-hidden="true" />
+            <strong>
+              {filteredItems.length === items.length
+                ? items.length
+                : `${filteredItems.length}/${items.length}`}
+            </strong>
+            <span className={styles.countLabel}>post</span>
           </span>
         </div>
 
