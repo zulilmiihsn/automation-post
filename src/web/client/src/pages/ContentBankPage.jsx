@@ -45,8 +45,8 @@ const PLATFORM_META = {
 const PLATFORM_FILTERS = [
   { key: "threads", label: "Threads", Icon: ThreadsIcon },
   { key: "x", label: "X", Icon: XIcon },
-  { key: "instagram", label: "IG", Icon: InstagramIcon },
-  { key: "facebook", label: "FB", Icon: FacebookIcon },
+  { key: "instagram", label: "IG", Icon: InstagramIcon, color: "#e1306c" },
+  { key: "facebook", label: "FB", Icon: FacebookIcon, color: "#1877f2" },
 ];
 
 const STATUS_FILTERS = [
@@ -679,7 +679,7 @@ export default function ContentBankPage() {
                   className={`${styles.filterPill} ${active ? styles.filterPillActive : ""}`}
                   onClick={() => setPlatformFilter(active ? "" : plat.key)}
                 >
-                  <Icon size={13} />
+                  <Icon size={13} style={plat.color ? { color: plat.color } : undefined} />
                   <span>{plat.label}</span>
                 </button>
               );

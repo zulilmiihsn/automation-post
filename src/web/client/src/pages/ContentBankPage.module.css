@@ -30,32 +30,39 @@
 .countPill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 34px;
+  line-height: 1;
   font-size: 0.74rem;
   font-weight: 600;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg);
+  border: 1px solid var(--info-border);
+  background: linear-gradient(135deg, var(--info-soft), var(--success-soft));
   color: var(--text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .countPill svg {
-  color: var(--text-muted);
+  display: block;
+  color: var(--info);
   flex-shrink: 0;
+}
+
+.countPill strong {
+  line-height: 1;
 }
 
 .countLabel {
   color: var(--text-muted);
   font-weight: 500;
+  line-height: 1;
 }
 
 .countPillActive {
-  background: var(--info-soft);
-  border-color: var(--info-border);
+  border-color: var(--info);
 }
 
 .countPillActive svg {
@@ -173,8 +180,8 @@
   left: 11px;
   top: 50%;
   transform: translateY(-50%);
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   pointer-events: none;
   z-index: 1;
@@ -186,18 +193,22 @@
 
 .dot_info {
   background: var(--info);
+  box-shadow: 0 0 0 3px var(--info-soft);
 }
 
 .dot_ok {
   background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
 }
 
 .dot_warn {
   background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
 }
 
 .dot_err {
   background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .statusSelect {
@@ -246,10 +257,19 @@
     transform 0.14s var(--ease-spring);
 }
 
+.filterPill svg {
+  display: block;
+  flex-shrink: 0;
+}
+
 .filterPill:hover {
   color: var(--text);
   border-color: var(--border-light);
   background: var(--card-hover);
+}
+
+.filterPillActive svg {
+  color: var(--bg) !important;
 }
 
 .filterPill:active {
