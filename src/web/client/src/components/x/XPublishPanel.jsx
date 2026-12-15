@@ -4,9 +4,7 @@ import { api } from "../../services/api";
 import { MAX_X_CHARS, charBadgeState, statusTone } from "./xDashboardHelpers";
 
 export default function XPublishPanel({
-  accounts,
   accountId,
-  onSelectAccount,
   activeAccount,
   listings,
   posts,
@@ -52,19 +50,7 @@ export default function XPublishPanel({
         </div>
 
         <label className={styles.field}>
-          Akun aktif
-          <select value={accountId} onChange={(event) => onSelectAccount(event.target.value)}>
-            {accounts.length === 0 && <option value="">Belum ada akun X</option>}
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name} {account.linked ? "(Terhubung)" : "(Belum login)"}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className={styles.field}>
-          Pilih listing
+          Pilih produk
           <select
             value={listingId}
             onChange={(event) => {

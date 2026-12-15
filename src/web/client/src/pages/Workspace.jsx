@@ -1,10 +1,8 @@
 import { Plus, ScanSearch, Package } from "lucide-react";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import ListingsEdit from "./ListingsEdit";
 import ScrapeModal from "../components/ScrapeModal";
 import CommentModal from "../components/CommentModal";
-import ThreadsModal from "../components/ThreadsModal";
-import ThreadsSearchModal from "../components/ThreadsSearchModal";
 import UndoBar from "../components/UndoBar";
 import WorkspaceCommandBar from "../components/workspace/WorkspaceCommandBar";
 import WorkspaceListingCard from "../components/workspace/WorkspaceListingCard";
@@ -34,9 +32,9 @@ export default function Workspace({
   accounts = [],
   groups = [],
   selectedGroupId = null,
-  onSelectGroup,
   onManageWorkspaces,
   onRefresh,
+  automation = null,
 }) {
   const [editingItem, setEditingItem] = useState(null);
   const [scrapeUrl, setScrapeUrl] = useState("");
@@ -47,30 +45,12 @@ export default function Workspace({
   const [showFabMenu, setShowFabMenu] = useState(false);
   const [showRunMenu, setShowRunMenu] = useState(false);
 
-  const [botState, setBotState] = useState({
-    mp: false,
-    viral: false,
-    comment: false,
-    chat: false,
-    agent: false,
-    sundul: false,
-    threads: false,
-    instagram: false,
-    x: false,
-    scraper: false,
-    any: false,
-  });
-
   const toast = useToast();
   const confirm = useConfirm();
   const [photoHealth, setPhotoHealth] = useState(null);
   const { trash, doTrash, undo, dismiss } = useTrashUndo(onRefresh, toast);
 
   const [showCommentModal, setShowCommentModal] = useState(false);
-  const [showThreadsModal, setShowThreadsModal] = useState(false);
-  const closeThreadsModal = useCallback(() => setShowThreadsModal(false), []);
-  const [showThreadsSearch, setShowThreadsSearch] = useState(false);
-  const closeThreadsSearch = useCallback(() => setShowThreadsSearch(false), []);
   const [targetCommentUrl, setTargetCommentUrl] = useState("");
   const [commentAccountId, setCommentAccountId] = useState("");
   const scrapeTermRef = useRef(null);
@@ -139,43 +119,6 @@ export default function Workspace({
       scrapeTermRef.current.scrollTop = scrapeTermRef.current.scrollHeight;
     }
   }, [scrapeLogs]);
-
-  useEffect(() => {
-    const checkEngineStatus = async () => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      try {
-        const res = await fetch("/api/automation-status");
-        if (res.ok) {
-          const status = await res.json();
-          setBotState({
-            mp: Boolean(status.isRunningMp),
-            viral: Boolean(status.isRunningViral),
-            comment: Boolean(status.isRunningComment),
-            sundul: Boolean(status.isRunningSundul),
-            threads: Boolean(status.isRunningThreads),
-            instagram: Boolean(status.isRunningInstagram),
-            x: Boolean(status.isRunningX),
-            chat: Boolean(status.isRunningChat),
-            agent: Boolean(status.isRunningAgent),
-            scraper: Boolean(status.isRunningScraper),
-            any: Boolean(status.isAnyRunning),
-          });
-        }
-      } catch {
-        /* silent */
-      }
-    };
-    const onVisibility = () => {
-      if (!document.hidden) checkEngineStatus();
-    };
-    checkEngineStatus();
-    const timer = setInterval(checkEngineStatus, 5000);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, []);
 
   const deleteListing = async (item) => {
     if (!item || !item.id) return;
@@ -261,6 +204,7 @@ export default function Workspace({
       if (!res.ok) throw new Error(data.error);
 
       toast.success(data.message || `Otomasi ${mode} dimulai`);
+      automation?.refresh?.();
       window.dispatchEvent(new Event("autopost:open-console"));
     } catch (err) {
       toast.error(`Gagal memulai: ${err.message}`);
@@ -276,19 +220,7 @@ export default function Workspace({
       });
       const data = await res.json();
       toast.success(data.message || "Otomasi dihentikan");
-      setBotState({
-        mp: false,
-        viral: false,
-        sundul: false,
-        threads: false,
-        instagram: false,
-        x: false,
-        comment: false,
-        chat: false,
-        agent: false,
-        scraper: false,
-        any: false,
-      });
+      automation?.refresh?.();
     } catch (err) {
       toast.error(`Gagal menghentikan: ${err.message}`);
     }
@@ -382,23 +314,23 @@ export default function Workspace({
     }
   };
 
+  const status = automation?.status || {};
   const runningModes = [
-    botState.mp && "Post",
-    botState.viral && "Viral",
-    botState.sundul && "Sundul",
-    botState.threads && "Threads",
-    botState.instagram && "Instagram",
-    botState.x && "X",
-    botState.comment && "Komentar",
-    botState.chat && "Chat",
-    botState.agent && "Agent",
-    botState.scraper && "Scraper",
+    status.isRunningMp && "Post",
+    status.isRunningViral && "Viral",
+    status.isRunningSundul && "Sundul",
+    status.isRunningThreads && "Threads",
+    status.isRunningInstagram && "Instagram",
+    status.isRunningX && "X",
+    status.isRunningComment && "Komentar",
+    status.isRunningChat && "Chat",
+    status.isRunningAgent && "Agent",
+    status.isRunningScraper && "Scraper",
   ].filter(Boolean);
-  if (botState.any && runningModes.length === 0) {
+  if (status.isAnyRunning && runningModes.length === 0) {
     runningModes.push("Otomasi");
   }
-  const isAnyBotRunning =
-    botState.any || botState.instagram || botState.x || botState.scraper || runningModes.length > 0;
+  const isAnyBotRunning = Boolean(status.isAnyRunning) || runningModes.length > 0;
 
   if (editingItem) {
     return (
@@ -423,11 +355,6 @@ export default function Workspace({
   return (
     <section id="section-listings" className={listStyles.container}>
       <WorkspaceCommandBar
-        listingsCount={listings.length}
-        groups={groups}
-        selectedGroupId={selectedGroupId}
-        onSelectGroup={onSelectGroup}
-        onManageWorkspaces={onManageWorkspaces}
         filteredCount={filteredListings.length}
         selectedCount={selectedIds.length}
         onSelectAll={selectAll}
@@ -446,14 +373,6 @@ export default function Workspace({
         onSundulAuto={() => {
           setShowRunMenu(false);
           handleSundulAuto();
-        }}
-        onOpenThreadsModal={() => {
-          setShowRunMenu(false);
-          setShowThreadsModal(true);
-        }}
-        onOpenThreadsSearch={() => {
-          setShowRunMenu(false);
-          setShowThreadsSearch(true);
         }}
         onOpenCommentModal={() => {
           setShowRunMenu(false);
@@ -479,12 +398,6 @@ export default function Workspace({
           >
             Cek Ulang
           </button>
-        </div>
-      ) : photoHealth ? (
-        <div className={listStyles.healthBannerOk}>
-          <span>
-            Foto aman: {photoHealth.totalRefs} referensi, {photoHealth.diskAssets} file di assets.
-          </span>
         </div>
       ) : null}
 
@@ -515,13 +428,11 @@ export default function Workspace({
           <div className={listStyles.emptyGroupCard}>
             <Package size={44} color="var(--text-muted)" strokeWidth={1.5} aria-hidden="true" />
             <h3 className={styles.emptyTitle}>
-              {activeGroup
-                ? `Belum Ada Produk di Workspace "${activeGroup.name}"`
-                : "Belum Ada Produk"}
+              {activeGroup ? `Belum Ada Produk di Toko "${activeGroup.name}"` : "Belum Ada Produk"}
             </h3>
             <p className={styles.emptyDesc}>
               {activeGroup
-                ? "Tambahkan produk baru ke workspace ini atau atur dari halaman Atur Workspace."
+                ? "Tambahkan produk baru ke toko ini atau atur produk dari menu Kelola Toko."
                 : "Mulai dengan menambahkan produk secara manual atau gunakan fitur Scrape FB."}
             </p>
             <div className={styles.emptyActions}>
@@ -595,18 +506,6 @@ export default function Workspace({
           handleCloneToAppliance();
         }}
       />
-
-      {showThreadsSearch && (
-        <ThreadsSearchModal onClose={closeThreadsSearch} busy={isAnyBotRunning} />
-      )}
-      {showThreadsModal && (
-        <ThreadsModal
-          listings={groupBase}
-          selectedIds={selectedIds}
-          busy={isAnyBotRunning}
-          onClose={closeThreadsModal}
-        />
-      )}
 
       <ScrapeModal
         show={showScrapeModal}

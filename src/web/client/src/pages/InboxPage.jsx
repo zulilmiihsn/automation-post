@@ -582,19 +582,6 @@ function InboxContent({ automation, onManageAccounts }) {
             </button>
           ))}
         </div>
-
-        <div className={styles.channelMeta}>
-          {automation?.status?.isAnyRunning && (
-            <span className={styles.queueBadge} role="status">
-              Antrean aktif
-            </span>
-          )}
-          {onManageAccounts && (
-            <button type="button" className={styles.manageBtn} onClick={onManageAccounts}>
-              <Users size={14} aria-hidden="true" /> Kelola akun
-            </button>
-          )}
-        </div>
       </div>
 
       {automation?.error && (

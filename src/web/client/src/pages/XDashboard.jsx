@@ -35,6 +35,7 @@ export default function XDashboard({
   onManageAccounts,
   initialTab = "publish",
   allowedTabs = null,
+  scopedListings = null,
 }) {
   const [tab, setTab] = useState(() => resolveInitialXTab(allowedTabs, initialTab));
   const [loading, setLoading] = useState(true);
@@ -54,6 +55,7 @@ export default function XDashboard({
 
   const refreshSeqRef = useRef(0);
 
+  const hasScopedListings = Array.isArray(scopedListings);
   const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
   const activeAccount = accounts.find((item) => item.id === accountId) || null;
   const hasLinkedAccount = accounts.some((item) => item.linked);
@@ -65,7 +67,7 @@ export default function XDashboard({
       try {
         const [accountRows, listingRows] = await Promise.all([
           api.getXAccounts(),
-          api.getListings(),
+          hasScopedListings ? Promise.resolve([]) : api.getListings(),
         ]);
         if (refreshSeqRef.current !== seq) return;
 
@@ -106,7 +108,7 @@ export default function XDashboard({
         }
       }
     },
-    [accountId, dmAllAccounts],
+    [accountId, dmAllAccounts, hasScopedListings],
   );
 
   useEffect(() => {
@@ -143,6 +145,7 @@ export default function XDashboard({
     setDmResetSeq((seq) => seq + 1);
   }
 
+  const visibleListings = Array.isArray(scopedListings) ? scopedListings : listings;
   const visibleTabs = resolveVisibleXTabs(allowedTabs);
 
   return (
@@ -181,12 +184,6 @@ export default function XDashboard({
                 ))}
               </select>
             </div>
-          )}
-
-          {onManageAccounts && (
-            <button type="button" className={styles.manageBtn} onClick={onManageAccounts}>
-              Kelola Akun <ArrowUpRight size={14} aria-hidden="true" />
-            </button>
           )}
         </div>
       </div>
@@ -231,11 +228,9 @@ export default function XDashboard({
 
       {!loading && tab === "publish" && (
         <XPublishPanel
-          accounts={accounts}
           accountId={accountId}
-          onSelectAccount={handleSelectAccount}
           activeAccount={activeAccount}
-          listings={listings}
+          listings={visibleListings}
           posts={posts}
           schedules={schedules}
           busy={busy}

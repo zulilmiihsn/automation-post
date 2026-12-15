@@ -13,9 +13,7 @@ function captionState(length) {
 }
 
 export default function InstagramPublishPanel({
-  accounts,
   accountId,
-  onSelectAccount,
   activeAccount,
   listings,
   posts,
@@ -66,19 +64,7 @@ export default function InstagramPublishPanel({
         </div>
 
         <label className={styles.field}>
-          Akun
-          <select value={accountId} onChange={(event) => onSelectAccount(event.target.value)}>
-            {accounts.length === 0 && <option value="">Belum ada akun</option>}
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name} {account.linked ? "(Terhubung)" : "(Belum login)"}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className={styles.field}>
-          Listing
+          Produk
           <select
             value={listingId}
             onChange={(event) => {

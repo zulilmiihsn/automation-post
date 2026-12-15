@@ -153,7 +153,6 @@ function App() {
             accounts={data.accounts}
             groups={data.groups}
             selectedGroupId={selectedGroupId}
-            onSelectGroup={handleSelectGroup}
             config={config}
             onRefresh={fetchData}
           />
@@ -170,7 +169,6 @@ function App() {
             accounts={data.accounts}
             groups={data.groups}
             selectedGroupId={selectedGroupId}
-            onSelectGroup={handleSelectGroup}
             onManageWorkspaces={() => setActiveTab("workspaces")}
             onManageAccounts={() => setActiveTab("accounts")}
             onRefresh={fetchData}
@@ -216,7 +214,6 @@ function App() {
             accounts={data.accounts}
             groups={data.groups}
             selectedGroupId={selectedGroupId}
-            onSelectGroup={handleSelectGroup}
             onManageWorkspaces={() => setActiveTab("workspaces")}
             onManageAccounts={() => setActiveTab("accounts")}
             onRefresh={fetchData}

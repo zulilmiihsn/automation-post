@@ -367,7 +367,6 @@ export default function Accounts({
   accounts = [],
   groups = [],
   selectedGroupId = null,
-  onSelectGroup,
   config,
   onRefresh,
 }) {
@@ -375,7 +374,7 @@ export default function Accounts({
   const [fbSearch, setFbSearch] = useState("");
   const [threadsSearch, setThreadsSearch] = useState("");
   const [channelCounts, setChannelCounts] = useState({ instagram: null, x: null });
-  const [showGroupOnly, setShowGroupOnly] = useState(false);
+  const [showGroupOnly, setShowGroupOnly] = useState(true);
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -695,50 +694,13 @@ export default function Accounts({
           aria-labelledby="platform-tab-facebook"
           className={styles.tabPanel}
         >
-          {activeGroup ? (
-            <div className={styles.workspaceBanner}>
-              <div className={styles.workspaceInfo}>
-                <div className={styles.workspaceIcon} aria-hidden="true">
-                  <User size={18} />
-                </div>
-                <div className={styles.workspaceText}>
-                  <div className={styles.workspaceTitle}>Fokus Grup: {activeGroup.name}</div>
-                  <div className={styles.workspaceMeta}>
-                    {displayedAccounts.length} akun ditampilkan
-                  </div>
-                </div>
-              </div>
-
-              <div className={styles.workspaceActions}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ padding: "8px 14px", fontSize: "12.5px" }}
-                  onClick={() => setShowGroupOnly(!showGroupOnly)}
-                >
-                  {showGroupOnly
-                    ? `Semua (${accounts.length})`
-                    : `Grup (${activeGroup.accounts?.length || 0})`}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ padding: "8px 14px", fontSize: "12.5px" }}
-                  onClick={() => onSelectGroup && onSelectGroup(null)}
-                >
-                  <X size={14} /> Lepas Fokus
-                </button>
-              </div>
-            </div>
-          ) : null}
-
           <div className={styles.panelHeader}>
             <div className={styles.panelHeading}>
               <span className={styles.platformMark} aria-hidden="true">
                 <FacebookIcon size={17} />
               </span>
               <h2 className={styles.panelTitle}>
-                {activeGroup && showGroupOnly ? `Grup ${activeGroup.name}` : "Facebook"}
+                {activeGroup && showGroupOnly ? `Toko ${activeGroup.name}` : "Facebook"}
               </h2>
               <span className={styles.count}>
                 {fbLinkedCount}/{displayedAccounts.length} terhubung
@@ -746,6 +708,18 @@ export default function Accounts({
             </div>
 
             <div className={styles.headerActions}>
+              {activeGroup ? (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setShowGroupOnly(!showGroupOnly)}
+                  title="Tampilkan akun toko aktif atau semua akun Facebook"
+                >
+                  {showGroupOnly
+                    ? `Semua (${accounts.length})`
+                    : `Toko ini (${activeGroup.accounts?.length || 0})`}
+                </button>
+              ) : null}
               {showFbSearch ? (
                 <div className={styles.searchWrap}>
                   <Search size={13} className={styles.searchIcon} aria-hidden="true" />
@@ -784,7 +758,7 @@ export default function Accounts({
                 </span>
                 <div className={styles.emptyTitle}>
                   {activeGroup && showGroupOnly
-                    ? `Belum ada akun di grup "${activeGroup.name}"`
+                    ? `Belum ada akun di toko "${activeGroup.name}"`
                     : "Belum ada akun Facebook"}
                 </div>
                 {!(activeGroup && showGroupOnly) ? (

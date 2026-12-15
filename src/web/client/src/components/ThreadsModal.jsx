@@ -37,7 +37,13 @@ function safePostUrl(value) {
   return "";
 }
 
-export default function ThreadsModal({ listings, selectedIds, onClose, busy }) {
+export default function ThreadsModal({
+  listings = [],
+  selectedIds = [],
+  onClose = null,
+  busy = false,
+  inline = false,
+}) {
   const confirm = useConfirm();
   const active = listings.filter((listing) => listing.isActive !== false);
   const [accountId, setAccountId] = useState("");
@@ -66,6 +72,7 @@ export default function ThreadsModal({ listings, selectedIds, onClose, busy }) {
   const visibleHistory = history.filter((row) => row.account_id === accountId);
 
   useEffect(() => {
+    if (inline || !onClose) return undefined;
     const previous = document.activeElement;
     const onKey = (event) => {
       if (event.key === "Escape") onClose();
@@ -75,7 +82,7 @@ export default function ThreadsModal({ listings, selectedIds, onClose, busy }) {
       window.removeEventListener("keydown", onKey);
       previous?.focus?.();
     };
-  }, [onClose]);
+  }, [inline, onClose]);
 
   useEffect(() => {
     let activeRequest = true;
@@ -256,15 +263,9 @@ export default function ThreadsModal({ listings, selectedIds, onClose, busy }) {
     }
   };
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className={`modal-content ${styles.modal}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="threads-title"
-        onClick={(event) => event.stopPropagation()}
-      >
+  const content = (
+    <>
+      {!inline && (
         <header className={styles.header}>
           <div>
             <p className={styles.eyebrow}>THREADS / POSTING</p>
@@ -281,300 +282,321 @@ export default function ThreadsModal({ listings, selectedIds, onClose, busy }) {
             ×
           </button>
         </header>
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p className={styles.notice} role="status">
-            {notice}
-          </p>
-        )}
-        <div className={styles.grid}>
-          <section className={styles.form} aria-label="Pengaturan posting">
-            <label>
-              Akun Threads
-              <select
-                value={accountId}
-                onChange={(e) => {
-                  setAccountId(e.target.value);
-                  setHistory([]);
-                }}
-              >
-                <option value="">Pilih akun</option>
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                    {account.username ? ` (@${account.username})` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!accounts.length && (
-              <p className={styles.hint}>
-                Belum ada akun aktif yang terhubung. Tambah dan login di halaman Akun.
-              </p>
-            )}
-            <label>
-              Listing
-              <select
-                value={listingId}
-                onChange={(e) => {
-                  setError("");
-                  setPreview(null);
-                  setPreviewLoading(Boolean(e.target.value));
-                  setListingId(e.target.value);
-                }}
-              >
-                <option value="">Pilih listing</option>
-                {active.map((listing) => (
-                  <option key={listing.id} value={listing.id}>
-                    {listing.title} · #{listing.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Topik <span className={styles.optional}>opsional</span>
-              <input
-                value={topic}
-                maxLength={100}
-                onChange={(e) => setTopic(e.target.value)}
-                placeholder="Contoh: Berau"
-              />
-            </label>
-            <p className={styles.hint}>
-              Threads dapat menawarkan topik baru jika belum ada. Posting dibatalkan bila topik
-              gagal dipilih.
-            </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={
-                !accountId ||
-                !preview ||
-                !preview.imageUrl ||
-                previewLoading ||
-                starting ||
-                runPending ||
-                busy
-              }
-              onClick={submit}
+      )}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+      )}
+      <div className={styles.grid}>
+        <section className={styles.form} aria-label="Pengaturan posting">
+          <label>
+            Akun Threads
+            <select
+              value={accountId}
+              onChange={(e) => {
+                setAccountId(e.target.value);
+                setHistory([]);
+              }}
             >
-              {starting
-                ? "Memulai…"
-                : runPending || busy
-                  ? "Proses berjalan…"
-                  : "Publikasikan ke Threads"}
-            </button>
-            <label>
-              Jadwal sekali · WITA
-              <input
-                type="datetime-local"
-                value={scheduledLocal}
-                onChange={(e) => setScheduledLocal(e.target.value)}
-              />
-            </label>
+              <option value="">Pilih akun</option>
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                  {account.username ? ` (@${account.username})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!accounts.length && (
             <p className={styles.hint}>
-              Aplikasi harus berjalan. Jadwal yang terlewat atau berbenturan dengan proses lain
-              tidak otomatis dikirim ulang.
+              Belum ada akun aktif yang terhubung. Tambah dan login di halaman Akun.
             </p>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={
-                !accountId ||
-                !preview?.imageUrl ||
-                !scheduledLocal ||
-                savingSchedule ||
-                previewLoading
-              }
-              onClick={schedulePost}
+          )}
+          <label>
+            Listing
+            <select
+              value={listingId}
+              onChange={(e) => {
+                setError("");
+                setPreview(null);
+                setPreviewLoading(Boolean(e.target.value));
+                setListingId(e.target.value);
+              }}
             >
-              {savingSchedule ? "Menyimpan…" : "Simpan jadwal"}
-            </button>
-          </section>
-          <section className={styles.preview} aria-label="Preview posting">
-            <div className={styles.sectionLabel}>
-              PREVIEW <span>Belum dipublikasikan</span>
-            </div>
-            {previewLoading ? (
-              <p className={styles.hint}>Menyiapkan preview…</p>
-            ) : preview ? (
-              <>
-                <p className={styles.topic}>{topic.trim() || "Tanpa topik"}</p>
-                <p className={styles.postText}>{preview.text}</p>
-                {preview.imageUrl ? (
-                  <img
-                    className={styles.image}
-                    src={preview.imageUrl}
-                    alt={`Foto ${preview.title}`}
-                  />
-                ) : (
-                  <p className={styles.error}>
-                    Gambar listing tidak ditemukan. Tambahkan gambar sebelum posting.
-                  </p>
-                )}
-                <div className={styles.promoReply}>
-                  <strong>Balasan promosi otomatis</strong>
-                  <p>{preview.promoReply}</p>
-                  <p className={styles.hint}>
-                    Dikirim satu kali setelah listing terverifikasi. Status dan tautan balasan
-                    tersedia di AI Agent → Threads → Riwayat Threads. Hasil belum pasti tidak
-                    dikirim ulang.
-                  </p>
-                </div>
-              </>
-            ) : (
-              <p className={styles.hint}>Pilih listing aktif untuk melihat preview.</p>
-            )}
-          </section>
+              <option value="">Pilih listing</option>
+              {active.map((listing) => (
+                <option key={listing.id} value={listing.id}>
+                  {listing.title} · #{listing.id}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Topik <span className={styles.optional}>opsional</span>
+            <input
+              value={topic}
+              maxLength={100}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder="Contoh: Berau"
+            />
+          </label>
+          <p className={styles.hint}>
+            Threads dapat menawarkan topik baru jika belum ada. Posting dibatalkan bila topik gagal
+            dipilih.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={
+              !accountId ||
+              !preview ||
+              !preview.imageUrl ||
+              previewLoading ||
+              starting ||
+              runPending ||
+              busy
+            }
+            onClick={submit}
+          >
+            {starting
+              ? "Memulai…"
+              : runPending || busy
+                ? "Proses berjalan…"
+                : "Publikasikan ke Threads"}
+          </button>
+          <label>
+            Jadwal sekali · WITA
+            <input
+              type="datetime-local"
+              value={scheduledLocal}
+              onChange={(e) => setScheduledLocal(e.target.value)}
+            />
+          </label>
+          <p className={styles.hint}>
+            Aplikasi harus berjalan. Jadwal yang terlewat atau berbenturan dengan proses lain tidak
+            otomatis dikirim ulang.
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={
+              !accountId ||
+              !preview?.imageUrl ||
+              !scheduledLocal ||
+              savingSchedule ||
+              previewLoading
+            }
+            onClick={schedulePost}
+          >
+            {savingSchedule ? "Menyimpan…" : "Simpan jadwal"}
+          </button>
+        </section>
+        <section className={styles.preview} aria-label="Preview posting">
+          <div className={styles.sectionLabel}>
+            PREVIEW <span>Belum dipublikasikan</span>
+          </div>
+          {previewLoading ? (
+            <p className={styles.hint}>Menyiapkan preview…</p>
+          ) : preview ? (
+            <>
+              <p className={styles.topic}>{topic.trim() || "Tanpa topik"}</p>
+              <p className={styles.postText}>{preview.text}</p>
+              {preview.imageUrl ? (
+                <img
+                  className={styles.image}
+                  src={preview.imageUrl}
+                  alt={`Foto ${preview.title}`}
+                />
+              ) : (
+                <p className={styles.error}>
+                  Gambar listing tidak ditemukan. Tambahkan gambar sebelum posting.
+                </p>
+              )}
+              <div className={styles.promoReply}>
+                <strong>Balasan promosi otomatis</strong>
+                <p>{preview.promoReply}</p>
+                <p className={styles.hint}>
+                  Dikirim satu kali setelah listing terverifikasi. Status dan tautan balasan
+                  tersedia di AI Agent → Threads → Riwayat Threads. Hasil belum pasti tidak dikirim
+                  ulang.
+                </p>
+              </div>
+            </>
+          ) : (
+            <p className={styles.hint}>Pilih listing aktif untuk melihat preview.</p>
+          )}
+        </section>
+      </div>
+      <section className={styles.history}>
+        <div className={styles.sectionLabel}>
+          JADWAL WITA{" "}
+          <button type="button" onClick={refreshSchedules}>
+            Muat ulang
+          </button>
         </div>
-        <section className={styles.history}>
-          <div className={styles.sectionLabel}>
-            JADWAL WITA{" "}
-            <button type="button" onClick={refreshSchedules}>
-              Muat ulang
-            </button>
-          </div>
-          {scheduleError && (
-            <p className={styles.error} role="alert">
-              {scheduleError}
-            </p>
-          )}
-          {!visibleSchedules.length ? (
-            <p className={styles.hint}>Belum ada jadwal untuk akun ini.</p>
-          ) : (
-            visibleSchedules.map((row) => (
-              <div key={row.id} className={styles.historyRow}>
-                <div>
-                  <strong>Listing #{row.listing_id}</strong>
-                  <span className={styles.historyMeta}>
-                    {" "}
-                    · {formatWita(row.scheduled_at)} · {labels[row.status] || row.status}
-                    {row.topic ? ` · ${row.topic}` : ""}
-                  </span>
-                  {row.error && <p className={styles.hint}>{row.error}</p>}
-                  {safePostUrl(row.post_url) && (
-                    <a href={safePostUrl(row.post_url)} target="_blank" rel="noreferrer">
-                      Buka posting
-                    </a>
-                  )}
-                </div>
-                {row.status === "scheduled" && (
-                  <button
-                    className={styles.action}
-                    type="button"
-                    disabled={savingSchedule}
-                    onClick={() => cancelSchedule(row)}
-                  >
-                    Batalkan
-                  </button>
+        {scheduleError && (
+          <p className={styles.error} role="alert">
+            {scheduleError}
+          </p>
+        )}
+        {!visibleSchedules.length ? (
+          <p className={styles.hint}>Belum ada jadwal untuk akun ini.</p>
+        ) : (
+          visibleSchedules.map((row) => (
+            <div key={row.id} className={styles.historyRow}>
+              <div>
+                <strong>Listing #{row.listing_id}</strong>
+                <span className={styles.historyMeta}>
+                  {" "}
+                  · {formatWita(row.scheduled_at)} · {labels[row.status] || row.status}
+                  {row.topic ? ` · ${row.topic}` : ""}
+                </span>
+                {row.error && <p className={styles.hint}>{row.error}</p>}
+                {safePostUrl(row.post_url) && (
+                  <a href={safePostUrl(row.post_url)} target="_blank" rel="noreferrer">
+                    Buka posting
+                  </a>
                 )}
               </div>
-            ))
-          )}
-        </section>
-        <section className={styles.history}>
-          <div className={styles.sectionLabel}>
-            RIWAYAT AKUN{" "}
-            <button type="button" onClick={refreshHistory}>
-              Muat ulang
-            </button>
-          </div>
-          {historyError && (
-            <p className={styles.error} role="alert">
-              {historyError}
-            </p>
-          )}
-          {!visibleHistory.length ? (
-            <p className={styles.hint}>Belum ada riwayat untuk akun ini.</p>
-          ) : (
-            visibleHistory.map((row) => (
-              <div key={row.id} className={styles.historyRow}>
+              {row.status === "scheduled" && (
+                <button
+                  className={styles.action}
+                  type="button"
+                  disabled={savingSchedule}
+                  onClick={() => cancelSchedule(row)}
+                >
+                  Batalkan
+                </button>
+              )}
+            </div>
+          ))
+        )}
+      </section>
+      <section className={styles.history}>
+        <div className={styles.sectionLabel}>
+          RIWAYAT AKUN{" "}
+          <button type="button" onClick={refreshHistory}>
+            Muat ulang
+          </button>
+        </div>
+        {historyError && (
+          <p className={styles.error} role="alert">
+            {historyError}
+          </p>
+        )}
+        {!visibleHistory.length ? (
+          <p className={styles.hint}>Belum ada riwayat untuk akun ini.</p>
+        ) : (
+          visibleHistory.map((row) => (
+            <div key={row.id} className={styles.historyRow}>
+              <div>
+                <strong>Listing #{row.listing_id ?? "—"}</strong>
+                <span className={styles.historyMeta}>
+                  {" "}
+                  {labels[row.status] || row.status} · {row.posted_at || row.attempted_at}
+                </span>
+                {row.error && <p className={styles.hint}>{row.error}</p>}
+                {safePostUrl(row.post_url) && (
+                  <a href={safePostUrl(row.post_url)} target="_blank" rel="noreferrer">
+                    Buka posting
+                  </a>
+                )}
+              </div>
+              {row.status === "published" && safePostUrl(row.post_url) && (
+                <button
+                  type="button"
+                  className={styles.action}
+                  onClick={() => setRepliesPostId(repliesPostId === row.id ? null : row.id)}
+                >
+                  {repliesPostId === row.id ? "Tutup balasan" : "Lihat balasan"}
+                </button>
+              )}
+              {repliesPostId === row.id && row.status === "published" && (
+                <ThreadsReplies
+                  postId={row.id}
+                  title={
+                    listings.find((item) => Number(item.id) === Number(row.listing_id))?.title || ""
+                  }
+                  busy={busy || runPending}
+                />
+              )}
+              {row.status === "unverified" && (
                 <div>
-                  <strong>Listing #{row.listing_id ?? "—"}</strong>
-                  <span className={styles.historyMeta}>
-                    {" "}
-                    {labels[row.status] || row.status} · {row.posted_at || row.attempted_at}
-                  </span>
-                  {row.error && <p className={styles.hint}>{row.error}</p>}
-                  {safePostUrl(row.post_url) && (
-                    <a href={safePostUrl(row.post_url)} target="_blank" rel="noreferrer">
-                      Buka posting
-                    </a>
-                  )}
-                </div>
-                {row.status === "published" && safePostUrl(row.post_url) && (
                   <button
                     type="button"
                     className={styles.action}
-                    onClick={() => setRepliesPostId(repliesPostId === row.id ? null : row.id)}
+                    onClick={() => {
+                      setResolveId(resolveId === row.id ? null : row.id);
+                      setPostUrl(row.post_url || "");
+                    }}
                   >
-                    {repliesPostId === row.id ? "Tutup balasan" : "Lihat balasan"}
+                    Periksa status
                   </button>
-                )}
-                {repliesPostId === row.id && row.status === "published" && (
-                  <ThreadsReplies
-                    postId={row.id}
-                    title={
-                      listings.find((item) => Number(item.id) === Number(row.listing_id))?.title ||
-                      ""
-                    }
-                    busy={busy || runPending}
-                  />
-                )}
-                {row.status === "unverified" && (
-                  <div>
-                    <button
-                      type="button"
-                      className={styles.action}
-                      onClick={() => {
-                        setResolveId(resolveId === row.id ? null : row.id);
-                        setPostUrl(row.post_url || "");
-                      }}
-                    >
-                      Periksa status
-                    </button>
-                    {resolveId === row.id && (
-                      <div className={styles.resolve}>
-                        <p className={styles.hint}>
-                          Periksa profil Threads terlebih dahulu. Jangan tandai gagal jika posting
-                          mungkin sudah tayang.
-                        </p>
-                        <label>
-                          URL posting jika sudah tayang
-                          <input
-                            value={postUrl}
-                            onChange={(e) => setPostUrl(e.target.value)}
-                            placeholder="https://www.threads.com/@.../post/..."
-                          />
-                        </label>
-                        <div className={styles.resolveActions}>
-                          <button
-                            type="button"
-                            disabled={resolving || busy || runPending}
-                            onClick={() => resolve(row, "published")}
-                          >
-                            Tandai terbit
-                          </button>
-                          <button
-                            type="button"
-                            disabled={resolving || busy || runPending}
-                            onClick={() => resolve(row, "failed")}
-                          >
-                            Tidak tayang
-                          </button>
-                        </div>
+                  {resolveId === row.id && (
+                    <div className={styles.resolve}>
+                      <p className={styles.hint}>
+                        Periksa profil Threads terlebih dahulu. Jangan tandai gagal jika posting
+                        mungkin sudah tayang.
+                      </p>
+                      <label>
+                        URL posting jika sudah tayang
+                        <input
+                          value={postUrl}
+                          onChange={(e) => setPostUrl(e.target.value)}
+                          placeholder="https://www.threads.com/@.../post/..."
+                        />
+                      </label>
+                      <div className={styles.resolveActions}>
+                        <button
+                          type="button"
+                          disabled={resolving || busy || runPending}
+                          onClick={() => resolve(row, "published")}
+                        >
+                          Tandai terbit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resolving || busy || runPending}
+                          onClick={() => resolve(row, "failed")}
+                        >
+                          Tidak tayang
+                        </button>
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-        </section>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </section>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <section className={styles.inlinePanel} aria-label="Posting produk ke Threads">
+        {content}
+      </section>
+    );
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div
+        className={`modal-content ${styles.modal}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="threads-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {content}
       </div>
     </div>
   );

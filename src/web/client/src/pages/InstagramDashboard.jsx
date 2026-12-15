@@ -44,6 +44,7 @@ export default function InstagramDashboard({
   onManageAccounts,
   initialTab = "publish",
   allowedTabs = null,
+  scopedListings = null,
 }) {
   const [tab, setTab] = useState(() => resolveInitialTab(TABS, allowedTabs, initialTab, "publish"));
   const [loading, setLoading] = useState(true);
@@ -53,6 +54,7 @@ export default function InstagramDashboard({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const hasScopedListings = Array.isArray(scopedListings);
   const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
   const activeAccount = data.accounts.find((item) => item.id === accountId) || null;
   const hasLinkedAccount = data.accounts.some((item) => item.linked);
@@ -61,7 +63,7 @@ export default function InstagramDashboard({
     try {
       const [accountRows, listingRows, postRows, threadRows, analyticsRows] = await Promise.all([
         api.getInstagramAccounts(),
-        api.getListings(),
+        hasScopedListings ? Promise.resolve([]) : api.getListings(),
         api.getInstagramPosts(),
         api.getInstagramThreads(),
         api.getInstagramAnalytics(),
@@ -87,7 +89,7 @@ export default function InstagramDashboard({
     } finally {
       setLoading(false);
     }
-  }, [accountId]);
+  }, [accountId, hasScopedListings]);
 
   useEffect(() => {
     const timer = setTimeout(refresh, 0);
@@ -114,6 +116,7 @@ export default function InstagramDashboard({
     }
   }
 
+  const visibleListings = Array.isArray(scopedListings) ? scopedListings : data.listings;
   const visibleTabs = resolveVisibleTabs(TABS, allowedTabs);
   const shared = { busy, unavailable, run, styles };
 
@@ -152,12 +155,6 @@ export default function InstagramDashboard({
                 ))}
               </select>
             </div>
-          )}
-
-          {onManageAccounts && (
-            <button type="button" className={styles.manageBtn} onClick={onManageAccounts}>
-              Kelola Akun <ArrowUpRight size={14} aria-hidden="true" />
-            </button>
           )}
         </div>
       </div>
@@ -202,11 +199,9 @@ export default function InstagramDashboard({
 
       {!loading && tab === "publish" && (
         <InstagramPublishPanel
-          accounts={data.accounts}
           accountId={accountId}
-          onSelectAccount={setAccountId}
           activeAccount={activeAccount}
-          listings={data.listings}
+          listings={visibleListings}
           posts={data.posts}
           schedules={data.schedules}
           {...shared}

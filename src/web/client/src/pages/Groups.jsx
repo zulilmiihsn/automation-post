@@ -60,15 +60,15 @@ export default function Groups({
       setShowAddGroup(false);
       await fetchData();
       if (onRefresh) onRefresh();
-      toast.success("Workspace tersimpan");
+      toast.success("Toko tersimpan");
     } catch (err) {
       console.error("Save group error:", err);
-      toast.error("Gagal simpan workspace: " + err.message);
+      toast.error("Gagal simpan toko: " + err.message);
     }
   };
 
   const deleteGroup = async (id) => {
-    if (!(await confirm("Hapus workspace ini? Produk dan akun tidak ikut terhapus."))) return;
+    if (!(await confirm("Hapus toko ini? Produk dan akun tidak ikut terhapus."))) return;
     try {
       await api.deleteGroup(id);
       setGroups((prev) => prev.filter((g) => g.id !== id));
@@ -76,10 +76,10 @@ export default function Groups({
         onSelectGroup(null);
       }
       if (onRefresh) onRefresh();
-      toast.success("Workspace dihapus");
+      toast.success("Toko dihapus");
     } catch (err) {
       console.error("Delete group error:", err);
-      toast.error("Gagal hapus workspace");
+      toast.error("Gagal hapus toko");
     }
   };
 
@@ -143,7 +143,7 @@ export default function Groups({
             setShowAddGroup(true);
           }}
         >
-          <Plus size={18} strokeWidth={2.5} aria-hidden="true" /> Workspace Baru
+          <Plus size={18} strokeWidth={2.5} aria-hidden="true" /> Toko Baru
         </button>
       </div>
 

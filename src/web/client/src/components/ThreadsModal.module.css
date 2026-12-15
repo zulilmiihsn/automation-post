@@ -343,3 +343,12 @@
     gap: 20px;
   }
 }
+
+.inlinePanel {
+  width: 100%;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-tint);
+  color: var(--text);
+}
