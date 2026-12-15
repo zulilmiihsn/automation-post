@@ -2,6 +2,7 @@ const fs = require("fs-extra");
 const path = require("node:path");
 const { db } = require("./database");
 const { rootDir, xProfilesDir } = require("./storagePaths");
+const { removeProfileAvatar } = require("../../utils/profileAvatar");
 
 const POST_STATUSES = new Set(["posting", "published", "unverified", "failed", "skipped"]);
 const SEARCH_STATUSES = new Set(["completed", "failed", "stopped"]);
@@ -80,15 +81,48 @@ function updateXAccount(id, updateFn) {
   return true;
 }
 
-function markXAccountLogin(id, { username = null } = {}) {
+function markXAccountLogin(id, { username = null, avatarUrl = null } = {}) {
   if (username && !/^[a-z0-9_]{1,15}$/i.test(String(username)))
     throw new Error("Username X tidak valid.");
+  const cleanAvatar =
+    typeof avatarUrl === "string" && avatarUrl.trim() ? avatarUrl.trim().slice(0, 500) : null;
   db.prepare(
     `UPDATE x_accounts
-     SET linked = 1, username = COALESCE(?, username), last_login_at = CURRENT_TIMESTAMP, last_error = NULL
+     SET linked = 1,
+         username = COALESCE(?, username),
+         avatar_url = COALESCE(NULLIF(?, ''), avatar_url),
+         last_login_at = CURRENT_TIMESTAMP,
+         last_error = NULL
      WHERE id = ?`,
-  ).run(username ? String(username) : null, String(id));
+  ).run(username ? String(username) : null, cleanAvatar, String(id));
   return true;
+}
+
+function toggleXAccount(id, isActive) {
+  const result = db
+    .prepare("UPDATE x_accounts SET is_active = ? WHERE id = ?")
+    .run(isActive ? 1 : 0, String(id));
+  if (result.changes === 0) return null;
+  return getXAccount(id);
+}
+
+function logoutXAccount(id) {
+  const account = getXAccount(id);
+  if (!account) return null;
+  if (account.profile && !path.isAbsolute(account.profile)) {
+    const target = path.resolve(rootDir, account.profile);
+    const base = path.resolve(xProfilesDir);
+    if (target.startsWith(`${base}${path.sep}`)) {
+      fs.removeSync(target);
+    }
+  }
+  if (account.avatar_url) removeProfileAvatar(account.avatar_url);
+  db.prepare(
+    `UPDATE x_accounts
+     SET linked = 0, username = NULL, avatar_url = NULL, last_error = NULL
+     WHERE id = ?`,
+  ).run(String(id));
+  return getXAccount(id);
 }
 
 function markXAccountError(id, error) {
@@ -110,6 +144,7 @@ function deleteXAccount(id) {
       fs.removeSync(target);
     }
   }
+  if (account.avatar_url) removeProfileAvatar(account.avatar_url);
   return true;
 }
 
@@ -456,6 +491,7 @@ module.exports = {
   listXPosts,
   listXReplies,
   listXSearches,
+  logoutXAccount,
   markXAccountError,
   markXAccountLogin,
   markXPost,
@@ -463,6 +499,7 @@ module.exports = {
   recordXAttempt,
   reserveXReply,
   saveXSearchResults,
+  toggleXAccount,
   updateXAccount,
   updateXReplyAttempt,
   wasRecentlyPostedX,

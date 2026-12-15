@@ -156,6 +156,7 @@ class XController {
   }
 
   static async deleteAccount(req, res) {
+    if (QueueService.isAnyRunning()) return busyResponse(res);
     const id = String(req.params?.id || "").trim();
     if (!id || id.length > 100) {
       return res.status(404).json({ error: "Akun X tidak ditemukan." });
@@ -169,6 +170,35 @@ class XController {
       return res.json({ success: true });
     } catch (error) {
       return res.status(500).json({ error: error?.message || "Gagal menghapus akun X." });
+    }
+  }
+
+  static async toggleAccount(req, res) {
+    const id = String(req.params?.id || "").trim();
+    if (!id || id.length > 100) {
+      return res.status(404).json({ error: "Akun X tidak ditemukan." });
+    }
+    try {
+      const updated = await DataService.toggleXAccount(id, Boolean(req.body?.isActive));
+      if (!updated) return res.status(404).json({ error: "Akun X tidak ditemukan." });
+      return res.json({ success: true, account: updated });
+    } catch (error) {
+      return res.status(500).json({ error: error?.message || "Gagal mengubah status akun X." });
+    }
+  }
+
+  static async logoutAccount(req, res) {
+    if (QueueService.isAnyRunning()) return busyResponse(res);
+    const id = String(req.params?.id || "").trim();
+    if (!id || id.length > 100) {
+      return res.status(404).json({ error: "Akun X tidak ditemukan." });
+    }
+    try {
+      const updated = await DataService.logoutXAccount(id);
+      if (!updated) return res.status(404).json({ error: "Akun X tidak ditemukan." });
+      return res.json({ success: true, account: updated });
+    } catch (error) {
+      return res.status(500).json({ error: error?.message || "Gagal keluar dari akun X." });
     }
   }
 

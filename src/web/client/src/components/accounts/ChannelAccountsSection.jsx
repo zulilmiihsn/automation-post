@@ -22,7 +22,9 @@ function ChannelCard({
   loginKey,
   onReload,
   onCreate,
+  onToggle,
   onLogin,
+  onLogout,
   onDelete,
 }) {
   const [showAddModal, setShowAddModal] = useState(false);
@@ -254,10 +256,30 @@ function ChannelCard({
                 key={acc.id}
                 name={acc.name}
                 subtitle={handleText}
+                avatarSrc={acc.avatar_url || ""}
                 AvatarIcon={Icon}
                 status={status}
                 statusLabel={statusLabel}
                 badge={showAccountType && acc.account_type ? acc.account_type : null}
+                headerExtra={
+                  <label
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      cursor: "pointer",
+                      height: 30,
+                    }}
+                    title="OFF = otomasi lewati akun ini"
+                  >
+                    <input
+                      type="checkbox"
+                      className="switch"
+                      checked={Boolean(acc.is_active)}
+                      onChange={(event) => onToggle(acc, event.target.checked)}
+                      aria-label={`Aktifkan akun ${label} ${acc.name}`}
+                    />
+                  </label>
+                }
                 errorText={hasError ? acc.last_error : ""}
                 loginLabel={isLoggingIn ? "Menunggu..." : acc.linked ? "Login Ulang" : "Login"}
                 loginBusy={isLoggingIn}
@@ -267,6 +289,8 @@ function ChannelCard({
                   automationBusy ? "Antrean otomasi sedang dipakai" : `Login ${label} (${acc.name})`
                 }
                 onLogin={() => onLogin(acc.id)}
+                onLogout={acc.linked ? () => onLogout(acc) : null}
+                logoutDisabled={automationBusy || Boolean(loginKey)}
                 onDelete={() => onDelete(acc)}
                 deleteDisabled={Boolean(loginKey)}
                 deleteAriaLabel={`Hapus akun ${label} ${acc.name}`}
@@ -400,6 +424,31 @@ export default function ChannelAccountsSection({ platform = "both", onCountsChan
     }
   };
 
+  const handleToggleIg = async (acc, nextActive) => {
+    setIgAccounts((prev) =>
+      prev.map((item) => (item.id === acc.id ? { ...item, is_active: nextActive } : item)),
+    );
+    try {
+      await api.toggleInstagramAccount(acc.id, nextActive);
+    } catch (err) {
+      await loadAll();
+      toast.error(err.message || "Gagal mengubah status akun Instagram");
+    }
+  };
+
+  const handleLogoutIg = async (acc) => {
+    if (automationBusy || loginKey) return;
+    const ok = await confirm(`Keluar dari sesi Instagram "${acc.name}"?`);
+    if (!ok) return;
+    try {
+      await api.logoutInstagramAccount(acc.id);
+      await loadAll();
+      toast.success("Akun Instagram berhasil logout.");
+    } catch (err) {
+      toast.error(err.message || "Gagal logout Instagram");
+    }
+  };
+
   const handleDeleteIg = async (acc) => {
     if (loginKey) return;
     const ok = await confirm(`Hapus akun Instagram "${acc.name}" beserta sesi browser?`);
@@ -435,6 +484,31 @@ export default function ChannelAccountsSection({ platform = "both", onCountsChan
     } catch (err) {
       setLoginKey(null);
       toast.error(err.message || "Gagal membuka login X");
+    }
+  };
+
+  const handleToggleX = async (acc, nextActive) => {
+    setXAccounts((prev) =>
+      prev.map((item) => (item.id === acc.id ? { ...item, is_active: nextActive } : item)),
+    );
+    try {
+      await api.toggleXAccount(acc.id, nextActive);
+    } catch (err) {
+      await loadAll();
+      toast.error(err.message || "Gagal mengubah status akun X");
+    }
+  };
+
+  const handleLogoutX = async (acc) => {
+    if (automationBusy || loginKey) return;
+    const ok = await confirm(`Keluar dari sesi X "${acc.name}"?`);
+    if (!ok) return;
+    try {
+      await api.logoutXAccount(acc.id);
+      await loadAll();
+      toast.success("Akun X berhasil logout.");
+    } catch (err) {
+      toast.error(err.message || "Gagal logout X");
     }
   };
 
@@ -484,7 +558,9 @@ export default function ChannelAccountsSection({ platform = "both", onCountsChan
             loadAll({ initial: true });
           }}
           onCreate={handleCreateIg}
+          onToggle={handleToggleIg}
           onLogin={handleLoginIg}
+          onLogout={handleLogoutIg}
           onDelete={handleDeleteIg}
         />
       ) : null}
@@ -506,7 +582,9 @@ export default function ChannelAccountsSection({ platform = "both", onCountsChan
             loadAll({ initial: true });
           }}
           onCreate={handleCreateX}
+          onToggle={handleToggleX}
           onLogin={handleLoginX}
+          onLogout={handleLogoutX}
           onDelete={handleDeleteX}
         />
       ) : null}

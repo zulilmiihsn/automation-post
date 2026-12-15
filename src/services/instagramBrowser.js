@@ -1,5 +1,6 @@
 const path = require("node:path");
 const BrowserManager = require("../core/browserManager");
+const { saveProfileAvatarFromPage } = require("../utils/profileAvatar");
 
 const INSTAGRAM_URL = "https://www.instagram.com/";
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
@@ -151,8 +152,53 @@ async function waitForInstagramLogin(page, { timeoutMs = LOGIN_TIMEOUT_MS, log =
   throw new Error("Login Instagram tidak terdeteksi dalam batas waktu.");
 }
 
-/** @param {{profileDir?: string, timeoutMs?: number, log?: any}} options */
-async function loginInstagram({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS, log = null } = {}) {
+async function captureInstagramAvatar(page, username, accountId, log = null) {
+  if (!username || !accountId) return "";
+  try {
+    await page.goto(`https://www.instagram.com/${encodeURIComponent(username)}/`, {
+      waitUntil: "domcontentloaded",
+      timeout: 20_000,
+    });
+    await page.waitForTimeout(1500);
+    const rawUrl = await page.evaluate((handle) => {
+      const lowerHandle = String(handle || "").toLowerCase();
+      const headerImgs = [...document.querySelectorAll('header img[src^="https://"]')].filter(
+        (img) => {
+          const rect = img.getBoundingClientRect();
+          return rect.width >= 40 && rect.height >= 40;
+        },
+      );
+      const prioritized = headerImgs.find((img) => {
+        const alt = String(img.getAttribute("alt") || "").toLowerCase();
+        return (
+          (lowerHandle && alt.includes(lowerHandle)) ||
+          alt.includes("profile picture") ||
+          alt.includes("foto profil")
+        );
+      });
+      return prioritized?.getAttribute("src") || headerImgs[0]?.getAttribute("src") || "";
+    }, username);
+    if (!rawUrl) return "";
+    return await saveProfileAvatarFromPage(page, rawUrl, {
+      channel: "instagram",
+      accountId,
+      log,
+    });
+  } catch (error) {
+    if (log && typeof log.warn === "function") {
+      log.warn(`Gagal mengambil foto profil Instagram (@${username}): ${error.message}`);
+    }
+    return "";
+  }
+}
+
+/** @param {{profileDir?: string, accountId?: string, timeoutMs?: number, log?: any}} options */
+async function loginInstagram({
+  profileDir,
+  accountId = "",
+  timeoutMs = LOGIN_TIMEOUT_MS,
+  log = null,
+} = {}) {
   if (!profileDir) throw new Error("Profile directory Instagram wajib diisi.");
   const browser = new BrowserManager({
     accountName: "INSTAGRAM",
@@ -163,7 +209,8 @@ async function loginInstagram({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS, log = 
     page = await browser.init({ headless: false });
     await page.goto(INSTAGRAM_URL, { waitUntil: "domcontentloaded" });
     const username = await waitForInstagramLogin(page, { timeoutMs, log });
-    return { success: true, username };
+    const avatarUrl = await captureInstagramAvatar(page, username, accountId, log);
+    return { success: true, username, avatarUrl };
   } finally {
     if (browser) await browser.close().catch(() => {});
   }

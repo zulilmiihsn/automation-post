@@ -522,6 +522,34 @@ class ThreadsController {
     }
   }
 
+  static async toggleAccount(req, res) {
+    try {
+      const isActive = Boolean(req.body?.isActive);
+      const updated = await DataService.toggleThreadsAccount(req.params.id, isActive);
+      if (!updated) return res.status(404).json({ error: "Akun Threads tidak ditemukan." });
+      return res.json({ success: true, account: updated });
+    } catch (error) {
+      return res
+        .status(500)
+        .json({ error: `Gagal mengubah status akun Threads: ${error.message}` });
+    }
+  }
+
+  static async logoutAccount(req, res) {
+    if (QueueService.isAnyRunning()) {
+      return res
+        .status(409)
+        .json({ error: "Masih ada proses yang berjalan. Tunggu sampai selesai." });
+    }
+    try {
+      const updated = await DataService.logoutThreadsAccount(req.params.id);
+      if (!updated) return res.status(404).json({ error: "Akun Threads tidak ditemukan." });
+      return res.json({ success: true, account: updated });
+    } catch (error) {
+      return res.status(500).json({ error: `Gagal keluar dari akun Threads: ${error.message}` });
+    }
+  }
+
   static async loginAccount(req, res) {
     if (QueueService.isAnyRunning()) {
       return res

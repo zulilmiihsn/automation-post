@@ -2,6 +2,7 @@ const fs = require("fs-extra");
 const path = require("node:path");
 const { db } = require("./database");
 const { rootDir, threadsProfilesDir } = require("./storagePaths");
+const { removeProfileAvatar } = require("../../utils/profileAvatar");
 
 const POST_STATUSES = new Set(["posting", "published", "unverified", "failed", "skipped"]);
 
@@ -86,25 +87,31 @@ function updateThreadsAccount(id, updateFn) {
   return true;
 }
 
-/** @param {string} id @param {{username?: string}} [details] */
-function markThreadsAccountLogin(id, { username } = {}) {
+/** @param {string} id @param {{username?: string, avatarUrl?: string | null}} [details] */
+function markThreadsAccountLogin(id, { username, avatarUrl = null } = {}) {
   if (typeof username !== "string" || !/^[a-z0-9._]{1,30}$/i.test(username))
     throw new Error("Username Threads tidak terverifikasi.");
+  const cleanAvatar =
+    typeof avatarUrl === "string" && avatarUrl.trim() ? avatarUrl.trim().slice(0, 500) : null;
   const result = db
     .prepare(
       `
 		UPDATE threads_accounts
-		SET linked = 1, username = ?, last_login_at = CURRENT_TIMESTAMP, last_error = NULL
+		SET linked = 1,
+		    username = ?,
+		    avatar_url = COALESCE(NULLIF(?, ''), avatar_url),
+		    last_login_at = CURRENT_TIMESTAMP,
+		    last_error = NULL
 		WHERE id = ?
 	`,
     )
-    .run(username, String(id));
+    .run(username, cleanAvatar, String(id));
   return result.changes === 1;
 }
 
 // Called only after the worker has verified the authenticated browser session.
 // Adopt the legacy profile in place: preserve its ID, cookies and interaction keys.
-function bindThreadsAccountSession(id, username, { adoptLegacy = false } = {}) {
+function bindThreadsAccountSession(id, username, { adoptLegacy = false, avatarUrl = null } = {}) {
   if (
     typeof id !== "string" ||
     !id ||
@@ -113,18 +120,52 @@ function bindThreadsAccountSession(id, username, { adoptLegacy = false } = {}) {
   )
     throw new Error("Identitas sesi Threads tidak valid.");
   const account = getThreadsAccount(id);
+  const cleanAvatar =
+    typeof avatarUrl === "string" && avatarUrl.trim() ? avatarUrl.trim().slice(0, 500) : null;
   if (!account) {
     if (id !== "threads" || !adoptLegacy) throw new Error("Akun Threads tidak ditemukan.");
     db.prepare(
-      "INSERT INTO threads_accounts (id,name,profile,username,linked,is_active,last_login_at) VALUES ('threads','Threads (profil lama)','profiles/threads',?,1,1,CURRENT_TIMESTAMP)",
-    ).run(username);
+      "INSERT INTO threads_accounts (id,name,profile,username,avatar_url,linked,is_active,last_login_at) VALUES ('threads','Threads (profil lama)','profiles/threads',?,?,1,1,CURRENT_TIMESTAMP)",
+    ).run(username, cleanAvatar);
   } else {
     if (!account.is_active || !account.linked)
       throw new Error("Akun Threads tidak aktif atau belum login.");
     if (account.username && account.username.toLowerCase() !== username.toLowerCase())
       throw new Error("Identitas browser berbeda dari akun tersimpan. Login ulang secara manual.");
-    markThreadsAccountLogin(id, { username });
+    markThreadsAccountLogin(id, { username, avatarUrl: cleanAvatar });
   }
+  return getThreadsAccount(id);
+}
+
+function toggleThreadsAccount(id, isActive) {
+  const result = db
+    .prepare("UPDATE threads_accounts SET is_active = ? WHERE id = ?")
+    .run(isActive ? 1 : 0, String(id));
+  if (result.changes === 0) return null;
+  return getThreadsAccount(id);
+}
+
+async function logoutThreadsAccount(id) {
+  const row = db
+    .prepare("SELECT profile, avatar_url FROM threads_accounts WHERE id = ?")
+    .get(String(id));
+  if (!row) return null;
+  if (row.profile) {
+    const profilePath = path.resolve(rootDir, row.profile);
+    const profilesRoot = path.resolve(rootDir, "profiles");
+    if (
+      profilePath.startsWith(`${profilesRoot}${path.sep}`) &&
+      (await fs.pathExists(profilePath))
+    ) {
+      await fs.remove(profilePath);
+    }
+  }
+  if (row.avatar_url) removeProfileAvatar(row.avatar_url);
+  db.prepare(
+    `UPDATE threads_accounts
+     SET linked = 0, username = NULL, avatar_url = NULL, last_error = NULL
+     WHERE id = ?`,
+  ).run(String(id));
   return getThreadsAccount(id);
 }
 
@@ -140,7 +181,9 @@ function markThreadsAccountError(id, error) {
 }
 
 async function deleteThreadsAccount(id) {
-  const row = db.prepare("SELECT profile FROM threads_accounts WHERE id = ?").get(String(id));
+  const row = db
+    .prepare("SELECT profile, avatar_url FROM threads_accounts WHERE id = ?")
+    .get(String(id));
   if (row?.profile) {
     const profilePath = path.resolve(rootDir, row.profile);
     const profilesRoot = path.resolve(rootDir, "profiles");
@@ -151,6 +194,7 @@ async function deleteThreadsAccount(id) {
       await fs.remove(profilePath);
     }
   }
+  if (row?.avatar_url) removeProfileAvatar(row.avatar_url);
   db.prepare("DELETE FROM threads_accounts WHERE id = ?").run(String(id));
   return true;
 }
@@ -346,6 +390,7 @@ module.exports = {
   getThreadsPost,
   getThreadsReplies,
   listThreadsPosts,
+  logoutThreadsAccount,
   markThreadsAccountError,
   markThreadsAccountLogin,
   markThreadsPost,
@@ -354,6 +399,7 @@ module.exports = {
   resolveThreadsPost,
   saveThreadsReplies,
   setThreadsReplyHandled,
+  toggleThreadsAccount,
   updateThreadsAccount,
   wasRecentlyPosted,
 };

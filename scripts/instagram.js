@@ -98,8 +98,11 @@ async function main() {
 
   if (args.login) {
     try {
-      const result = await loginInstagram({ profileDir, log: logger });
-      DataService.markInstagramAccountLogin(account.id, { username: result.username });
+      const result = await loginInstagram({ profileDir, accountId: account.id, log: logger });
+      DataService.markInstagramAccountLogin(account.id, {
+        username: result.username,
+        avatarUrl: result.avatarUrl || null,
+      });
       logger.success(
         `Akun ${account.name} tersimpan${result.username ? ` (@${result.username})` : ""}.`,
       );

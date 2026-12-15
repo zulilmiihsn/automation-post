@@ -163,6 +163,7 @@ function ensureSchema(db) {
 			name TEXT NOT NULL,
 			profile TEXT NOT NULL,
 			username TEXT,
+			avatar_url TEXT,
 			linked INTEGER DEFAULT 0,
 			is_active INTEGER DEFAULT 1,
 			last_login_at DATETIME,
@@ -255,7 +256,7 @@ function ensureSchema(db) {
 		CREATE TABLE IF NOT EXISTS instagram_accounts (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL,
 			account_type TEXT NOT NULL DEFAULT 'personal' CHECK (account_type IN ('personal','business')),
-			username TEXT, linked INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1,
+			username TEXT, avatar_url TEXT, linked INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1,
 			last_login_at DATETIME, last_error TEXT,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
@@ -303,7 +304,7 @@ function ensureSchema(db) {
 		CREATE INDEX IF NOT EXISTS idx_instagram_metrics_account ON instagram_metrics(account_id, captured_at);
 		CREATE TABLE IF NOT EXISTS x_accounts (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL,
-			username TEXT, linked INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1,
+			username TEXT, avatar_url TEXT, linked INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1,
 			last_login_at DATETIME, last_error TEXT,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);

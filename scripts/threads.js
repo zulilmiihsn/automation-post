@@ -152,14 +152,18 @@ async function main() {
 
   if (args.login) {
     try {
-      const result = await loginThreads({ profileDir });
+      const result = await loginThreads({ profileDir, accountId });
       if (!result.username) throw new Error("Username Threads tidak terverifikasi.");
       if (adoptLegacy)
         await DataService.bindThreadsAccountSession(accountId, result.username, {
           adoptLegacy: true,
+          avatarUrl: result.avatarUrl || null,
         });
       else if (
-        !(await DataService.markThreadsAccountLogin(accountId, { username: result.username }))
+        !(await DataService.markThreadsAccountLogin(accountId, {
+          username: result.username,
+          avatarUrl: result.avatarUrl || null,
+        }))
       )
         throw new Error("Akun Threads tidak ditemukan saat menyimpan hasil login.");
       logger.success(`Akun ${accountName} tersimpan (@${result.username}).`);

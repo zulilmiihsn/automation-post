@@ -1,5 +1,6 @@
 const BrowserManager = require("../core/browserManager");
 const Logger = require("../utils/logger");
+const { saveProfileAvatarFromPage } = require("../utils/profileAvatar");
 const { getThreadsReplyAccountUsername } = require("./threadsReplies");
 
 const THREADS_URL = "https://www.threads.com/";
@@ -118,7 +119,53 @@ async function openThreadsSession({
   }
 }
 
-async function loginThreads({ profileDir = "", timeoutMs = LOGIN_TIMEOUT_MS } = {}) {
+async function captureThreadsAvatar(page, username, accountId) {
+  if (!username || !accountId) return "";
+  try {
+    await page.goto(`${THREADS_URL}@${encodeURIComponent(username)}`, {
+      waitUntil: "domcontentloaded",
+      timeout: 20_000,
+    });
+    await delay(1500);
+    const rawUrl = await page.evaluate((handle) => {
+      const lowerHandle = String(handle || "").toLowerCase();
+      const imgs = [...document.querySelectorAll('img[src^="https://"]')].filter((img) => {
+        const rect = img.getBoundingClientRect();
+        return rect.width >= 40 && rect.height >= 40 && rect.top >= 0 && rect.top < 460;
+      });
+      const prioritized = imgs.find((img) => {
+        const alt = String(img.getAttribute("alt") || "").toLowerCase();
+        return (
+          (lowerHandle && alt.includes(lowerHandle)) ||
+          alt.includes("profile picture") ||
+          alt.includes("foto profil")
+        );
+      });
+      const prioritizedSrc = prioritized?.getAttribute("src") || "";
+      if (prioritizedSrc) return prioritizedSrc;
+      const square = imgs.find((img) => {
+        const rect = img.getBoundingClientRect();
+        return rect.width <= 320 && Math.abs(rect.width - rect.height) <= 12;
+      });
+      return square?.getAttribute("src") || "";
+    }, username);
+    if (!rawUrl) return "";
+    return await saveProfileAvatarFromPage(page, rawUrl, {
+      channel: "threads",
+      accountId,
+      log: logger,
+    });
+  } catch (error) {
+    logger.warn(`Gagal mengambil foto profil Threads (@${username}): ${error.message}`);
+    return "";
+  }
+}
+
+async function loginThreads({
+  profileDir = "",
+  accountId = "",
+  timeoutMs = LOGIN_TIMEOUT_MS,
+} = {}) {
   if (!profileDir) throw new Error("Profile Threads wajib diisi.");
   const browser = new BrowserManager({ accountName: "THREADS", userDataDir: profileDir });
   const page = await browser.init({ headless: false });
@@ -127,14 +174,18 @@ async function loginThreads({ profileDir = "", timeoutMs = LOGIN_TIMEOUT_MS } = 
     await delay(2000);
     if (await isThreadsLoggedIn(page)) {
       logger.success("Threads sudah login.");
-      return { success: true, alreadyLoggedIn: true, username: await getThreadsUsername(page) };
+      const username = await getThreadsUsername(page);
+      const avatarUrl = await captureThreadsAvatar(page, username, accountId);
+      return { success: true, alreadyLoggedIn: true, username, avatarUrl };
     }
     logger.info(
       "Login manual di browser yang terbuka. Selesaikan login/2FA, lalu tunggu sampai halaman Threads terbuka.",
     );
     await waitForThreadsLogin(page, { timeoutMs });
     logger.success("Login Threads tersimpan di profile.");
-    return { success: true, alreadyLoggedIn: false, username: await getThreadsUsername(page) };
+    const username = await getThreadsUsername(page);
+    const avatarUrl = await captureThreadsAvatar(page, username, accountId);
+    return { success: true, alreadyLoggedIn: false, username, avatarUrl };
   } finally {
     await browser.close().catch(() => {});
   }

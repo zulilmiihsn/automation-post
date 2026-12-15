@@ -11,6 +11,20 @@ export const instagramApi = {
   deleteInstagramAccount: (id) =>
     instagramRequest(`/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
+  toggleInstagramAccount: (id, isActive) =>
+    instagramRequest(
+      `/accounts/${encodeURIComponent(id)}/toggle`,
+      { method: "POST", body: { isActive: Boolean(isActive) } },
+      "Gagal mengubah status akun Instagram",
+    ),
+
+  logoutInstagramAccount: (id) =>
+    instagramRequest(
+      `/accounts/${encodeURIComponent(id)}/logout`,
+      { method: "POST" },
+      "Gagal keluar dari akun Instagram",
+    ),
+
   loginInstagramAccount: (accountId) =>
     instagramRequest(
       "/login",

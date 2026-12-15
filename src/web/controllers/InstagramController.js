@@ -76,11 +76,27 @@ class InstagramController {
   }
 
   static deleteAccount(req, res) {
+    if (QueueService.isAnyRunning()) return busy(res);
     const id = String(req.params?.id || "");
     if (!DataService.getInstagramAccount(id))
       return res.status(404).json({ error: "Akun tidak ditemukan." });
     DataService.deleteInstagramAccount(id);
     return res.json({ success: true });
+  }
+
+  static toggleAccount(req, res) {
+    const id = String(req.params?.id || "");
+    const updated = DataService.toggleInstagramAccount(id, Boolean(req.body?.isActive));
+    if (!updated) return res.status(404).json({ error: "Akun Instagram tidak ditemukan." });
+    return res.json({ success: true, account: updated });
+  }
+
+  static logoutAccount(req, res) {
+    if (QueueService.isAnyRunning()) return busy(res);
+    const id = String(req.params?.id || "");
+    const updated = DataService.logoutInstagramAccount(id);
+    if (!updated) return res.status(404).json({ error: "Akun Instagram tidak ditemukan." });
+    return res.json({ success: true, account: updated });
   }
 
   static async preview(req, res) {

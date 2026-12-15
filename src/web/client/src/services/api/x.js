@@ -12,6 +12,20 @@ export const xApi = {
   deleteXAccount: (id) =>
     xRequest(`/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }, "Gagal menghapus akun X"),
 
+  toggleXAccount: (id, isActive) =>
+    xRequest(
+      `/accounts/${encodeURIComponent(id)}/toggle`,
+      { method: "POST", body: { isActive: Boolean(isActive) } },
+      "Gagal mengubah status akun X",
+    ),
+
+  logoutXAccount: (id) =>
+    xRequest(
+      `/accounts/${encodeURIComponent(id)}/logout`,
+      { method: "POST" },
+      "Gagal keluar dari akun X",
+    ),
+
   loginXAccount: (accountId) =>
     xRequest(
       "/login",

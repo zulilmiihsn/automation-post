@@ -228,6 +228,12 @@ function runMigrations(db, fs, files) {
   apply(6, "add-schedule-last-status", () => {
     addColumn(db, "automation_schedules", "last_status", "TEXT");
   });
+
+  apply(7, "add-channel-account-avatars", () => {
+    addColumn(db, "threads_accounts", "avatar_url", "TEXT");
+    addColumn(db, "instagram_accounts", "avatar_url", "TEXT");
+    addColumn(db, "x_accounts", "avatar_url", "TEXT");
+  });
 }
 
 module.exports = { runMigrations };

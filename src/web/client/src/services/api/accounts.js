@@ -30,4 +30,18 @@ export const accountsApi = {
       { method: "POST" },
       "Failed to start Threads login",
     ),
+
+  toggleThreadsAccount: (id, isActive) =>
+    requestJson(
+      `/api/threads/accounts/${encodeURIComponent(id)}/toggle`,
+      { method: "POST", body: { isActive: Boolean(isActive) } },
+      "Gagal mengubah status akun Threads",
+    ),
+
+  logoutThreadsAccount: (id) =>
+    requestJson(
+      `/api/threads/accounts/${encodeURIComponent(id)}/logout`,
+      { method: "POST" },
+      "Gagal keluar dari akun Threads",
+    ),
 };

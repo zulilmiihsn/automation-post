@@ -1,5 +1,6 @@
 const path = require("node:path");
 const BrowserManager = require("../../core/browserManager");
+const { saveProfileAvatarFromPage } = require("../../utils/profileAvatar");
 const { SELECTORS, X_PAGE_STATE_JS, X_SEARCH_TWEETS_JS } = require("./domScripts");
 const {
   RESERVED_X_PATHS,
@@ -259,8 +260,63 @@ async function waitForXLogin(page, { timeoutMs = LOGIN_TIMEOUT_MS, log = null } 
   throw createCodedError("X_LOGIN_REQUIRED", "Login X tidak terdeteksi dalam batas waktu.");
 }
 
-/** @param {{profileDir?: string, timeoutMs?: number, log?: any}} [options] */
-async function loginX({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS, log = null } = {}) {
+async function captureXAvatar(page, username, accountId, log = null) {
+  if (!accountId) return "";
+  try {
+    let rawUrl = await page.evaluate(() => {
+      const switcherImg = document.querySelector(
+        '[data-testid="SideNav_AccountSwitcher_Button"] img[src^="https://"]',
+      );
+      if (switcherImg && switcherImg.getAttribute("src")) {
+        return switcherImg.getAttribute("src");
+      }
+      return "";
+    });
+
+    if (!rawUrl && username) {
+      await page.goto(`https://x.com/${encodeURIComponent(username)}`, {
+        waitUntil: "domcontentloaded",
+        timeout: 20_000,
+      });
+      await page.waitForTimeout(1500);
+      rawUrl = await page.evaluate(() => {
+        const avatarImg = document.querySelector(
+          '[data-testid*="UserAvatar"] img[src^="https://"]',
+        );
+        return avatarImg?.getAttribute("src") || "";
+      });
+    }
+
+    if (!rawUrl) return "";
+    const upgradedUrl = rawUrl.replace(/_normal(\.[a-z0-9]+)$/i, "_400x400$1");
+    if (upgradedUrl !== rawUrl) {
+      const savedHiRes = await saveProfileAvatarFromPage(page, upgradedUrl, {
+        channel: "x",
+        accountId,
+        log,
+      });
+      if (savedHiRes) return savedHiRes;
+    }
+    return await saveProfileAvatarFromPage(page, rawUrl, {
+      channel: "x",
+      accountId,
+      log,
+    });
+  } catch (error) {
+    if (log && typeof log.warn === "function") {
+      log.warn(`Gagal mengambil foto profil X (@${username || accountId}): ${error.message}`);
+    }
+    return "";
+  }
+}
+
+/** @param {{profileDir?: string, accountId?: string, timeoutMs?: number, log?: any}} [options] */
+async function loginX({
+  profileDir,
+  accountId = "",
+  timeoutMs = LOGIN_TIMEOUT_MS,
+  log = null,
+} = {}) {
   if (!profileDir) throw new Error("Profile directory X wajib diisi.");
   const browser = new BrowserManager({
     accountName: "X",
@@ -272,7 +328,8 @@ async function loginX({ profileDir, timeoutMs = LOGIN_TIMEOUT_MS, log = null } =
     page = await browser.init({ headless: false });
     await page.goto(X_LOGIN_URL, { waitUntil: "domcontentloaded" });
     const username = await waitForXLogin(page, { timeoutMs, log });
-    return { success: true, username };
+    const avatarUrl = await captureXAvatar(page, username, accountId, log);
+    return { success: true, username, avatarUrl };
   } finally {
     if (browser) await browser.close().catch(() => {});
   }

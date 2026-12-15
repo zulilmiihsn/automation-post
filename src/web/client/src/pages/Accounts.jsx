@@ -103,7 +103,15 @@ function AccountCard({ acc, isAndalan, onSetAndalan, onLink, onLogout, onDelete,
   );
 }
 
-function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelete }) {
+function ThreadsAccountRow({
+  acc,
+  isLoggingIn,
+  anyLoginRunning,
+  onToggle,
+  onLogin,
+  onLogout,
+  onDelete,
+}) {
   const hasError = Boolean(acc.last_error);
   const status = isLoggingIn ? "pending" : hasError ? "error" : acc.linked ? "linked" : "unlinked";
   const statusLabel = isLoggingIn
@@ -123,9 +131,24 @@ function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelet
     <AccountItemCard
       name={acc.name}
       subtitle={subtitle}
+      avatarSrc={acc.avatar_url || ""}
       AvatarIcon={ThreadsIcon}
       status={status}
       statusLabel={statusLabel}
+      headerExtra={
+        <label
+          style={{ display: "inline-flex", alignItems: "center", cursor: "pointer", height: 30 }}
+          title="OFF = otomasi lewati akun ini"
+        >
+          <input
+            type="checkbox"
+            className="switch"
+            checked={Boolean(acc.is_active)}
+            onChange={(e) => onToggle(acc.id, e.target.checked)}
+            aria-label={`Aktifkan akun Threads ${acc.name}`}
+          />
+        </label>
+      }
       pendingNote={
         isLoggingIn
           ? "Selesaikan login di browser lokal. Jangan tutup browser sampai halaman Threads terbuka."
@@ -144,6 +167,8 @@ function ThreadsAccountRow({ acc, isLoggingIn, anyLoginRunning, onLogin, onDelet
             : "Buka browser lokal untuk login Threads"
       }
       onLogin={() => onLogin(acc.id)}
+      onLogout={acc.linked ? () => onLogout(acc.id) : null}
+      logoutDisabled={anyLoginRunning}
       onDelete={() => onDelete(acc.id)}
       deleteDisabled={anyLoginRunning}
       deleteAriaLabel={`Hapus akun Threads ${acc.name}`}
@@ -426,6 +451,30 @@ export default function Accounts({
     } catch (err) {
       setThreadsLoginId(null);
       toast.error(`Gagal login Threads: ${err.message}`);
+    }
+  };
+
+  const toggleThreads = async (id, nextActive) => {
+    setThreadsAccounts((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, is_active: nextActive } : item)),
+    );
+    try {
+      await api.toggleThreadsAccount(id, nextActive);
+    } catch (err) {
+      await loadThreadsAccounts();
+      toast.error(err.message || "Gagal mengubah status akun Threads");
+    }
+  };
+
+  const logoutThreads = async (id) => {
+    if (threadsLoginId) return;
+    if (!(await confirm("Keluar dari sesi Threads untuk akun ini?"))) return;
+    try {
+      await api.logoutThreadsAccount(id);
+      await loadThreadsAccounts();
+      toast.success("Akun Threads berhasil logout.");
+    } catch (err) {
+      toast.error(err.message || "Gagal logout Threads");
     }
   };
 
@@ -793,7 +842,9 @@ export default function Accounts({
                       acc={account}
                       isLoggingIn={threadsLoginId === account.id}
                       anyLoginRunning={Boolean(threadsLoginId)}
+                      onToggle={toggleThreads}
                       onLogin={loginThreads}
+                      onLogout={logoutThreads}
                       onDelete={deleteThreads}
                     />
                   ))
