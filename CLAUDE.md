@@ -1,133 +1,37 @@
+# CLAUDE.md — Automation Post
+
+Read `AGENTS.md` first for architecture, hard safety invariants, file-lookup map, and Windows PowerShell 5.1 rules.
+
+## Project Essentials
+
+- **Stack**: Local-first 4-channel automation workstation (**Facebook**, **Threads**, **Instagram**, **X**) using Playwright Stealth, Node.js + Express 5 (`127.0.0.1:3000`), SQLite (`better-sqlite3` WAL), React 19 + Vite 8, plus optional Cloudflare Worker (`workers/threads-publisher`).
+- **Key docs**:
+  - `AGENTS.md` — primary agent guide, invariants, and file map
+  - `docs/CHANNEL_MATRIX.md` — per-channel capabilities, executor types, and verification status
+  - `docs/ROADMAP_REVAMP.md` — locked 3-space revamp blueprint (Jualan, Bank Konten, Affiliate)
+- **Verification**:
+  - Fast check: `pnpm run verify:fast`
+  - Client build: `pnpm run build:client`
+  - Full CI check: `pnpm run check`
+- **Windows PowerShell 5.1**: Never use `&&` or `||` in shell commands. Use `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`. Use `node` for server/SQLite scripts.
+
 <!-- rtk-instructions v2 -->
-# RTK (Rust Token Killer) - Token-Optimized Commands
+## RTK (Rust Token Killer) - Token-Optimized Commands
 
-## Golden Rule
+**Always prefix shell commands with `rtk`**. If RTK has a dedicated filter, it uses it; otherwise it passes through unchanged.
 
-**Always prefix commands with `rtk`**. If RTK has a dedicated filter, it uses it. If not, it passes through unchanged. This means RTK is always safe to use.
-
-**Important**: Even in command chains with `&&`, use `rtk`:
-```bash
-# ❌ Wrong
-git add . && git commit -m "msg" && git push
-
-# ✅ Correct
-rtk git add . && rtk git commit -m "msg" && rtk git push
+In PowerShell 5.1, prefix each command in a `;`-separated sequence:
+```powershell
+rtk git status
+rtk pnpm run verify:fast
 ```
 
-## RTK Commands by Workflow
+### Common RTK Workflows
 
-### Build & Compile (80-90% savings)
-```bash
-rtk cargo build         # Cargo build output
-rtk cargo check         # Cargo check output
-rtk cargo clippy        # Clippy warnings grouped by file (80%)
-rtk tsc                 # TypeScript errors grouped by file/code (83%)
-rtk lint                # ESLint/Biome violations grouped (84%)
-rtk prettier --check    # Files needing format only (70%)
-rtk next build          # Next.js build with route metrics (87%)
-```
-
-### Test (90-99% savings)
-```bash
-rtk cargo test          # Cargo test failures only (90%)
-rtk vitest run          # Vitest failures only (99.5%)
-rtk playwright test     # Playwright failures only (94%)
-rtk test <cmd>          # Generic test wrapper - failures only
-```
-
-### Git (59-80% savings)
-```bash
-rtk git status          # Compact status
-rtk git log             # Compact log (works with all git flags)
-rtk git diff            # Compact diff (80%)
-rtk git show            # Compact show (80%)
-rtk git add             # Ultra-compact confirmations (59%)
-rtk git commit          # Ultra-compact confirmations (59%)
-rtk git push            # Ultra-compact confirmations
-rtk git pull            # Ultra-compact confirmations
-rtk git branch          # Compact branch list
-rtk git fetch           # Compact fetch
-rtk git stash           # Compact stash
-rtk git worktree        # Compact worktree
-```
-
-Note: Git passthrough works for ALL subcommands, even those not explicitly listed.
-
-### GitHub (26-87% savings)
-```bash
-rtk gh pr view <num>    # Compact PR view (87%)
-rtk gh pr checks        # Compact PR checks (79%)
-rtk gh run list         # Compact workflow runs (82%)
-rtk gh issue list       # Compact issue list (80%)
-rtk gh api              # Compact API responses (26%)
-```
-
-### JavaScript/TypeScript Tooling (70-90% savings)
-```bash
-rtk pnpm list           # Compact dependency tree (70%)
-rtk pnpm outdated       # Compact outdated packages (80%)
-rtk pnpm install        # Compact install output (90%)
-rtk npm run <script>    # Compact npm script output
-rtk npx <cmd>           # Compact npx command output
-rtk prisma              # Prisma without ASCII art (88%)
-```
-
-### Files & Search (60-75% savings)
-```bash
-rtk ls <path>           # Tree format, compact (65%)
-rtk read <file>         # Code reading with filtering (60%)
-rtk grep <pattern>      # Search grouped by file (75%)
-rtk find <pattern>      # Find grouped by directory (70%)
-```
-
-### Analysis & Debug (70-90% savings)
-```bash
-rtk err <cmd>           # Filter errors only from any command
-rtk log <file>          # Deduplicated logs with counts
-rtk json <file>         # JSON structure without values
-rtk deps                # Dependency overview
-rtk env                 # Environment variables compact
-rtk summary <cmd>       # Smart summary of command output
-rtk diff                # Ultra-compact diffs
-```
-
-### Infrastructure (85% savings)
-```bash
-rtk docker ps           # Compact container list
-rtk docker images       # Compact image list
-rtk docker logs <c>     # Deduplicated logs
-rtk kubectl get         # Compact resource list
-rtk kubectl logs        # Deduplicated pod logs
-```
-
-### Network (65-70% savings)
-```bash
-rtk curl <url>          # Compact HTTP responses (70%)
-rtk wget <url>          # Compact download output (65%)
-```
-
-### Meta Commands
-```bash
-rtk gain                # View token savings statistics
-rtk gain --history      # View command history with savings
-rtk discover            # Analyze Claude Code sessions for missed RTK usage
-rtk proxy <cmd>         # Run command without filtering (for debugging)
-rtk init                # Add RTK instructions to CLAUDE.md
-rtk init --global       # Add RTK to ~/.claude/CLAUDE.md
-```
-
-## Token Savings Overview
-
-| Category | Commands | Typical Savings |
-|----------|----------|-----------------|
-| Tests | vitest, playwright, cargo test | 90-99% |
-| Build | next, tsc, lint, prettier | 70-87% |
-| Git | status, log, diff, add, commit | 59-80% |
-| GitHub | gh pr, gh run, gh issue | 26-87% |
-| Package Managers | pnpm, npm, npx | 70-90% |
-| Files | ls, read, grep, find | 60-75% |
-| Infrastructure | docker, kubectl | 85% |
-| Network | curl, wget | 65-70% |
-
-Overall average: **60-90% token reduction** on common development operations.
+- **Build & Lint**: `rtk tsc`, `rtk lint`, `rtk prettier --check`, `rtk pnpm run verify:fast`
+- **Tests**: `rtk test <cmd>`, `rtk pnpm run test:worker`
+- **Git**: `rtk git status`, `rtk git diff`, `rtk git log`, `rtk git add`, `rtk git commit`, `rtk git branch`
+- **Package Managers**: `rtk pnpm list`, `rtk pnpm install`, `rtk npm run <script>`
+- **Files & Analysis**: `rtk ls <path>`, `rtk grep <pattern>`, `rtk find <pattern>`, `rtk err <cmd>`, `rtk summary <cmd>`
+- **Meta**: `rtk gain`, `rtk proxy <cmd>`
 <!-- /rtk-instructions -->

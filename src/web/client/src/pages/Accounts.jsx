@@ -16,6 +16,7 @@ import { FacebookIcon, ThreadsIcon } from "../components/ui/BrandIcons";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
+import ChannelAccountsSection from "../components/accounts/ChannelAccountsSection";
 import styles from "./Accounts.module.css";
 
 // Sub-component: one account card with auto-save toggle
@@ -783,6 +784,8 @@ export default function Accounts({
           </div>
         )}
       </section>
+
+      <ChannelAccountsSection />
     </section>
   );
 }

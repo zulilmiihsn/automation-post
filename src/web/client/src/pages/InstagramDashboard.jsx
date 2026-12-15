@@ -1,32 +1,49 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  BarChart3,
+  Calendar,
+  CheckCircle2,
+  LogIn,
+  MessageSquare,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { api } from "../services/api";
 import { InstagramIcon } from "../components/ui/BrandIcons";
+import InstagramPublishPanel from "../components/instagram/InstagramPublishPanel";
+import InstagramDmPanel from "../components/instagram/InstagramDmPanel";
+import InstagramAnalyticsPanel from "../components/instagram/InstagramAnalyticsPanel";
 import styles from "./InstagramDashboard.module.css";
 
-const emptyAnalytics = { totals: { likes: 0, comments: 0 }, posts: [], dm: [], metrics: [] };
+const EMPTY_ANALYTICS = { totals: { likes: 0, comments: 0 }, posts: [], dm: [], metrics: [] };
+const INITIAL_DATA = {
+  accounts: [],
+  listings: [],
+  posts: [],
+  schedules: [],
+  threads: [],
+  analytics: EMPTY_ANALYTICS,
+};
+const TABS = [
+  { id: "publish", label: "Posting", Icon: Calendar },
+  { id: "dm", label: "DM", Icon: MessageSquare },
+  { id: "analytics", label: "Metrik", Icon: BarChart3 },
+];
 
 export default function InstagramDashboard({ automation }) {
   const [tab, setTab] = useState("publish");
-  const [accounts, setAccounts] = useState([]);
-  const [listings, setListings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(INITIAL_DATA);
   const [accountId, setAccountId] = useState("");
-  const [listingId, setListingId] = useState("");
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState("personal");
-  const [preview, setPreview] = useState(null);
-  const [scheduledAt, setScheduledAt] = useState("");
-  const [posts, setPosts] = useState([]);
-  const [schedules, setSchedules] = useState([]);
-  const [threads, setThreads] = useState([]);
-  const [threadKey, setThreadKey] = useState("");
-  const [messages, setMessages] = useState([]);
-  const [dmText, setDmText] = useState("");
-  const [analytics, setAnalytics] = useState(emptyAnalytics);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const unavailable = !automation.ready || automation.status.isAnyRunning;
+  const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
+  const activeAccount = data.accounts.find((item) => item.id === accountId) || null;
 
   const refresh = useCallback(async () => {
     try {
@@ -37,18 +54,26 @@ export default function InstagramDashboard({ automation }) {
         api.getInstagramThreads(),
         api.getInstagramAnalytics(),
       ]);
-      const selectedAccount = accountId || accountRows.find((item) => item.linked)?.id || "";
-      const scheduleRows = selectedAccount ? await api.getInstagramSchedules(selectedAccount) : [];
-      setAccounts(accountRows);
-      setListings(listingRows);
-      setPosts(postRows);
-      setThreads(threadRows);
-      setAnalytics(analyticsRows || emptyAnalytics);
-      setSchedules(scheduleRows);
-      setAccountId(selectedAccount);
-      setListingId((current) => current || String(listingRows[0]?.id || ""));
+      const accounts = Array.isArray(accountRows) ? accountRows : [];
+      const selected =
+        (accounts.some((item) => item.id === accountId) ? accountId : "") ||
+        accounts.find((item) => item.linked)?.id ||
+        accounts[0]?.id ||
+        "";
+      const scheduleRows = selected ? await api.getInstagramSchedules(selected) : [];
+      setData({
+        accounts,
+        listings: Array.isArray(listingRows) ? listingRows : [],
+        posts: Array.isArray(postRows) ? postRows : [],
+        schedules: Array.isArray(scheduleRows) ? scheduleRows : [],
+        threads: Array.isArray(threadRows) ? threadRows : [],
+        analytics: analyticsRows || EMPTY_ANALYTICS,
+      });
+      setAccountId(selected);
     } catch (loadError) {
-      setError(loadError.message);
+      setError(loadError.message || "Gagal memuat data Instagram.");
+    } finally {
+      setLoading(false);
     }
   }, [accountId]);
 
@@ -57,82 +82,78 @@ export default function InstagramDashboard({ automation }) {
     return () => clearTimeout(timer);
   }, [refresh]);
 
-  async function run(action, message) {
+  async function run(action, message, { refreshAfter = true } = {}) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const result = await action();
-      if (message) setNotice(message(result));
-      await refresh();
+      if (message) {
+        const text = typeof message === "function" ? message(result) : message;
+        if (text) setNotice(text);
+      }
+      if (refreshAfter) await refresh();
+      return true;
     } catch (actionError) {
-      setError(actionError.message);
+      setError(actionError.message || "Operasi Instagram gagal.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function loadPreview(id = listingId) {
-    if (!id) return;
-    await run(
-      () => api.getInstagramPreview(id),
-      (result) => {
-        setPreview(result);
-        return "Preview diperbarui.";
-      },
+  async function handleAddAccount() {
+    const ok = await run(
+      () => api.createInstagramAccount({ name: newName.trim(), accountType: newType }),
+      "Akun ditambah.",
     );
+    if (ok) setNewName("");
   }
 
-  async function openThread(key) {
-    setThreadKey(key);
-    await run(
-      () => api.getInstagramMessages(key),
-      (result) => {
-        setMessages(result);
-        return "";
-      },
-    );
-  }
+  const shared = { busy, unavailable, run, styles };
 
   return (
     <section aria-labelledby="instagram-title" className={styles.page}>
       <header className={styles.heading}>
         <div>
-          <h2 id="instagram-title">
-            <InstagramIcon size={20} style={{ verticalAlign: "-4px", marginRight: 8 }} />
-            Ruang kerja Instagram
-          </h2>
-          <p>
-            Posting, jadwal, DM, dan insight lewat browser lokal. Akun personal dan business memakai
-            jalur yang sama.
-          </p>
+          <div className={styles.titleRow}>
+            <span className={styles.titleMark}>
+              <InstagramIcon size={16} />
+            </span>
+            <h2 id="instagram-title">Instagram</h2>
+          </div>
+          <p>Posting, jadwal, DM, dan metrik lokal.</p>
         </div>
+
         <div className={styles.tabs} role="group" aria-label="Bagian Instagram">
-          <button type="button" aria-pressed={tab === "publish"} onClick={() => setTab("publish")}>
-            Posting & jadwal
-          </button>
-          <button type="button" aria-pressed={tab === "dm"} onClick={() => setTab("dm")}>
-            DM
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === "analytics"}
-            onClick={() => setTab("analytics")}
-          >
-            Insight
-          </button>
+          {TABS.map(({ id, label, Icon }) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+              <Icon size={14} aria-hidden="true" /> {label}
+            </button>
+          ))}
         </div>
       </header>
 
       <div className={styles.accountBar}>
-        <strong>Akun Instagram</strong>
-        {accounts.map((account) => (
+        <strong>Akun</strong>
+        {data.accounts.length === 0 && !loading && (
+          <small className={styles.mutedInline}>Kosong</small>
+        )}
+        {data.accounts.map((account) => (
           <span
             key={account.id}
             className={styles.accountChip}
             data-linked={account.linked || undefined}
+            data-selected={account.id === accountId || undefined}
           >
-            {account.name}
+            <span className={styles.statusDot} data-linked={account.linked || undefined} />
+            <button
+              type="button"
+              className={styles.accountSelectBtn}
+              onClick={() => setAccountId(account.id)}
+            >
+              {account.name}
+            </button>
             <small>
               {account.linked ? `@${account.username || "terhubung"}` : account.account_type}
             </small>
@@ -140,33 +161,28 @@ export default function InstagramDashboard({ automation }) {
               type="button"
               disabled={busy || unavailable}
               onClick={() =>
-                run(
-                  () => api.loginInstagramAccount(account.id),
-                  () => "Browser login dibuka. Selesaikan login manual.",
-                )
+                run(() => api.loginInstagramAccount(account.id), "Browser login dibuka.")
               }
             >
-              Login
+              <LogIn size={12} aria-hidden="true" /> Login
             </button>
             <button
               type="button"
+              className={styles.dangerBtn}
               disabled={busy}
-              onClick={() =>
-                run(
-                  () => api.deleteInstagramAccount(account.id),
-                  () => "Akun dihapus.",
-                )
-              }
+              onClick={() => run(() => api.deleteInstagramAccount(account.id), "Akun dihapus.")}
             >
-              Hapus
+              <Trash2 size={12} aria-hidden="true" /> Hapus
             </button>
           </span>
         ))}
+
         <div className={styles.addAccount}>
           <input
             aria-label="Nama akun Instagram"
-            placeholder="Nama akun baru"
+            placeholder="Akun baru"
             value={newName}
+            maxLength={100}
             onChange={(event) => setNewName(event.target.value)}
           />
           <select
@@ -177,288 +193,59 @@ export default function InstagramDashboard({ automation }) {
             <option value="personal">Personal</option>
             <option value="business">Business</option>
           </select>
-          <button
-            type="button"
-            disabled={busy || !newName.trim()}
-            onClick={() =>
-              run(
-                () => api.createInstagramAccount({ name: newName.trim(), accountType: newType }),
-                () => "Akun ditambah. Login dulu sebelum posting.",
-              ).then(() => setNewName(""))
-            }
-          >
-            Tambah akun
+          <button type="button" disabled={busy || !newName.trim()} onClick={handleAddAccount}>
+            <Plus size={14} aria-hidden="true" /> Tambah
           </button>
         </div>
       </div>
 
-      {notice && <p className={styles.notice}>{notice}</p>}
+      {notice && (
+        <p className={styles.notice} role="status">
+          <CheckCircle2 size={15} aria-hidden="true" />
+          <span>{notice}</span>
+        </p>
+      )}
       {error && (
         <p role="alert" className={styles.errorLine}>
-          {error}
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
 
-      {tab === "publish" && (
-        <div className={styles.grid}>
-          <div className={styles.card}>
-            <h3>Posting listing</h3>
-            <label>
-              Akun
-              <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Listing
-              <select
-                value={listingId}
-                onChange={(event) => {
-                  setListingId(event.target.value);
-                  loadPreview(event.target.value);
-                }}
-              >
-                {listings.map((listing) => (
-                  <option key={listing.id} value={listing.id}>
-                    {listing.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" disabled={busy || !listingId} onClick={() => loadPreview()}>
-              Muat preview
-            </button>
-            {preview && (
-              <pre className={styles.preview}>
-                {preview.caption}
-                {"\n\nGambar: "}
-                {preview.imagePath || "(tidak ada)"}
-              </pre>
-            )}
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={busy || unavailable || !accountId || !listingId || !preview?.fingerprint}
-              onClick={() =>
-                run(
-                  () =>
-                    api.runInstagram({
-                      accountId,
-                      listingIds: [Number(listingId)],
-                    }),
-                  () => "Posting Instagram dimulai.",
-                )
-              }
-            >
-              Posting sekarang
-            </button>
-            <div className={styles.scheduleRow}>
-              <input
-                aria-label="Waktu jadwal"
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(event) => setScheduledAt(event.target.value)}
-              />
-              <button
-                type="button"
-                disabled={busy || !scheduledAt || !preview?.fingerprint}
-                onClick={() =>
-                  run(
-                    () =>
-                      api.createInstagramSchedule({
-                        accountId,
-                        listingId: Number(listingId),
-                        scheduledAt,
-                        previewHash: preview.fingerprint,
-                      }),
-                    () => "Jadwal dibuat.",
-                  )
-                }
-              >
-                Jadwalkan
-              </button>
-            </div>
-          </div>
-          <div className={styles.card}>
-            <h3>Riwayat & jadwal</h3>
-            <ul className={styles.list}>
-              {posts.slice(0, 15).map((post) => (
-                <li key={post.id}>
-                  <span>{post.status}</span> listing {post.listing_id}
-                  {post.post_url && (
-                    <a href={post.post_url} target="_blank" rel="noreferrer">
-                      buka
-                    </a>
-                  )}
-                </li>
-              ))}
-              {!posts.length && <li>Belum ada postingan.</li>}
-            </ul>
-            <ul className={styles.list}>
-              {schedules.map((schedule) => (
-                <li key={schedule.id}>
-                  <span>{schedule.status}</span> {schedule.scheduled_at} · listing{" "}
-                  {schedule.listing_id}
-                  {schedule.status === "scheduled" && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        run(
-                          () => api.cancelInstagramSchedule(schedule.id),
-                          () => "Jadwal dibatalkan.",
-                        )
-                      }
-                    >
-                      Batal
-                    </button>
-                  )}
-                </li>
-              ))}
-              {!schedules.length && <li>Belum ada jadwal.</li>}
-            </ul>
+      {loading && (
+        <div className={styles.card} aria-busy="true" aria-label="Memuat Instagram">
+          <div className={styles.skeletonList}>
+            <div className={styles.skeletonBar} />
+            <div className={styles.skeletonBar} />
+            <div className={styles.skeletonBar} />
           </div>
         </div>
       )}
 
-      {tab === "dm" && (
-        <div className={styles.grid}>
-          <div className={styles.card}>
-            <h3>Thread</h3>
-            <button
-              type="button"
-              disabled={busy || unavailable}
-              onClick={() =>
-                run(
-                  () => api.syncInstagramThreads(),
-                  (result) => `Sinkron: ${result.threads} thread, ${result.messages} pesan.`,
-                )
-              }
-            >
-              Sinkron DM
-            </button>
-            <button
-              type="button"
-              disabled={busy || unavailable}
-              onClick={() =>
-                run(
-                  () => api.runInstagramFollowup(),
-                  (result) => `Follow-up ditangani: ${result.handled}.`,
-                )
-              }
-            >
-              Jalankan follow-up
-            </button>
-            <ul className={styles.list}>
-              {threads.map((thread) => (
-                <li key={thread.key}>
-                  <button type="button" onClick={() => openThread(thread.key)}>
-                    {thread.buyer}
-                  </button>
-                  <small>{thread.last_message}</small>
-                </li>
-              ))}
-              {!threads.length && <li>Belum ada thread tersimpan.</li>}
-            </ul>
-          </div>
-          <div className={styles.card}>
-            <h3>Percakapan</h3>
-            <div className={styles.messages}>
-              {messages.map((message) => (
-                <p key={message.id} data-side={message.sender === "bot" ? "out" : "in"}>
-                  <strong>{message.sender}</strong>: {message.text}
-                </p>
-              ))}
-              {!messages.length && <p>Pilih thread untuk membaca pesan.</p>}
-            </div>
-            <textarea
-              aria-label="Pesan DM"
-              value={dmText}
-              onChange={(event) => setDmText(event.target.value)}
-              rows={3}
-            />
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={busy || unavailable || !threadKey || !dmText.trim()}
-              onClick={() =>
-                run(
-                  () =>
-                    api.sendInstagramMessage({
-                      accountId,
-                      threadUrl: threads.find((item) => item.key === threadKey)?.href,
-                      text: dmText.trim(),
-                    }),
-                  () => "Submit diamati; pengiriman belum terverifikasi.",
-                ).then(() => setDmText(""))
-              }
-            >
-              Kirim balasan
-            </button>
-          </div>
-        </div>
+      {!loading && tab === "publish" && (
+        <InstagramPublishPanel
+          accounts={data.accounts}
+          accountId={accountId}
+          onSelectAccount={setAccountId}
+          activeAccount={activeAccount}
+          listings={data.listings}
+          posts={data.posts}
+          schedules={data.schedules}
+          {...shared}
+        />
       )}
 
-      {tab === "analytics" && (
-        <div className={styles.card}>
-          <h3>Insight</h3>
-          <div className={styles.stats}>
-            <div>
-              <strong>{analytics.totals.likes}</strong>
-              <span>Like</span>
-            </div>
-            <div>
-              <strong>{analytics.totals.comments}</strong>
-              <span>Komentar</span>
-            </div>
-            <div>
-              <strong>{posts.length}</strong>
-              <span>Postingan</span>
-            </div>
-            <div>
-              <strong>{threads.length}</strong>
-              <span>Thread DM</span>
-            </div>
-          </div>
-          <ul className={styles.list}>
-            {posts
-              .filter((post) => post.post_url)
-              .slice(0, 10)
-              .map((post) => (
-                <li key={post.id}>
-                  <a href={post.post_url} target="_blank" rel="noreferrer">
-                    listing {post.listing_id}
-                  </a>
-                  <button
-                    type="button"
-                    disabled={busy || unavailable}
-                    onClick={() =>
-                      run(
-                        () =>
-                          api.captureInstagramMetrics({
-                            accountId: post.account_id,
-                            postId: post.id,
-                          }),
-                        (result) =>
-                          `Insight tersimpan: ${result.metrics.likes} like, ${result.metrics.comments} komentar.`,
-                      )
-                    }
-                  >
-                    Ambil insight
-                  </button>
-                </li>
-              ))}
-            {!posts.some((post) => post.post_url) && <li>Belum ada postingan dengan permalink.</li>}
-          </ul>
-          <p className={styles.muted}>
-            Insight dibaca dari tampilan browser. Untuk akun business, angka publik mungkin berbeda
-            dari Meta Insights.
-          </p>
-        </div>
+      {!loading && tab === "dm" && (
+        <InstagramDmPanel accountId={accountId} threads={data.threads} {...shared} />
+      )}
+
+      {!loading && tab === "analytics" && (
+        <InstagramAnalyticsPanel
+          analytics={data.analytics}
+          posts={data.posts}
+          threads={data.threads}
+          {...shared}
+        />
       )}
     </section>
   );

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { api } from "../services/api";
-import { FacebookIcon, InstagramIcon, ThreadsIcon } from "./ui/BrandIcons";
+import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "./ui/BrandIcons";
 
 export default function Sidebar({ activeTab, setActiveTab }) {
   const [unreadCount, setUnreadCount] = useState(0);
@@ -30,7 +30,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
   }, [activeTab]);
 
   const steps = [
-    { id: "accounts", label: "Akun", icon: Users, hint: "Facebook, Threads & Instagram" },
+    { id: "accounts", label: "Akun", icon: Users, hint: "Facebook, Threads, Instagram & X" },
     { id: "workspace", label: "Produk", icon: Layers, hint: "Kelola dagangan" },
     { id: "analytics", label: "Hasil", icon: BarChart3, hint: "Lihat laku" },
   ];
@@ -103,12 +103,13 @@ export default function Sidebar({ activeTab, setActiveTab }) {
         <div
           className="platform-badges"
           role="img"
-          aria-label="Platform: Facebook, Threads, Instagram"
-          title="Facebook, Threads & Instagram"
+          aria-label="Platform: Facebook, Threads, Instagram, X"
+          title="Facebook, Threads, Instagram & X"
         >
           <FacebookIcon size={16} />
           <ThreadsIcon size={16} />
           <InstagramIcon size={16} />
+          <XIcon size={16} />
         </div>
         <button
           type="button"

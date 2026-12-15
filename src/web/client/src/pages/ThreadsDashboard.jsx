@@ -17,6 +17,7 @@ const modeLabels = {
   threads: "Threads",
   dm: "DM Threads",
   instagram: "Instagram",
+  x: "X",
   chat: "chat",
   agent: "agent Facebook",
   scraper: "scraper",
@@ -43,7 +44,7 @@ export default function ThreadsDashboard({ automation, onManageAccounts, onManag
             <ThreadsIcon size={20} style={{ verticalAlign: "-4px", marginRight: 8 }} />
             Ruang kerja Threads
           </h2>
-          <p>Siapkan tujuan, pantau langkah agent, dan periksa bukti hasilnya di satu tempat.</p>
+          <p>Agent, riwayat, DM &amp; baca feed Threads.</p>
         </div>
         <div className={styles.quickLinks}>
           {onManageAccounts && (
@@ -61,21 +62,28 @@ export default function ThreadsDashboard({ automation, onManageAccounts, onManag
       </header>
       <div className={styles.pathGuide} aria-label="Jalur publish Threads">
         <div className={styles.pathCard}>
-          <span className={styles.pathTag}>Dipakai dashboard ini</span>
-          <strong>Browser lokal · Playwright</strong>
-          <p>
-            Login akun, agent, baca feed, dan “Post ke Threads” lewat Chrome di komputer ini. PC
-            harus menyala dan profil browser tersedia.
-          </p>
+          <div className={styles.pathCardHead}>
+            <strong>Playwright · Browser lokal</strong>
+            <span className={styles.pathTag}>Aktif di dashboard</span>
+          </div>
+          <div className={styles.specPills}>
+            <span>Login &amp; agent</span>
+            <span>Baca feed</span>
+            <span>Post lokal</span>
+            <span>PC menyala</span>
+          </div>
         </div>
         <div className={styles.pathCard}>
-          <span className={styles.pathTag}>Terpisah · API resmi</span>
-          <strong>Cloudflare Worker</strong>
-          <p>
-            Antrean posting lewat <code>scripts/push-threads.js</code>. Token OAuth di D1, cron tiap
-            15 menit, batas 250 post/24 jam. Diatur dari <code>.env</code> dan{" "}
-            <code>wrangler secret put</code>, bukan dari dashboard.
-          </p>
+          <div className={styles.pathCardHead}>
+            <strong>Cloudflare Worker · API resmi</strong>
+            <span className={styles.pathTag}>Terpisah · CLI</span>
+          </div>
+          <div className={styles.specPills}>
+            <code>scripts/push-threads.js</code>
+            <span>OAuth D1</span>
+            <span>Cron 15m</span>
+            <span>250 post/24j</span>
+          </div>
         </div>
       </div>
       <div

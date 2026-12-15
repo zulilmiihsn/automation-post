@@ -17,36 +17,35 @@ import { api } from "./services/api";
 const TAB_INFO = {
   accounts: {
     title: "Langkah 1 — Akun",
-    subtitle: "Hubungkan Facebook dulu. Tanpa ini bot tidak bisa jalan.",
+    subtitle: "Facebook, Threads, Instagram, X",
   },
   workspace: {
     title: "Langkah 2 — Produk",
-    subtitle: "Tambah dagangan, atur foto, lalu tekan satu tombol untuk jualan.",
+    subtitle: "Katalog produk & posting",
   },
   workspaces: {
     title: "Atur Workspace",
-    subtitle: "Satu workspace = satu tim akun + satu katalog produk.",
+    subtitle: "Grup akun & katalog produk",
   },
   analytics: {
     title: "Langkah 3 — Hasil",
-    subtitle: "Lihat apa yang laku dan apa yang gagal.",
+    subtitle: "Statistik & laporan harian",
   },
   agent: {
     title: "AI Agent",
-    subtitle:
-      "Ruang kerja Facebook, Threads, Instagram, dan X dengan akun, kontrol, dan hasil terpisah.",
+    subtitle: "Ruang kerja Threads, Instagram, X & Facebook",
   },
   chat: {
     title: "Balas Chat",
-    subtitle: "Balas inbox pembeli otomatis (lanjutan).",
+    subtitle: "Balas inbox otomatis",
   },
   settings: {
     title: "Pengaturan",
-    subtitle: "Tampilan, batas harian, AI, dan jadwal otomatis.",
+    subtitle: "Tampilan, batas harian, AI & jadwal",
   },
   notifications: {
     title: "Notifikasi",
-    subtitle: "Kabar dari sistem dan bot.",
+    subtitle: "Notifikasi sistem & bot",
   },
 };
 

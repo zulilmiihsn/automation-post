@@ -13,6 +13,7 @@
     "lint:client": "pnpm --dir src/web/client lint",
     "build:client": "pnpm --dir src/web/client build",
     "typecheck": "tsc --noEmit",
+    "verify:fast": "pnpm run lint && pnpm run lint:client && pnpm run typecheck",
     "check": "pnpm run format:check && pnpm run lint && pnpm run lint:client && pnpm run typecheck && pnpm run test:worker && pnpm exec jest --runInBand --forceExit",
     "test:viral": "jest tests/viralShareUi.test.js tests/viralShareProgress.test.js tests/viralMasterProof.test.js tests/feedPermalinkProof.test.js tests/feedPublishSafety.test.js tests/feedPasteSafety.test.js tests/facebookPostUrl.test.js tests/orchestrator.test.js tests/database.test.js --runInBand",
     "wizard": "node scripts/wizard.js",
@@ -24,7 +25,11 @@
     "threads:login": "node scripts/threads.js --login",
     "threads:post": "node scripts/threads.js",
     "instagram:login": "node scripts/instagram.js --login",
-    "instagram:post": "node scripts/instagram.js"
+    "instagram:post": "node scripts/instagram.js",
+    "x:login": "node scripts/x.js --login",
+    "x:post": "node scripts/x.js",
+    "launch": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/launch.ps1",
+    "launch:shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/launch.ps1 -InstallShortcut"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,421 @@
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, ExternalLink, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { api } from "../../services/api";
+import { InstagramIcon, XIcon } from "../ui/BrandIcons";
+import { useAutomationStatus } from "../../hooks/useAutomationStatus";
+import { useToast } from "../ToastContext";
+import { useConfirm } from "../ConfirmContext";
+import styles from "./ChannelAccountsSection.module.css";
+
+function ChannelCard({
+  channelKey,
+  label,
+  Icon,
+  accounts,
+  loading,
+  error,
+  showAccountType,
+  automationBusy,
+  loginKey,
+  onReload,
+  onCreate,
+  onLogin,
+  onDelete,
+}) {
+  const [name, setName] = useState("");
+  const [accountType, setAccountType] = useState("personal");
+  const [saving, setSaving] = useState(false);
+
+  const linkedCount = accounts.filter((acc) => acc.linked).length;
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed || saving) return;
+    setSaving(true);
+    const ok = await onCreate(showAccountType ? { name: trimmed, accountType } : { name: trimmed });
+    setSaving(false);
+    if (ok) setName("");
+  };
+
+  return (
+    <section
+      className={styles.channelCard}
+      aria-labelledby={`channel-accounts-${channelKey}`}
+      aria-busy={loading}
+    >
+      <header className={styles.channelHeader}>
+        <div className={styles.channelHeading}>
+          <span className={styles.channelMark} aria-hidden="true">
+            <Icon size={17} />
+          </span>
+          <h2 id={`channel-accounts-${channelKey}`} className={styles.channelTitle}>
+            {label}
+          </h2>
+        </div>
+        <div className={styles.headerMeta}>
+          {automationBusy && (
+            <span className={styles.busyBadge} title="Antrean otomasi sedang dipakai">
+              Sibuk
+            </span>
+          )}
+          <span className={styles.countPill}>
+            {loading ? "..." : `${linkedCount}/${accounts.length} terhubung`}
+          </span>
+        </div>
+      </header>
+
+      <form className={styles.addForm} onSubmit={handleSubmit}>
+        <input
+          className={styles.input}
+          aria-label={`Nama akun ${label}`}
+          placeholder={`Nama akun ${label}`}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          disabled={saving}
+        />
+        {showAccountType && (
+          <select
+            className={styles.select}
+            aria-label="Tipe akun Instagram"
+            value={accountType}
+            onChange={(event) => setAccountType(event.target.value)}
+            disabled={saving}
+          >
+            <option value="personal">Personal</option>
+            <option value="business">Business</option>
+          </select>
+        )}
+        <button
+          type="submit"
+          className={`btn btn-primary ${styles.addButton}`}
+          disabled={saving || !name.trim()}
+        >
+          {saving ? (
+            <Loader2 size={14} className={styles.spin} aria-hidden="true" />
+          ) : (
+            <Plus size={14} aria-hidden="true" />
+          )}
+          <span>Tambah</span>
+        </button>
+      </form>
+
+      <div className={styles.listBody}>
+        {error && accounts.length === 0 ? (
+          <div className={styles.errorBox} role="alert">
+            <span>{error}</span>
+            <button
+              type="button"
+              className={`btn btn-outline ${styles.actionBtn}`}
+              onClick={onReload}
+            >
+              <RefreshCw size={13} aria-hidden="true" /> Coba lagi
+            </button>
+          </div>
+        ) : loading ? (
+          <>
+            <div className={styles.skeletonRow} />
+            <div className={styles.skeletonRow} />
+          </>
+        ) : accounts.length === 0 ? (
+          <div className={styles.emptyState}>
+            <Icon size={15} />
+            <span>Belum ada akun {label}</span>
+          </div>
+        ) : (
+          accounts.map((acc) => {
+            const key = `${channelKey}:${acc.id}`;
+            const isLoggingIn = loginKey === key;
+            const hasError = Boolean(acc.last_error);
+            const dotClass = isLoggingIn
+              ? styles.dotPending
+              : hasError
+                ? styles.dotError
+                : acc.linked
+                  ? styles.dotLinked
+                  : "";
+            const statusClass = isLoggingIn
+              ? styles.statusPending
+              : hasError
+                ? styles.statusError
+                : acc.linked
+                  ? styles.statusLinked
+                  : "";
+            const statusLabel = isLoggingIn
+              ? "Login..."
+              : hasError
+                ? "Gagal"
+                : acc.linked
+                  ? "Terhubung"
+                  : "Belum login";
+            const handleText = acc.username
+              ? `@${acc.username}`
+              : acc.linked
+                ? "Sesi aktif"
+                : "Belum login";
+
+            return (
+              <article
+                key={acc.id}
+                className={`${styles.accountRow} ${isLoggingIn ? styles.accountRowPending : ""}`}
+              >
+                <div className={styles.rowMain}>
+                  <div className={styles.identity}>
+                    <span className={`${styles.statusDot} ${dotClass}`} aria-hidden="true" />
+                    <div className={styles.identityText}>
+                      <div className={styles.nameLine}>
+                        <h3 className={styles.accountName} title={acc.name}>
+                          {acc.name}
+                        </h3>
+                        <span className={`${styles.statusPill} ${statusClass}`}>{statusLabel}</span>
+                      </div>
+                      <div className={styles.metaLine}>
+                        <span className={styles.handle}>{handleText}</span>
+                        {showAccountType && acc.account_type ? (
+                          <span className={styles.typeTag}>{acc.account_type}</span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={`btn ${acc.linked ? "btn-outline" : "btn-primary"} ${styles.actionBtn}`}
+                      onClick={() => onLogin(acc.id)}
+                      disabled={automationBusy || Boolean(loginKey)}
+                      title={
+                        automationBusy
+                          ? "Antrean otomasi sedang dipakai"
+                          : `Login ${label} (${acc.name})`
+                      }
+                    >
+                      {isLoggingIn ? (
+                        <Loader2 size={13} className={styles.spin} aria-hidden="true" />
+                      ) : (
+                        <ExternalLink size={13} aria-hidden="true" />
+                      )}
+                      <span>Login</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.deleteBtn}
+                      onClick={() => onDelete(acc)}
+                      disabled={Boolean(loginKey)}
+                      aria-label={`Hapus akun ${label} ${acc.name}`}
+                      title="Hapus akun"
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                </div>
+
+                {hasError && !isLoggingIn ? (
+                  <div className={styles.errorLine} role="alert">
+                    <AlertCircle size={12} aria-hidden="true" />
+                    <span>{acc.last_error}</span>
+                  </div>
+                ) : null}
+              </article>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default function ChannelAccountsSection() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const automation = useAutomationStatus();
+  const automationBusy = !automation.ready || Boolean(automation.status?.isAnyRunning);
+
+  const [igAccounts, setIgAccounts] = useState([]);
+  const [igLoading, setIgLoading] = useState(true);
+  const [igError, setIgError] = useState("");
+
+  const [xAccounts, setXAccounts] = useState([]);
+  const [xLoading, setXLoading] = useState(true);
+  const [xError, setXError] = useState("");
+
+  const [loginKey, setLoginKey] = useState(null);
+
+  const loadAll = useCallback(async ({ initial = false } = {}) => {
+    const [igRes, xRes] = await Promise.allSettled([
+      api.getInstagramAccounts(),
+      api.getXAccounts(),
+    ]);
+
+    if (igRes.status === "fulfilled") {
+      const list = Array.isArray(igRes.value) ? igRes.value : [];
+      setIgAccounts(list);
+      setIgError("");
+      setLoginKey((current) =>
+        current &&
+        current.startsWith("instagram:") &&
+        list.some(
+          (acc) => `instagram:${acc.id}` === current && (acc.linked || Boolean(acc.last_error)),
+        )
+          ? null
+          : current,
+      );
+    } else {
+      setIgError(igRes.reason?.message || "Gagal memuat akun Instagram");
+    }
+    if (initial) setIgLoading(false);
+
+    if (xRes.status === "fulfilled") {
+      const list = Array.isArray(xRes.value) ? xRes.value : [];
+      setXAccounts(list);
+      setXError("");
+      setLoginKey((current) =>
+        current &&
+        current.startsWith("x:") &&
+        list.some((acc) => `x:${acc.id}` === current && (acc.linked || Boolean(acc.last_error)))
+          ? null
+          : current,
+      );
+    } else {
+      setXError(xRes.reason?.message || "Gagal memuat akun X");
+    }
+    if (initial) setXLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const initTimer = setTimeout(() => {
+      loadAll({ initial: true });
+    }, 0);
+    const pollTimer = setInterval(() => {
+      loadAll();
+    }, 5000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(pollTimer);
+    };
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!loginKey) return undefined;
+    const timeout = setTimeout(() => setLoginKey(null), 5 * 60 * 1000);
+    return () => clearTimeout(timeout);
+  }, [loginKey]);
+
+  const handleCreateIg = async (payload) => {
+    try {
+      const created = await api.createInstagramAccount(payload);
+      await loadAll();
+      toast.success(`Akun Instagram ${created?.name || payload.name} ditambahkan.`);
+      return true;
+    } catch (err) {
+      toast.error(err.message || "Gagal menambah akun Instagram");
+      return false;
+    }
+  };
+
+  const handleLoginIg = async (id) => {
+    if (automationBusy || loginKey) return;
+    setLoginKey(`instagram:${id}`);
+    try {
+      await api.loginInstagramAccount(id);
+      toast.success("Browser login Instagram dibuka.");
+      setTimeout(() => loadAll(), 3000);
+    } catch (err) {
+      setLoginKey(null);
+      toast.error(err.message || "Gagal membuka login Instagram");
+    }
+  };
+
+  const handleDeleteIg = async (acc) => {
+    if (loginKey) return;
+    const ok = await confirm(`Hapus akun Instagram "${acc.name}" beserta sesi browser?`);
+    if (!ok) return;
+    try {
+      await api.deleteInstagramAccount(acc.id);
+      await loadAll();
+      toast.success("Akun Instagram dihapus.");
+    } catch (err) {
+      toast.error(err.message || "Gagal menghapus akun Instagram");
+    }
+  };
+
+  const handleCreateX = async (payload) => {
+    try {
+      const created = await api.createXAccount(payload);
+      await loadAll();
+      toast.success(`Akun X ${created?.name || payload.name} ditambahkan.`);
+      return true;
+    } catch (err) {
+      toast.error(err.message || "Gagal menambah akun X");
+      return false;
+    }
+  };
+
+  const handleLoginX = async (id) => {
+    if (automationBusy || loginKey) return;
+    setLoginKey(`x:${id}`);
+    try {
+      await api.loginXAccount(id);
+      toast.success("Browser login X dibuka.");
+      setTimeout(() => loadAll(), 3000);
+    } catch (err) {
+      setLoginKey(null);
+      toast.error(err.message || "Gagal membuka login X");
+    }
+  };
+
+  const handleDeleteX = async (acc) => {
+    if (loginKey) return;
+    const ok = await confirm(`Hapus akun X "${acc.name}" beserta sesi browser?`);
+    if (!ok) return;
+    try {
+      await api.deleteXAccount(acc.id);
+      await loadAll();
+      toast.success("Akun X dihapus.");
+    } catch (err) {
+      toast.error(err.message || "Gagal menghapus akun X");
+    }
+  };
+
+  return (
+    <div className={styles.hubGrid} aria-label="Akun Instagram dan X">
+      <ChannelCard
+        channelKey="instagram"
+        label="Instagram"
+        Icon={InstagramIcon}
+        accounts={igAccounts}
+        loading={igLoading}
+        error={igError}
+        showAccountType
+        automationBusy={automationBusy}
+        loginKey={loginKey}
+        onReload={() => {
+          setIgLoading(true);
+          loadAll({ initial: true });
+        }}
+        onCreate={handleCreateIg}
+        onLogin={handleLoginIg}
+        onDelete={handleDeleteIg}
+      />
+      <ChannelCard
+        channelKey="x"
+        label="X"
+        Icon={XIcon}
+        accounts={xAccounts}
+        loading={xLoading}
+        error={xError}
+        showAccountType={false}
+        automationBusy={automationBusy}
+        loginKey={loginKey}
+        onReload={() => {
+          setXLoading(true);
+          loadAll({ initial: true });
+        }}
+        onCreate={handleCreateX}
+        onLogin={handleLoginX}
+        onDelete={handleDeleteX}
+      />
+    </div>
+  );
+}

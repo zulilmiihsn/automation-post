@@ -55,6 +55,10 @@ export default function Workspace({
     agent: false,
     sundul: false,
     threads: false,
+    instagram: false,
+    x: false,
+    scraper: false,
+    any: false,
   });
 
   const toast = useToast();
@@ -148,8 +152,12 @@ export default function Workspace({
             comment: Boolean(status.isRunningComment),
             sundul: Boolean(status.isRunningSundul),
             threads: Boolean(status.isRunningThreads),
+            instagram: Boolean(status.isRunningInstagram),
+            x: Boolean(status.isRunningX),
             chat: Boolean(status.isRunningChat),
             agent: Boolean(status.isRunningAgent),
+            scraper: Boolean(status.isRunningScraper),
+            any: Boolean(status.isAnyRunning),
           });
         }
       } catch {
@@ -265,9 +273,13 @@ export default function Workspace({
         viral: false,
         sundul: false,
         threads: false,
+        instagram: false,
+        x: false,
         comment: false,
         chat: false,
         agent: false,
+        scraper: false,
+        any: false,
       });
     } catch (err) {
       toast.error(`Gagal menghentikan: ${err.message}`);
@@ -367,11 +379,18 @@ export default function Workspace({
     botState.viral && "Viral",
     botState.sundul && "Sundul",
     botState.threads && "Threads",
+    botState.instagram && "Instagram",
+    botState.x && "X",
     botState.comment && "Komentar",
     botState.chat && "Chat",
     botState.agent && "Agent",
+    botState.scraper && "Scraper",
   ].filter(Boolean);
-  const isAnyBotRunning = runningModes.length > 0;
+  if (botState.any && runningModes.length === 0) {
+    runningModes.push("Otomasi");
+  }
+  const isAnyBotRunning =
+    botState.any || botState.instagram || botState.x || botState.scraper || runningModes.length > 0;
 
   if (editingItem) {
     return (
