@@ -247,7 +247,7 @@ export default function AnalyticsReports({
                     Post Feed: <strong>{r.actual_feed_posts || 0}</strong>
                   </span>
                   <span>
-                    Sebar grup: <strong>{r.actual_shares || 0}</strong>
+                    Share grup: <strong>{r.actual_shares || 0}</strong>
                   </span>
                   <span>
                     Berhasil masuk: <strong>{total}</strong>

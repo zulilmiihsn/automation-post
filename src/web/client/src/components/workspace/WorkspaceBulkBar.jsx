@@ -49,7 +49,7 @@ export default function WorkspaceBulkBar({
         <div className={listStyles.controlGroup}>
           <div className={listStyles.controlIndicator}>
             <span className={listStyles.controlCircle} />
-            <span className={listStyles.controlLabel}>SEBAR GRUP</span>
+            <span className={listStyles.controlLabel}>SHARE GRUP</span>
           </div>
           <div className={listStyles.toggleContainer}>
             <button

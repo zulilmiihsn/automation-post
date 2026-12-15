@@ -55,9 +55,9 @@ export default function WorkspaceCommandBar({
           <span className={styles.readinessDivider} aria-hidden="true">
             |
           </span>
-          <div className={styles.readinessItem} title="Produk siap sebar ke grup Facebook">
+          <div className={styles.readinessItem} title="Produk siap share ke grup Facebook">
             <strong className={styles.readinessVal}>{activeViralListingsCount}</strong>
-            <span className={styles.readinessLabel}>Sebar Grup</span>
+            <span className={styles.readinessLabel}>Share Grup</span>
           </div>
           <span className={styles.readinessDivider} aria-hidden="true">
             |
@@ -105,7 +105,7 @@ export default function WorkspaceCommandBar({
                   onClick={onToggleRunMenu}
                   disabled={isAnyBotRunning}
                   aria-expanded={showRunMenu}
-                  title="Aksi Facebook lainnya: Sundul, Sebar ke Grup, Komentar"
+                  title="Aksi Facebook lainnya: Sundul, Share ke Grup, Komentar"
                 >
                   <span>Lainnya</span>
                   <ChevronDown size={14} aria-hidden="true" />
@@ -132,8 +132,8 @@ export default function WorkspaceCommandBar({
                     >
                       <Flame size={14} className={styles.menuIconWarning} aria-hidden="true" />
                       <span>
-                        <span className={styles.menuItemTitle}>Sebar ke Grup</span>
-                        <span className={styles.menuItemDesc}>Bagikan iklan ke banyak grup FB</span>
+                        <span className={styles.menuItemTitle}>Share ke Grup</span>
+                        <span className={styles.menuItemDesc}>Share iklan ke banyak grup FB</span>
                       </span>
                     </button>
                     <button

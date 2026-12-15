@@ -7,7 +7,7 @@ const GLOBAL_REFRESH_TABS = new Set(["workspace", "accounts", "analytics", "work
 const MODE_LABELS = {
   all: "Semua",
   marketplace: "Marketplace",
-  viral: "Sebar Grup",
+  viral: "Share Grup",
   comment: "Komentar",
   sundul: "Sundul",
   threads: "Threads",

@@ -68,7 +68,7 @@ export default function AnalyticsOverview({
     { label: "Total Post", value: totals.posts, icon: Package, color: "#38bdf8" },
     { label: "Like", value: totals.likes, icon: Heart, color: "#f59e0b" },
     { label: "Komentar", value: totals.comments, icon: MessageCircle, color: "#34d399" },
-    { label: "Sebar Grup", value: totals.shares, icon: Share2, color: "#60a5fa" },
+    { label: "Share Grup", value: totals.shares, icon: Share2, color: "#60a5fa" },
     { label: "Balasan Chat", value: totals.chats, icon: TrendingUp, color: "#fbbf24" },
     {
       label: "Keberhasilan",

@@ -547,7 +547,7 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
                               }
                             >
                               <option value="marketplace">Post Marketplace</option>
-                              <option value="viral">Bagikan ke Grup</option>
+                              <option value="viral">Share ke Grup</option>
                               <option value="sundul">Sundul</option>
                             </select>
                           </label>
@@ -601,7 +601,7 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
                       const modeLabel =
                         {
                           marketplace: "Post Marketplace",
-                          viral: "Bagikan ke Grup",
+                          viral: "Share ke Grup",
                           sundul: "Sundul",
                           full: "Semua Aksi",
                         }[schedule.mode] || schedule.mode;

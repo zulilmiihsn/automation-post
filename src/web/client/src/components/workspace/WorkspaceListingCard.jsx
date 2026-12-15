@@ -37,9 +37,9 @@ function ListingToggle({ item, type }) {
       <span className={active ? styles.toggleDotActive : styles.toggleDot} aria-hidden="true" />
       <span
         className={active ? styles.toggleTextActive : styles.toggleText}
-        title={type === "mp" ? "Tampil di Marketplace Facebook" : "Sebar otomatis ke grup Facebook"}
+        title={type === "mp" ? "Tampil di Marketplace Facebook" : "Share otomatis ke grup Facebook"}
       >
-        {type === "mp" ? "MARKETPLACE" : "SEBAR GRUP"}
+        {type === "mp" ? "MARKETPLACE" : "SHARE GRUP"}
       </span>
       {status !== "idle" && <SaveStatus status={status} />}
     </button>
