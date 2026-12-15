@@ -18,6 +18,7 @@ import { useAutoSave } from "../hooks/useAutoSave";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
 import ChannelAccountsSection from "../components/accounts/ChannelAccountsSection";
+import Modal from "../components/ui/Modal";
 import styles from "./Accounts.module.css";
 
 const PLATFORM_TABS = [
@@ -572,7 +573,7 @@ export default function Accounts({
   const deleteAccount = async (id) => {
     if (
       !(await confirm(
-        "Hapus akun ini permanen? Login dan data browser ikut hilang. Tidak bisa urung.",
+        "Hapus akun ini permanen? Login dan data browser ikut hilang. Tidak bisa dibatalkan.",
       ))
     )
       return;
@@ -850,21 +851,64 @@ export default function Accounts({
                   </div>
                 ) : null}
                 <button
-                  className={`btn ${showThreadsForm ? "btn-outline" : "btn-primary"}`}
+                  className="btn btn-primary"
                   type="button"
                   onClick={() => {
-                    setShowThreadsForm((open) => !open);
                     setThreadsNameError("");
+                    setShowThreadsForm(true);
                   }}
                 >
-                  {showThreadsForm ? <X size={16} /> : <Plus size={16} />}
-                  {showThreadsForm ? "Batal" : "Tambah akun"}
+                  <Plus size={15} />
+                  Tambah akun
                 </button>
               </div>
             </header>
 
-            {showThreadsForm ? (
-              <form className={styles.addForm} onSubmit={handleCreateThreadsAccount}>
+            <Modal
+              open={showThreadsForm}
+              onClose={() => {
+                if (threadsSaving) return;
+                setShowThreadsForm(false);
+                setThreadsNameError("");
+              }}
+              dismissible={!threadsSaving}
+              size="sm"
+              title="Tambah Akun Threads"
+              description="Beri nama label akun, lalu lanjutkan login di browser."
+              footer={
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={threadsSaving}
+                    onClick={() => {
+                      setShowThreadsForm(false);
+                      setThreadsNameError("");
+                    }}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    className="btn btn-primary"
+                    type="submit"
+                    form="threads-add-account-form"
+                    disabled={threadsSaving || !threadsName.trim()}
+                  >
+                    {threadsSaving ? (
+                      <Loader2 size={15} className={styles.spin} />
+                    ) : (
+                      <Plus size={15} />
+                    )}
+                    {threadsSaving ? "Menyimpan..." : "Simpan Akun"}
+                  </button>
+                </>
+              }
+            >
+              <form
+                id="threads-add-account-form"
+                className={styles.modalForm}
+                onSubmit={handleCreateThreadsAccount}
+              >
                 <div className={styles.field}>
                   <label className={styles.fieldLabel} htmlFor="threads-account-name">
                     Nama akun
@@ -878,24 +922,15 @@ export default function Accounts({
                       if (threadsNameError) setThreadsNameError("");
                     }}
                     placeholder="Contoh: Threads toko utama"
+                    disabled={threadsSaving}
                     autoFocus
                   />
                   {threadsNameError ? (
                     <span className={styles.fieldError}>{threadsNameError}</span>
                   ) : null}
                 </div>
-                <div className={styles.formActions}>
-                  <button className="btn btn-primary" type="submit" disabled={threadsSaving}>
-                    {threadsSaving ? (
-                      <Loader2 size={15} className={styles.spin} />
-                    ) : (
-                      <Plus size={15} />
-                    )}
-                    {threadsSaving ? "Menyimpan..." : "Simpan akun"}
-                  </button>
-                </div>
               </form>
-            ) : null}
+            </Modal>
 
             {threadsLoadError && threadsAccounts.length === 0 ? (
               <div className={styles.errorState} role="alert">

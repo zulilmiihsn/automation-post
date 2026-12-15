@@ -18,8 +18,8 @@ export default function ScrapeModal({
       onClose={onClose}
       dismissible={!isScraping}
       size="md"
-      title="Scrape Postingan FB"
-      description="Ekstrak data dan gambar otomatis dari link."
+      title="Ambil Produk dari Facebook"
+      description="Ekstrak detail dan foto produk otomatis dari link postingan FB."
       footer={
         <>
           <button type="button" className="btn btn-outline" onClick={onClose} disabled={isScraping}>

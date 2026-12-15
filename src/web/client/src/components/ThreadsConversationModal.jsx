@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../services/api";
 import styles from "./ThreadsModal.module.css";
 
@@ -177,7 +178,7 @@ export default function ThreadsConversationModal({
       )
     : items;
   const known = new Set(visibleItems.map((item) => item.post_url));
-  return (
+  const modalNode = (
     <div className="modal-overlay" onClick={onClose}>
       <div
         className={`modal-content ${styles.modal}`}
@@ -362,4 +363,6 @@ export default function ThreadsConversationModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalNode, document.body) : modalNode;
 }

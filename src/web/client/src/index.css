@@ -11,27 +11,43 @@
   --primary: #ffffff;
   --primary-hover: #e5e5e5;
   --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.12);
+  --success-border: rgba(74, 222, 128, 0.32);
   --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.12);
+  --danger-border: rgba(239, 68, 68, 0.34);
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.12);
+  --warning-border: rgba(245, 158, 11, 0.34);
+  --info: #60a5fa;
+  --info-soft: rgba(96, 165, 250, 0.1);
+  --info-border: rgba(96, 165, 250, 0.3);
   --text: #fafafa;
   --text-muted: #a1a1aa;
   --border: #27272a;
   --border-light: #3f3f46;
+  --border-hover: #52525b;
   --sidebar-width: 228px;
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --shadow-sm: none;
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.62);
   --primary-contrast: #09090b;
   --info-strong: #bfdbfe;
   --success-contrast: #052e16;
   --scrim-contrast: #ffffff;
-  --scrim: rgba(0, 0, 0, 0.78);
-  --surface-tint: rgba(255, 255, 255, 0.02);
+  --scrim: rgba(0, 0, 0, 0.72);
+  --overlay-bg: rgba(5, 5, 8, 0.74);
+  --surface-tint: rgba(255, 255, 255, 0.025);
+  --surface-tint-soft: rgba(255, 255, 255, 0.018);
+  --surface-tint-strong: rgba(255, 255, 255, 0.075);
   --surface-hover-tint: rgba(255, 255, 255, 0.06);
   --border-tint: rgba(255, 255, 255, 0.1);
-  --floating-surface: rgba(12, 12, 16, 0.88);
+  --floating-surface: rgba(12, 12, 16, 0.9);
   --primary-soft: rgba(255, 255, 255, 0.1);
   --terminal-bg: #07070b;
   --terminal-text: #8a8a93;
@@ -50,18 +66,34 @@
   --primary: #1877f2;
   --primary-hover: #1666d1;
   --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.1);
+  --success-border: rgba(21, 128, 61, 0.28);
   --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.28);
+  --warning: #d97706;
+  --warning-soft: rgba(217, 119, 6, 0.1);
+  --warning-border: rgba(217, 119, 6, 0.28);
+  --info: #2563eb;
+  --info-soft: rgba(37, 99, 235, 0.08);
+  --info-border: rgba(37, 99, 235, 0.26);
   --text: #18181b;
   --text-muted: #52525b;
   --border: #d4d4d8;
   --border-light: #a1a1aa;
-  --shadow-sm: 0 12px 32px rgba(15, 23, 42, 0.1);
+  --border-hover: #71717a;
+  --shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 12px 30px rgba(15, 23, 42, 0.12);
+  --shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.18);
   --primary-contrast: #ffffff;
   --info-strong: #1d4ed8;
   --success-contrast: #ffffff;
   --scrim-contrast: #ffffff;
-  --scrim: rgba(15, 23, 42, 0.58);
+  --scrim: rgba(15, 23, 42, 0.5);
+  --overlay-bg: rgba(15, 23, 42, 0.48);
   --surface-tint: rgba(15, 23, 42, 0.025);
+  --surface-tint-soft: rgba(15, 23, 42, 0.02);
+  --surface-tint-strong: rgba(15, 23, 42, 0.075);
   --surface-hover-tint: rgba(15, 23, 42, 0.06);
   --border-tint: rgba(15, 23, 42, 0.12);
   --floating-surface: rgba(255, 255, 255, 0.96);
@@ -464,7 +496,10 @@ button.nav-item {
 }
 
 .top-bar {
-  min-height: 56px;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  min-height: 54px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -548,28 +583,14 @@ button.nav-item {
   transform: scale(0.98);
 }
 
-/* STICKY WORKSPACE BAR (halaman Produk) — full-bleed menutup padding container */
+/* STICKY WORKSPACE BAR (halaman Produk) */
 .workspace-sticky {
   position: sticky;
-  top: -20px;
-  z-index: 200;
+  top: 0;
+  z-index: 30;
   background: var(--bg);
-  margin: -18px -28px 0 -28px;
-  padding: 20px 28px 12px 28px;
-}
-@media (max-width: 1100px) {
-  .workspace-sticky {
-    top: -18px;
-    margin: -16px -20px 0 -20px;
-    padding: 18px 20px 12px 20px;
-  }
-}
-@media (max-width: 820px) {
-  .workspace-sticky {
-    top: -16px;
-    margin: -14px -16px 0 -16px;
-    padding: 16px 16px 12px 16px;
-  }
+  margin: 0 0 12px 0;
+  padding: 6px 0 8px 0;
 }
 
 /* ANALYTICS STATS — 6 kartu, selalu seimbang, tanpa yatim */
@@ -936,28 +957,26 @@ input[type="checkbox"].switch-sm:checked::after {
 /* Modals */
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--scrim);
+  inset: 0;
+  background: var(--overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
-  animation: modalFadeIn 0.3s var(--ease-out);
-  backdrop-filter: blur(4px);
+  padding: 20px;
+  z-index: 1200;
+  animation: modalFadeIn 0.2s var(--ease-out);
+  backdrop-filter: blur(8px);
 }
 
 .modal-content {
-  background: var(--bg);
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 32px;
-  width: 90%;
-  max-width: 440px;
-  animation: modalScaleIn 0.3s var(--ease-spring);
-  box-shadow: var(--shadow-sm);
+  border-radius: 18px;
+  padding: 28px;
+  width: 100%;
+  max-width: 460px;
+  animation: modalScaleIn 0.22s var(--ease-spring);
+  box-shadow: var(--shadow-lg);
 }
 
 @keyframes modalFadeIn {
@@ -981,8 +1000,8 @@ input[type="checkbox"].switch-sm:checked::after {
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;

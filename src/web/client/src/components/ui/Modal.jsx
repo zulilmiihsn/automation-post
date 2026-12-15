@@ -1,6 +1,10 @@
 import { useEffect, useId } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import styles from "./Modal.module.css";
+
+let openModalCount = 0;
+let savedBodyOverflow = "";
 
 export default function Modal({
   open,
@@ -9,6 +13,7 @@ export default function Modal({
   description,
   size = "md",
   dismissible = true,
+  bodyFlush = false,
   footer,
   children,
 }) {
@@ -16,7 +21,22 @@ export default function Modal({
   const descId = useId();
 
   useEffect(() => {
-    if (!open || !dismissible) return;
+    if (!open) return undefined;
+    if (openModalCount === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    openModalCount += 1;
+    return () => {
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = savedBodyOverflow;
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !dismissible) return undefined;
     const handleKeyDown = (event) => {
       if (event.key === "Escape") onClose?.();
     };
@@ -28,7 +48,7 @@ export default function Modal({
 
   const sizeClass = styles[size] || styles.md;
 
-  return (
+  const dialogNode = (
     <div
       className={styles.overlay}
       onClick={() => {
@@ -71,10 +91,12 @@ export default function Modal({
           </header>
         )}
 
-        <div className={styles.body}>{children}</div>
+        <div className={`${styles.body} ${bodyFlush ? styles.bodyFlush : ""}`}>{children}</div>
 
         {footer && <footer className={styles.footer}>{footer}</footer>}
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(dialogNode, document.body) : dialogNode;
 }

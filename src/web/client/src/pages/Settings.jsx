@@ -17,6 +17,7 @@ import TrashModal from "../components/TrashModal";
 import OrphanPanel from "../components/OrphanPanel";
 import { useConfirm } from "../components/ConfirmContext";
 import { useToast } from "../components/ToastContext";
+import Modal from "../components/ui/Modal";
 import styles from "./Settings.module.css";
 
 const WEEKDAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
@@ -260,20 +261,11 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
 
   return (
     <div className={styles.page}>
-      <header className={styles.intro}>
-        <div>
-          <div className={styles.eyebrow}>Kontrol aplikasi</div>
-          <h2 className={styles.title}>Pengaturan</h2>
-          <p className={styles.description}>
-            Atur perilaku bot, batas aktivitas, jadwal, dan perawatan data.
-          </p>
-        </div>
-        {saving && (
-          <span className={styles.saving}>
-            <Save size={14} /> Menyimpan perubahan
-          </span>
-        )}
-      </header>
+      {saving && (
+        <span className={styles.saving} role="status" aria-live="polite">
+          <Save size={14} /> Menyimpan perubahan
+        </span>
+      )}
 
       {loadError ? (
         <div className={styles.error} role="alert">
@@ -490,109 +482,102 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
                 </div>
               </header>
               <div className={styles.sectionContent}>
-                {showAddSchedule && (
-                  <div className={styles.modalOverlay} onClick={() => setShowAddSchedule(false)}>
-                    <div
-                      className={styles.modal}
-                      role="dialog"
-                      aria-modal="true"
-                      aria-labelledby="schedule-modal-title"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <h3
-                        id="schedule-modal-title"
-                        className={styles.panelTitle}
-                        style={{ fontSize: 16 }}
+                <Modal
+                  open={showAddSchedule}
+                  onClose={() => {
+                    if (!savingSchedule) setShowAddSchedule(false);
+                  }}
+                  dismissible={!savingSchedule}
+                  size="md"
+                  title="Jadwal Baru"
+                  description="Atur aksi, waktu, dan akun target."
+                  footer={
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() => setShowAddSchedule(false)}
+                        disabled={savingSchedule}
                       >
-                        Jadwal baru
-                      </h3>
-                      <p className={styles.panelDescription} style={{ marginBottom: 16 }}>
-                        Atur aksi, waktu, dan akun target.
-                      </p>
-                      <div className={styles.scheduleForm}>
-                        <label className={styles.formField}>
-                          <span className={styles.formLabel}>Nama jadwal</span>
-                          <input
-                            className={styles.control}
-                            placeholder="Contoh: Post motor pagi"
-                            value={newSchedule.name}
-                            onChange={(event) =>
-                              setNewSchedule((prev) => ({ ...prev, name: event.target.value }))
-                            }
-                          />
-                        </label>
-                        <label className={styles.formField}>
-                          <span className={styles.formLabel}>Waktu (format cron)</span>
-                          <input
-                            className={styles.control}
-                            placeholder="0 8 * * *"
-                            value={newSchedule.cronExpr}
-                            onChange={(event) =>
-                              setNewSchedule((prev) => ({ ...prev, cronExpr: event.target.value }))
-                            }
-                          />
-                          <span className={styles.settingHelp}>
-                            Urutan: menit · jam · tanggal · bulan · hari. Contoh `0 8 * * *` =
-                            setiap hari pukul 08.00 (WIB).
-                          </span>
-                        </label>
-                        <div className={styles.formGrid}>
-                          <label className={styles.formField}>
-                            <span className={styles.formLabel}>Aksi</span>
-                            <select
-                              className={styles.select}
-                              value={newSchedule.mode}
-                              onChange={(event) =>
-                                setNewSchedule((prev) => ({ ...prev, mode: event.target.value }))
-                              }
-                            >
-                              <option value="marketplace">Post Marketplace</option>
-                              <option value="viral">Share ke Grup</option>
-                              <option value="sundul">Sundul</option>
-                            </select>
-                          </label>
-                          <label className={styles.formField}>
-                            <span className={styles.formLabel}>Akun</span>
-                            <select
-                              className={styles.select}
-                              value={newSchedule.accountId}
-                              onChange={(event) =>
-                                setNewSchedule((prev) => ({
-                                  ...prev,
-                                  accountId: event.target.value,
-                                }))
-                              }
-                            >
-                              <option value="">Semua akun aktif</option>
-                              {accounts.map((account) => (
-                                <option key={account.id} value={account.id}>
-                                  {account.fbName || account.name || account.id}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-                      </div>
-                      <div className={styles.formActions}>
-                        <button
-                          className="btn btn-outline"
-                          onClick={() => setShowAddSchedule(false)}
-                          style={{ fontSize: 12 }}
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-success"
+                        onClick={addSchedule}
+                        disabled={savingSchedule}
+                      >
+                        <Save size={14} /> {savingSchedule ? "Menyimpan..." : "Simpan Jadwal"}
+                      </button>
+                    </>
+                  }
+                >
+                  <div className={styles.scheduleForm}>
+                    <label className={styles.formField}>
+                      <span className={styles.formLabel}>Nama jadwal</span>
+                      <input
+                        className={styles.control}
+                        placeholder="Contoh: Post motor pagi"
+                        value={newSchedule.name}
+                        onChange={(event) =>
+                          setNewSchedule((prev) => ({ ...prev, name: event.target.value }))
+                        }
+                        autoFocus
+                      />
+                    </label>
+                    <label className={styles.formField}>
+                      <span className={styles.formLabel}>Waktu (format cron)</span>
+                      <input
+                        className={styles.control}
+                        placeholder="0 8 * * *"
+                        value={newSchedule.cronExpr}
+                        onChange={(event) =>
+                          setNewSchedule((prev) => ({ ...prev, cronExpr: event.target.value }))
+                        }
+                      />
+                      <span className={styles.settingHelp}>
+                        Urutan: menit · jam · tanggal · bulan · hari. Contoh `0 8 * * *` = setiap
+                        hari pukul 08.00 (WIB).
+                      </span>
+                    </label>
+                    <div className={styles.formGrid}>
+                      <label className={styles.formField}>
+                        <span className={styles.formLabel}>Aksi</span>
+                        <select
+                          className={styles.select}
+                          value={newSchedule.mode}
+                          onChange={(event) =>
+                            setNewSchedule((prev) => ({ ...prev, mode: event.target.value }))
+                          }
                         >
-                          Batal
-                        </button>
-                        <button
-                          className="btn btn-success"
-                          onClick={addSchedule}
-                          disabled={savingSchedule}
-                          style={{ fontSize: 12 }}
+                          <option value="marketplace">Post Marketplace</option>
+                          <option value="viral">Share ke Grup</option>
+                          <option value="sundul">Sundul</option>
+                        </select>
+                      </label>
+                      <label className={styles.formField}>
+                        <span className={styles.formLabel}>Akun</span>
+                        <select
+                          className={styles.select}
+                          value={newSchedule.accountId}
+                          onChange={(event) =>
+                            setNewSchedule((prev) => ({
+                              ...prev,
+                              accountId: event.target.value,
+                            }))
+                          }
                         >
-                          <Save size={14} /> {savingSchedule ? "Menyimpan..." : "Simpan Jadwal"}
-                        </button>
-                      </div>
+                          <option value="">Semua akun aktif</option>
+                          {accounts.map((account) => (
+                            <option key={account.id} value={account.id}>
+                              {account.fbName || account.name || account.id}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
                   </div>
-                )}
+                </Modal>
 
                 {schedules.length ? (
                   <div className={styles.scheduleList}>

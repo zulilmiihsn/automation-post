@@ -16,7 +16,7 @@ export default function CommentModal({
       open={show}
       onClose={onClose}
       size="md"
-      title="Comment Attack"
+      title="Komentar Otomatis"
       description="Masukkan link postingan FB yang ingin diberi komentar otomatis."
       footer={
         <>

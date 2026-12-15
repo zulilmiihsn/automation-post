@@ -13,6 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useImperativeHandle } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../services/api";
 import { useToast } from "./ToastContext";
 import { useConfirm } from "./ConfirmContext";
@@ -28,7 +29,7 @@ const LEVEL_OPTIONS = [
 const MODE_OPTIONS = [
   { value: "all", label: "Semua Mode" },
   { value: "marketplace", label: "Marketplace" },
-  { value: "viral", label: "Viral Share" },
+  { value: "viral", label: "Share Grup" },
   { value: "comment", label: "Komentar" },
   { value: "chat", label: "Chat" },
   { value: "agent", label: "AI Agent" },
@@ -229,8 +230,8 @@ export default function ConsoleModal({
     isRunningAgent ||
     isRunningScraper;
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
+  const consoleNode = (
+    <div className="modal-overlay" style={{ zIndex: 1250 }} onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -238,15 +239,15 @@ export default function ConsoleModal({
         className="modal-content"
         onClick={(e) => e.stopPropagation()}
         style={{
-          maxWidth: "900px",
-          width: "95%",
+          maxWidth: "920px",
+          width: "100%",
           padding: 0,
-          borderRadius: "16px",
+          borderRadius: "18px",
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
-          height: "min(700px, 85dvh)",
-          maxHeight: "85dvh",
+          height: "min(700px, 86dvh)",
+          maxHeight: "86dvh",
         }}
       >
         {/* Header */}
@@ -284,6 +285,7 @@ export default function ConsoleModal({
               }}
             >
               <button
+                type="button"
                 onClick={() => setShowHistory(false)}
                 style={{
                   padding: "5px 12px",
@@ -291,13 +293,14 @@ export default function ConsoleModal({
                   fontWeight: 600,
                   border: "none",
                   cursor: "pointer",
-                  background: !showHistory ? "var(--primary, #3b82f6)" : "transparent",
-                  color: !showHistory ? "#fff" : "var(--text-muted)",
+                  background: !showHistory ? "var(--primary)" : "transparent",
+                  color: !showHistory ? "var(--primary-contrast)" : "var(--text-muted)",
                 }}
               >
                 LANGSUNG
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setShowHistory(true);
                   loadHistoryLogs();
@@ -308,8 +311,8 @@ export default function ConsoleModal({
                   fontWeight: 600,
                   border: "none",
                   cursor: "pointer",
-                  background: showHistory ? "var(--primary, #3b82f6)" : "transparent",
-                  color: showHistory ? "#fff" : "var(--text-muted)",
+                  background: showHistory ? "var(--primary)" : "transparent",
+                  color: showHistory ? "var(--primary-contrast)" : "var(--text-muted)",
                 }}
               >
                 RIWAYAT
@@ -342,11 +345,19 @@ export default function ConsoleModal({
               <Trash size={12} />
             </button>
             <button
-              className="btn btn-primary"
-              style={{ padding: "5px", borderRadius: "50%" }}
+              type="button"
+              className="btn btn-outline"
+              style={{
+                width: "32px",
+                height: "32px",
+                padding: 0,
+                borderRadius: "999px",
+              }}
               onClick={onClose}
+              aria-label="Tutup konsol"
+              title="Tutup"
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           </div>
         </div>
@@ -685,4 +696,6 @@ export default function ConsoleModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(consoleNode, document.body) : consoleNode;
 }

@@ -1,4 +1,7 @@
 .hubShell {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -384,16 +387,9 @@
   white-space: nowrap;
 }
 
-.addForm {
+.modalForm {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 14px;
-  align-items: end;
-  margin: 16px 22px 0;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg);
 }
 
 .field {
@@ -714,8 +710,8 @@
 .emptyState {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding: 38px 20px 40px;
+  gap: 10px;
+  padding: 48px 24px;
   text-align: center;
 }
 
@@ -837,15 +833,6 @@
   .searchWrap {
     flex: 1 1 180px;
     width: auto;
-  }
-
-  .addForm {
-    grid-template-columns: 1fr;
-    margin: 14px 16px 0;
-  }
-
-  .formActions {
-    justify-content: flex-end;
   }
 
   .accountList,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../services/api";
 import ThreadsConversationModal from "./ThreadsConversationModal";
 import styles from "./ThreadsModal.module.css";
@@ -172,7 +173,7 @@ export default function ThreadsSearchModal({ onClose, busy, source = "search" })
         busy={busy}
       />
     );
-  return (
+  const modalNode = (
     <div className="modal-overlay" onClick={onClose}>
       <div
         className={`modal-content ${styles.modal}`}
@@ -446,4 +447,6 @@ export default function ThreadsSearchModal({ onClose, busy, source = "search" })
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalNode, document.body) : modalNode;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../services/api";
 import { useConfirm } from "./ConfirmContext";
 import ThreadsReplies from "./ThreadsReplies";
@@ -582,7 +583,7 @@ export default function ThreadsModal({
     );
   }
 
-  return (
+  const modalNode = (
     <div className="modal-overlay" onClick={onClose}>
       <div
         className={`modal-content ${styles.modal}`}
@@ -595,4 +596,6 @@ export default function ThreadsModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalNode, document.body) : modalNode;
 }

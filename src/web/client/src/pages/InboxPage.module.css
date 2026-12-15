@@ -289,9 +289,10 @@
 
 .emptyState {
   display: grid;
-  justify-items: start;
+  justify-items: center;
+  text-align: center;
   gap: 12px;
-  padding: 28px 24px;
+  padding: 48px 24px;
   border: 1px dashed var(--border-light);
   border-radius: var(--radius-md);
   background: var(--surface-tint);
@@ -325,6 +326,7 @@
 .emptyActions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 

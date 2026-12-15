@@ -33,7 +33,17 @@
 }
 
 .lg {
-  max-width: 760px;
+  max-width: 780px;
+}
+
+.xl {
+  max-width: 1080px;
+}
+
+.full {
+  max-width: 1320px;
+  height: min(90dvh, 880px);
+  max-height: 92dvh;
 }
 
 .header {
@@ -103,6 +113,13 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bodyFlush {
+  padding: 0;
+  overflow: hidden;
 }
 
 .footer {

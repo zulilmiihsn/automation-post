@@ -14,6 +14,7 @@ import { InstagramIcon, XIcon } from "../ui/BrandIcons";
 import { useAutomationStatus } from "../../hooks/useAutomationStatus";
 import { useToast } from "../ToastContext";
 import { useConfirm } from "../ConfirmContext";
+import Modal from "../ui/Modal";
 import styles from "./ChannelAccountsSection.module.css";
 
 function ChannelCard({
@@ -32,6 +33,7 @@ function ChannelCard({
   onLogin,
   onDelete,
 }) {
+  const [showAddModal, setShowAddModal] = useState(false);
   const [name, setName] = useState("");
   const [accountType, setAccountType] = useState("personal");
   const [saving, setSaving] = useState(false);
@@ -50,6 +52,13 @@ function ChannelCard({
       )
     : accounts;
 
+  const closeAddModal = () => {
+    if (saving) return;
+    setShowAddModal(false);
+    setName("");
+    setAccountType("personal");
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const trimmed = name.trim();
@@ -57,8 +66,14 @@ function ChannelCard({
     setSaving(true);
     const ok = await onCreate(showAccountType ? { name: trimmed, accountType } : { name: trimmed });
     setSaving(false);
-    if (ok) setName("");
+    if (ok) {
+      setName("");
+      setAccountType("personal");
+      setShowAddModal(false);
+    }
   };
+
+  const addFormId = `channel-add-form-${channelKey}`;
 
   return (
     <section
@@ -83,8 +98,8 @@ function ChannelCard({
             </span>
           )}
         </div>
-        {showSearch ? (
-          <div className={styles.headerMeta}>
+        <div className={styles.headerMeta}>
+          {showSearch ? (
             <div className={styles.searchWrap}>
               <Search size={13} className={styles.searchIcon} aria-hidden="true" />
               <input
@@ -106,44 +121,81 @@ function ChannelCard({
                 </button>
               ) : null}
             </div>
-          </div>
-        ) : null}
+          ) : null}
+          <button
+            type="button"
+            className={`btn btn-primary ${styles.addButton}`}
+            onClick={() => setShowAddModal(true)}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>Tambah akun</span>
+          </button>
+        </div>
       </header>
 
-      <form className={styles.addForm} onSubmit={handleSubmit}>
-        <input
-          className={styles.input}
-          aria-label={`Nama akun ${label}`}
-          placeholder={`Nama akun ${label}`}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          disabled={saving}
-        />
-        {showAccountType && (
-          <select
-            className={styles.select}
-            aria-label="Tipe akun Instagram"
-            value={accountType}
-            onChange={(event) => setAccountType(event.target.value)}
-            disabled={saving}
-          >
-            <option value="personal">Personal</option>
-            <option value="business">Business</option>
-          </select>
-        )}
-        <button
-          type="submit"
-          className={`btn btn-primary ${styles.addButton}`}
-          disabled={saving || !name.trim()}
-        >
-          {saving ? (
-            <Loader2 size={14} className={styles.spin} aria-hidden="true" />
-          ) : (
-            <Plus size={14} aria-hidden="true" />
+      <Modal
+        open={showAddModal}
+        onClose={closeAddModal}
+        dismissible={!saving}
+        size="sm"
+        title={`Tambah Akun ${label}`}
+        description={`Beri label akun ${label}, lalu lanjut login di browser.`}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={closeAddModal}
+              disabled={saving}
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form={addFormId}
+              className="btn btn-primary"
+              disabled={saving || !name.trim()}
+            >
+              {saving ? (
+                <Loader2 size={14} className={styles.spin} aria-hidden="true" />
+              ) : (
+                <Plus size={14} aria-hidden="true" />
+              )}
+              <span>{saving ? "Menyimpan..." : "Simpan Akun"}</span>
+            </button>
+          </>
+        }
+      >
+        <form id={addFormId} className={styles.modalForm} onSubmit={handleSubmit}>
+          <label className={styles.modalField}>
+            <span className={styles.modalLabel}>Nama akun</span>
+            <input
+              className={styles.input}
+              aria-label={`Nama akun ${label}`}
+              placeholder={`Contoh: ${label} toko utama`}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={saving}
+              autoFocus
+            />
+          </label>
+          {showAccountType && (
+            <label className={styles.modalField}>
+              <span className={styles.modalLabel}>Tipe akun</span>
+              <select
+                className={styles.select}
+                aria-label="Tipe akun Instagram"
+                value={accountType}
+                onChange={(event) => setAccountType(event.target.value)}
+                disabled={saving}
+              >
+                <option value="personal">Personal</option>
+                <option value="business">Business</option>
+              </select>
+            </label>
           )}
-          <span>Tambah</span>
-        </button>
-      </form>
+        </form>
+      </Modal>
 
       <div className={`${styles.listBody} ${singleMode ? styles.listBodyGrid : ""}`}>
         {error && accounts.length === 0 ? (
@@ -164,8 +216,13 @@ function ChannelCard({
           </>
         ) : accounts.length === 0 ? (
           <div className={`${styles.emptyState} ${styles.fullSpan}`}>
-            <Icon size={15} />
-            <span>Belum ada akun {label}</span>
+            <span className={styles.emptyIcon} aria-hidden="true">
+              <Icon size={20} />
+            </span>
+            <h3 className={styles.emptyTitle}>Belum ada akun {label}</h3>
+            <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+              <Plus size={15} aria-hidden="true" /> Tambah akun
+            </button>
           </div>
         ) : filteredAccounts.length === 0 ? (
           <div className={`${styles.emptyState} ${styles.fullSpan}`}>
