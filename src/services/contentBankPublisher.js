@@ -3,6 +3,7 @@ const { computeContentBankHash } = require("../web/services/contentBankStore");
 const { resolveAssetPath } = require("../utils/assetFiles");
 const Logger = require("../utils/logger");
 const threadsBrowser = require("./threadsBrowser");
+const threadsReplies = require("./threadsReplies");
 const instagramBrowser = require("./instagramBrowser");
 const xBrowser = require("./xBrowser");
 
@@ -112,6 +113,33 @@ function validateTargetForChannel({ channel, text, imagePath } = {}) {
   };
 }
 
+function normalizeUsername(value) {
+  return String(value || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase();
+}
+
+function assertLiveUsernameMatches(expectedUsername, liveUsername, channel) {
+  const expected = normalizeUsername(expectedUsername);
+  const live = normalizeUsername(liveUsername);
+  if (!live) {
+    throw createPublisherError(
+      "ACCOUNT_IDENTITY_UNREADABLE",
+      `Identitas sesi ${channel} tidak terbaca dari browser; publish dibatalkan.`,
+      409,
+    );
+  }
+  if (live !== expected) {
+    throw createPublisherError(
+      "ACCOUNT_IDENTITY_MISMATCH",
+      `Identitas sesi ${channel} (@${live}) tidak cocok dengan akun tersimpan (@${expected}); publish dibatalkan.`,
+      409,
+    );
+  }
+  return live;
+}
+
 function resolveChannelAccount(channel, accountId) {
   const cleanId = String(accountId || "").trim();
   if (!cleanId) {
@@ -152,10 +180,10 @@ function resolveChannelAccount(channel, accountId) {
       400,
     );
   }
-  if (channel === "instagram" && !account.username) {
+  if (!normalizeUsername(account.username)) {
     throw createPublisherError(
-      "INSTAGRAM_USERNAME_MISSING",
-      `Username akun Instagram (${account.name || cleanId}) belum terverifikasi. Login ulang dulu.`,
+      channel === "instagram" ? "INSTAGRAM_USERNAME_MISSING" : "ACCOUNT_USERNAME_MISSING",
+      `Username akun ${channel} (${account.name || cleanId}) belum terverifikasi. Login ulang dulu.`,
       400,
     );
   }
@@ -163,8 +191,16 @@ function resolveChannelAccount(channel, accountId) {
   return account;
 }
 
-async function runSingleChannelPublish({ channel, account, text, resolvedImagePath, log }) {
+async function runSingleChannelPublish({
+  channel,
+  account,
+  text,
+  resolvedImagePath,
+  beforeReserve = null,
+  log,
+}) {
   let session = null;
+  let reserved = false;
   try {
     if (channel === "threads") {
       session = await threadsBrowser.openThreadsSession({
@@ -173,11 +209,26 @@ async function runSingleChannelPublish({ channel, account, text, resolvedImagePa
         accountName: account.name || account.id,
         retryLogin: false,
       });
+      let liveUsername;
+      try {
+        liveUsername = await threadsReplies.getThreadsReplyAccountUsername(session.page);
+      } catch (err) {
+        throw createPublisherError(
+          "ACCOUNT_IDENTITY_UNREADABLE",
+          `Identitas sesi threads tidak terbaca: ${err?.message || String(err)}`,
+          409,
+        );
+      }
+      const verifiedUsername = assertLiveUsernameMatches(account.username, liveUsername, "threads");
+      if (typeof beforeReserve === "function") {
+        beforeReserve();
+        reserved = true;
+      }
       const result = /** @type {any} */ (
         await threadsBrowser.publishThread(session.page, {
           text,
           imagePath: resolvedImagePath,
-          session: account.username ? { username: account.username } : null,
+          session: { username: verifiedUsername },
           log,
         })
       );
@@ -205,10 +256,25 @@ async function runSingleChannelPublish({ channel, account, text, resolvedImagePa
         retryLogin: false,
         log,
       });
+      let liveUsername;
+      try {
+        liveUsername = await xBrowser.getXUsername(session.page, log);
+      } catch (err) {
+        throw createPublisherError(
+          "ACCOUNT_IDENTITY_UNREADABLE",
+          `Identitas sesi x tidak terbaca: ${err?.message || String(err)}`,
+          409,
+        );
+      }
+      const verifiedUsername = assertLiveUsernameMatches(account.username, liveUsername, "x");
+      if (typeof beforeReserve === "function") {
+        beforeReserve();
+        reserved = true;
+      }
       const result = await xBrowser.publishXPost(session.page, {
         text,
         imagePath: resolvedImagePath,
-        username: account.username || "",
+        username: verifiedUsername,
         log,
       });
       if (result?.deliveryVerified && result?.postUrl) {
@@ -233,10 +299,25 @@ async function runSingleChannelPublish({ channel, account, text, resolvedImagePa
         headless: false,
         accountName: account.name || account.id,
       });
+      let liveUsername;
+      try {
+        liveUsername = await instagramBrowser.getInstagramUsername(session.page, log);
+      } catch (err) {
+        throw createPublisherError(
+          "ACCOUNT_IDENTITY_UNREADABLE",
+          `Identitas sesi instagram tidak terbaca: ${err?.message || String(err)}`,
+          409,
+        );
+      }
+      const verifiedUsername = assertLiveUsernameMatches(account.username, liveUsername, "instagram");
+      if (typeof beforeReserve === "function") {
+        beforeReserve();
+        reserved = true;
+      }
       const result = await instagramBrowser.publishInstagramPost(session.page, {
         caption: text,
         imagePath: resolvedImagePath,
-        username: account.username,
+        username: verifiedUsername,
         log,
       });
       if (result?.status === "published" && result?.postUrl) {
@@ -258,6 +339,7 @@ async function runSingleChannelPublish({ channel, account, text, resolvedImagePa
 
     throw createPublisherError("CHANNEL_UNSUPPORTED", `Channel ${channel} tidak didukung.`, 400);
   } catch (error) {
+    if (!reserved) throw error;
     const code = error && /** @type {Error & { code?: string }} */ (error).code;
     const isUncertainSubmit = code === "X_POST_SUBMIT_UNCERTAIN";
     return {
@@ -313,8 +395,7 @@ async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) 
 
   const account = resolveChannelAccount(validation.channel, target.account_id);
 
-  const claimed = DataService.claimContentBankTarget(numericId);
-  if (!claimed) {
+  if (target.status !== "draft" && target.status !== "scheduled") {
     throw createPublisherError(
       "CONTENT_BANK_TARGET_NOT_CLAIMABLE",
       "Target sudah berjalan, terkirim, atau tidak dalam status yang dapat dipublish.",
@@ -327,6 +408,16 @@ async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) 
     account,
     text: validation.text,
     resolvedImagePath: validation.resolvedImagePath,
+    beforeReserve: () => {
+      const claimed = DataService.claimContentBankTarget(numericId);
+      if (!claimed) {
+        throw createPublisherError(
+          "CONTENT_BANK_TARGET_NOT_CLAIMABLE",
+          "Target sudah berjalan, terkirim, atau tidak dalam status yang dapat dipublish.",
+          409,
+        );
+      }
+    },
     log,
   });
 

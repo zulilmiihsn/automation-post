@@ -13,6 +13,28 @@ const {
 } = require("./vehicleMapper");
 const { parseMemberCount, selectGroups: selectGroupsHelper } = require("./groupSelector");
 
+function normalizeMarketplaceItemUrl(raw) {
+  try {
+    const url = new URL(String(raw || ""), "https://www.facebook.com");
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || !(host === "facebook.com" || host.endsWith(".facebook.com"))) {
+      return null;
+    }
+    const match = url.pathname.match(/^\/marketplace\/item\/(\d+)(?:\/|$)/);
+    if (!match) return null;
+    return `https://www.facebook.com/marketplace/item/${match[1]}/`;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeTextCompare(value) {
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 function requireListingValue(value, label) {
   const valid =
     (typeof value === "string" && value.trim()) ||
@@ -57,7 +79,7 @@ class MarketplaceService {
     return this.filler.fillLocation(loc);
   }
 
-  async postListing(listing) {
+  async postListing(listing, options = {}) {
     this.publishResponseUnverified = false;
     try {
       // --- Pemeriksaan akun ---
@@ -76,12 +98,25 @@ class MarketplaceService {
       await this.checkLimit();
 
       // --- Pemilihan grup dan publikasi ---
-      await this.finalize(listing.targetGroups || listing.targetGroup, listing.maxGroups);
-
-      this.logger.success(
-        "Tombol Terbitkan berhasil diklik; status listing di Facebook belum diverifikasi.",
+      const finalizeResult = await this.finalize(
+        listing.targetGroups || listing.targetGroup,
+        listing.maxGroups,
+        {
+          ...options,
+          title: listing.title,
+        },
       );
-      return { success: true };
+
+      if (finalizeResult?.verified && finalizeResult?.listingUrl && !this.publishResponseUnverified) {
+        this.logger.success(`Listing Marketplace terverifikasi: ${finalizeResult.listingUrl}`);
+        return { success: true, verified: true, listingUrl: finalizeResult.listingUrl };
+      }
+
+      this.publishResponseUnverified = true;
+      this.logger.warn(
+        "Tombol Terbitkan sudah diklik tetapi bukti listing tayang belum terverifikasi.",
+      );
+      return { success: false, verified: false, unverified: true, listingUrl: null };
     } catch (err) {
       if (err.message !== "ACCOUNT_LIMIT_REACHED") {
         const cleanMsg = err.message.includes("Target page, context or browser has been closed")
@@ -203,7 +238,62 @@ class MarketplaceService {
     );
   }
 
-  async finalize(targetGroups = "", maxLimit = 20) {
+  async _verifyPublishedListingUrl(title = "", baselineUrls = new Set()) {
+    const directUrl = normalizeMarketplaceItemUrl(
+      typeof this.page.url === "function" ? this.page.url() : "",
+    );
+    if (directUrl && !baselineUrls.has(directUrl)) {
+      return directUrl;
+    }
+    if (typeof this.page.evaluate !== "function") return null;
+
+    const currentUrl = typeof this.page.url === "function" ? String(this.page.url() || "") : "";
+    if (
+      !/\/marketplace\/you\/selling(?:\/|\?|$)/i.test(currentUrl) &&
+      typeof this.page.goto === "function"
+    ) {
+      try {
+        await this.page.goto("https://www.facebook.com/marketplace/you/selling", {
+          waitUntil: "domcontentloaded",
+          timeout: 20000,
+        });
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    let rows;
+    try {
+      rows = await this.page.evaluate(() =>
+        Array.from(document.querySelectorAll('a[href*="/marketplace/item/"]')).map((node) => {
+          const el = /** @type {HTMLElement} */ (node);
+          const container = /** @type {HTMLElement | null} */ (
+            el.closest('[role="article"], [role="listitem"], [data-pagelet]') ||
+              el.parentElement
+          );
+          return {
+            href: el.getAttribute("href") || "",
+            text: String(el.innerText || container?.innerText || el.textContent || container?.textContent || "").trim(),
+          };
+        }),
+      );
+    } catch (_err) {
+      return null;
+    }
+    if (!Array.isArray(rows)) return null;
+
+    const expectedTitle = normalizeTextCompare(title);
+    const matches = new Set();
+    for (const row of rows) {
+      const itemUrl = normalizeMarketplaceItemUrl(row?.href);
+      if (!itemUrl || baselineUrls.has(itemUrl)) continue;
+      if (expectedTitle && !normalizeTextCompare(row?.text).includes(expectedTitle)) continue;
+      matches.add(itemUrl);
+    }
+    return matches.size === 1 ? [...matches][0] : null;
+  }
+
+  async finalize(targetGroups = "", maxLimit = 20, options = {}) {
     this.logger.info("Menyelesaikan postingan...");
 
     // --- Pindah ke halaman pemilihan grup ---
@@ -243,13 +333,28 @@ class MarketplaceService {
     }
 
     // --- Publikasi ---
-    // Klik sekali agar hasil yang belum pasti tidak dikirim ulang.
+    // Reservasi atomik wajib berhasil sebelum satu klik Terbitkan.
     this.logger.info("Mempublikasikan listing ke Facebook...");
     this.logger.method("TRY", "marketplace.publish.onPoint");
     if (await pubBtn.isDisabled()) {
       throw new Error("Tombol Terbitkan nonaktif; listing tidak dikirim.");
     }
-    const urlBefore = this.page.url();
+    if (typeof options.beforePublish !== "function") {
+      /** @type {Error & { code?: string }} */
+      const error = new Error(
+        "Callback reservasi Marketplace (beforePublish) wajib disediakan sebelum Terbitkan.",
+      );
+      error.code = "MARKETPLACE_CLAIM_REQUIRED";
+      throw error;
+    }
+    if (!(await options.beforePublish())) {
+      /** @type {Error & { code?: string }} */
+      const error = new Error(
+        "Reservasi listing Marketplace ditolak (sudah berjalan/unverified atau budget habis).",
+      );
+      error.code = "MARKETPLACE_CLAIM_BLOCKED";
+      throw error;
+    }
     try {
       await pubBtn.click({ timeout: 5000 });
     } catch (cause) {
@@ -263,35 +368,66 @@ class MarketplaceService {
     }
     this.logger.method("SUCCESS", "marketplace.publish.onPoint");
 
-    // --- Pemeriksaan respons Facebook ---
-    // Respons menentukan apakah antrean aman dilanjutkan, bukan bukti listing tayang.
+    // --- Verifikasi bukti publikasi Facebook ---
+    // Hanya menerima URL /marketplace/item/<id> atau /marketplace/you/selling
+    // atau indikator publikasi positif (bukan perubahan URL sembarang atau peringatan duplikat).
+    let responseDetected = false;
+    let duplicateDetected = false;
     try {
-      await this.page.waitForFunction(
-        (previousUrl) => {
-          if (window.location.href !== previousUrl) return true;
-          const indicators =
-            /listing (?:published|submitted|is being reviewed)|tawaran (?:diterbitkan|sedang ditinjau)|this looks like a duplicate|ini terlihat seperti duplikat/i;
-          return /** @type {HTMLElement[]} */ (
+      const outcome = await this.page.waitForFunction(
+        () => {
+          const path = window.location.pathname || "";
+          if (/^\/marketplace\/(?:item\/\d+|you\/selling)(?:\/|$)/i.test(path)) {
+            return "url";
+          }
+          const duplicateIndicator = /this looks like a duplicate|ini terlihat seperti duplikat/i;
+          const publishedIndicator =
+            /listing (?:published|submitted|is being reviewed)|tawaran (?:diterbitkan|sedang ditinjau)/i;
+          const notices = /** @type {HTMLElement[]} */ (
             Array.from(
               document.querySelectorAll('[role="alert"], [role="status"], [role="dialog"]'),
             )
-          ).some(
-            (element) =>
-              element.getClientRects().length > 0 && indicators.test(element.innerText || ""),
-          );
+          ).filter((element) => element.getClientRects().length > 0);
+          if (notices.some((element) => duplicateIndicator.test(element.innerText || ""))) {
+            return "duplicate";
+          }
+          if (notices.some((element) => publishedIndicator.test(element.innerText || ""))) {
+            return "notice";
+          }
+          return false;
         },
-        urlBefore,
+        null,
         { timeout: 30000 },
       );
-      this.logger.method(
-        "SUCCESS",
-        "marketplace.publish.response",
-        "respons Facebook terdeteksi; status tayang belum diverifikasi",
-      );
-    } catch (error) {
+      const outcomeValue =
+        outcome && typeof outcome.jsonValue === "function"
+          ? await outcome.jsonValue().catch(() => null)
+          : outcome;
+      if (outcomeValue === "duplicate") {
+        duplicateDetected = true;
+      } else {
+        responseDetected = true;
+      }
+    } catch (_error) {
+      responseDetected = false;
+    }
+
+    let listingUrl = null;
+    if (responseDetected && !duplicateDetected) {
+      const baselineUrls =
+        options.baselineUrls instanceof Set ? options.baselineUrls : new Set();
+      listingUrl = await this._verifyPublishedListingUrl(options.title || "", baselineUrls);
+    }
+
+    if (listingUrl) {
+      this.publishResponseUnverified = false;
+      this.logger.method("SUCCESS", "marketplace.publish.verified", `url=${listingUrl}`);
+    } else {
       this.publishResponseUnverified = true;
       this.logger.warn(
-        "Respons Facebook belum terdeteksi setelah klik Terbitkan; antrean akun akan dihentikan. Periksa Facebook sebelum melanjutkan.",
+        duplicateDetected
+          ? "Facebook menampilkan peringatan duplikat; publikasi tidak dianggap berhasil dan antrean akun akan dihentikan."
+          : "Bukti listing tayang di Facebook belum terverifikasi setelah klik Terbitkan; antrean akun akan dihentikan. Periksa Facebook sebelum melanjutkan.",
       );
     }
     try {
@@ -306,6 +442,10 @@ class MarketplaceService {
       error.code = "MARKETPLACE_PUBLISH_UNCERTAIN";
       throw error;
     }
+    return {
+      verified: Boolean(listingUrl && !this.publishResponseUnverified),
+      listingUrl: listingUrl || null,
+    };
   }
 
   async selectGroups(targetGroups, maxLimit = 20) {

@@ -77,11 +77,36 @@ function parseCliArgs(argv = process.argv.slice(2)) {
 async function getAccountsToProcess() {
   const profileDir = process.env.SUNDUL_PROFILE_DIR;
   if (profileDir && profileDir !== "ALL") {
+    const explicitId = String(process.env.SUNDUL_ACCOUNT_ID || "").trim();
+    const accounts = await DataService.getAccounts();
+    if (explicitId) {
+      const matched = accounts.find((account) => String(account.id) === explicitId);
+      if (!matched) {
+        throw new Error(`Akun sundul dengan SUNDUL_ACCOUNT_ID="${explicitId}" tidak ditemukan.`);
+      }
+      return [
+        {
+          id: String(matched.id),
+          name: matched.fbName || matched.name,
+          profileDir,
+        },
+      ];
+    }
+    const resolvedProfile = path.resolve(profileDir);
+    const matched = accounts.find(
+      (account) =>
+        account.profile &&
+        path.resolve(path.join(__dirname, "..", account.profile)) === resolvedProfile,
+    );
+    if (!matched) {
+      throw new Error(
+        "SUNDUL_ACCOUNT_ID wajib diisi atau SUNDUL_PROFILE_DIR harus cocok dengan akun tersimpan.",
+      );
+    }
     return [
       {
-        id:
-          process.env.SUNDUL_ACCOUNT_ID || normalizeTitle(process.env.SUNDUL_ACCOUNT_NAME || "bot"),
-        name: process.env.SUNDUL_ACCOUNT_NAME || "Bot",
+        id: String(matched.id),
+        name: matched.fbName || matched.name,
         profileDir,
       },
     ];

@@ -215,9 +215,10 @@ export default function Workspace({
       const res = await fetch("/api/stop-automation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: mode || "all" }),
+        body: JSON.stringify({ mode }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || "Gagal menghentikan");
       toast.success(data.message || "Otomasi dihentikan");
       automation?.refresh?.();
     } catch (err) {

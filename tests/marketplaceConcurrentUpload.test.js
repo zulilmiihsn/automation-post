@@ -12,9 +12,18 @@ function deferred() {
 
 function setup() {
   const service = new MarketplaceService({});
-  service.logger = { info: jest.fn(), success: jest.fn(), error: jest.fn(), method: jest.fn() };
+  service.logger = {
+    info: jest.fn(),
+    warn: jest.fn(),
+    success: jest.fn(),
+    error: jest.fn(),
+    method: jest.fn(),
+  };
   service.checkLimit = jest.fn().mockResolvedValue();
-  service.finalize = jest.fn().mockResolvedValue();
+  service.finalize = jest.fn().mockResolvedValue({
+    verified: true,
+    listingUrl: "https://www.facebook.com/marketplace/item/123456/",
+  });
   return service;
 }
 
@@ -29,8 +38,26 @@ test("fills details while upload is pending and waits for both before finalizing
   expect(service.fillListingDetails).toHaveBeenCalledTimes(1);
   expect(service.finalize).not.toHaveBeenCalled();
   upload.resolve();
-  await expect(result).resolves.toEqual({ success: true });
+  await expect(result).resolves.toEqual({
+    success: true,
+    verified: true,
+    listingUrl: "https://www.facebook.com/marketplace/item/123456/",
+  });
   expect(service.finalize).toHaveBeenCalledTimes(1);
+});
+
+test("returns unverified failure instead of success when finalize is not verified", async () => {
+  const service = setup();
+  service.uploadMedia = jest.fn().mockResolvedValue();
+  service.fillListingDetails = jest.fn().mockResolvedValue();
+  service.finalize = jest.fn().mockResolvedValue({ verified: false, listingUrl: null });
+  await expect(service.postListing({ title: "Motor" })).resolves.toEqual({
+    success: false,
+    verified: false,
+    unverified: true,
+    listingUrl: null,
+  });
+  expect(service.publishResponseUnverified).toBe(true);
 });
 
 test("does not publish if upload fails", async () => {

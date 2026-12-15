@@ -216,6 +216,11 @@ describe("X DM parsers and DOM scripts", () => {
   });
 
   test("X_DM_HEADER_JS extracts unique header username and fails closed when ambiguous or missing", () => {
+    const makeComposer = () =>
+      makeNode({
+        attrs: { "data-testid": "dmComposerTextInput" },
+        rect: { top: 700, left: 440, width: 680, height: 40 },
+      });
     const validRoot = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [
@@ -240,6 +245,7 @@ describe("X DM parsers and DOM scripts", () => {
                 }),
               ],
             }),
+            makeComposer(),
           ],
         }),
       ],
@@ -269,6 +275,7 @@ describe("X DM parsers and DOM scripts", () => {
                 }),
               ],
             }),
+            makeComposer(),
           ],
         }),
       ],
@@ -276,7 +283,12 @@ describe("X DM parsers and DOM scripts", () => {
     expect(evalInDom(ambiguousRoot, X_DM_HEADER_JS)).toBeNull();
   });
 
-  test("X_DM_MESSAGES_JS extracts alignment direction, retains unknown messages, and strips trailing outgoing receipts only", () => {
+  test("X_DM_MESSAGES_JS extracts alignment direction, retains unknown/empty entries as [media], and fails closed without unique composer viewport", () => {
+    const makeComposer = () =>
+      makeNode({
+        attrs: { "data-testid": "dmComposerTextInput" },
+        rect: { top: 700, left: 440, width: 680, height: 40 },
+      });
     const root = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [
@@ -306,6 +318,16 @@ describe("X DM parsers and DOM scripts", () => {
                 }),
               ],
             }),
+            // Empty leaf messageEntry with no text or media tag -> retained as [media]
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              children: [
+                makeNode({
+                  attrs: { "data-testid": "messageEntry" },
+                  rect: { top: 200, left: 440, width: 120, height: 40 },
+                }),
+              ],
+            }),
             // Outgoing message (flex-end) with trailing receipt line
             makeNode({
               style: { display: "flex", flexDirection: "row", justifyContent: "flex-end" },
@@ -326,6 +348,7 @@ describe("X DM parsers and DOM scripts", () => {
                 }),
               ],
             }),
+            makeComposer(),
           ],
         }),
       ],
@@ -335,8 +358,26 @@ describe("X DM parsers and DOM scripts", () => {
     expect(rows).toEqual([
       { text: "Halo masih ada?", justify: "flex-start" },
       { text: "Pesan tanpa arah jelas", justify: "unknown" },
+      { text: "[media]", justify: "flex-start" },
       { text: "Masih ready kak", justify: "flex-end" },
     ]);
+
+    // Viewport without composer fails closed ([])
+    const noComposerRoot = makeNode({
+      children: [
+        makeNode({
+          attrs: { "data-testid": "DmActivityViewport" },
+          rect: { top: 0, left: 420, width: 760, height: 760 },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              children: [makeNode({ attrs: { "data-testid": "messageEntry" }, text: "Hidden?" })],
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(noComposerRoot, X_DM_MESSAGES_JS)).toEqual([]);
 
     // Incoming message saying "Terkirim" must NOT be stripped
     const incomingReceiptWordRoot = makeNode({
@@ -349,6 +390,7 @@ describe("X DM parsers and DOM scripts", () => {
               style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
               children: [makeNode({ attrs: { "data-testid": "messageEntry" }, text: "Terkirim" })],
             }),
+            makeComposer(),
           ],
         }),
       ],
@@ -358,7 +400,7 @@ describe("X DM parsers and DOM scripts", () => {
     ]);
   });
 
-  test("X_DM_SCROLL_BOTTOM_JS scrolls scroller to bottom and fails closed without viewport", () => {
+  test("X_DM_SCROLL_BOTTOM_JS scrolls scroller to bottom and fails closed without unique composer viewport", () => {
     const emptyRoot = makeNode({ children: [] });
     expect(evalInDom(emptyRoot, X_DM_SCROLL_BOTTOM_JS)).toEqual({
       foundViewport: false,
@@ -377,12 +419,16 @@ describe("X DM parsers and DOM scripts", () => {
       clientHeight: 600,
       scrollTop: 200,
     });
+    const composer = makeNode({
+      attrs: { "data-testid": "dmComposerTextInput" },
+      rect: { top: 700, left: 440, width: 680, height: 40 },
+    });
     const root = makeNode({
       children: [
         makeNode({
           attrs: { "data-testid": "DmActivityViewport" },
           rect: { top: 0, left: 420, width: 760, height: 760 },
-          children: [scroller],
+          children: [scroller, composer],
         }),
       ],
     });
@@ -611,5 +657,48 @@ describe("X DM actions", () => {
     });
     expect(flags).toEqual([false]);
     expect(unverifiedPage.state.submitCount).toBe(1);
+  });
+
+  test("sendXDmText blocks before reserve on unverified preflight row or unreadable page state", async () => {
+    let reserved = false;
+    const unverifiedHistoryPage = makeXDmMockPage({
+      rows: [
+        { text: "Halo", justify: "flex-start" },
+        { text: "[media]", justify: "flex-start" },
+      ],
+    });
+    await expect(
+      sendXDmText(unverifiedHistoryPage, "Halo kak", {
+        threadUrl: "https://x.com/messages/11111-22222",
+        username: "buyer_1",
+        beforeSubmit: async () => {
+          reserved = true;
+          return true;
+        },
+        onSubmitted: async () => true,
+      }),
+    ).rejects.toMatchObject({ code: "X_DM_DIRECTION_UNVERIFIED" });
+    expect(reserved).toBe(false);
+    expect(unverifiedHistoryPage.state.submitCount).toBe(0);
+
+    const evalCrashPage = makeXDmMockPage();
+    const origEval = evalCrashPage.evaluate;
+    evalCrashPage.evaluate = async (script) => {
+      if (String(script).includes("/*X_DM_STATE*/")) throw new Error("state eval crash");
+      return origEval(script);
+    };
+    await expect(
+      sendXDmText(evalCrashPage, "Halo kak", {
+        threadUrl: "https://x.com/messages/11111-22222",
+        username: "buyer_1",
+        beforeSubmit: async () => {
+          reserved = true;
+          return true;
+        },
+        onSubmitted: async () => true,
+      }),
+    ).rejects.toMatchObject({ code: "X_CHALLENGE_REQUIRED" });
+    expect(reserved).toBe(false);
+    expect(evalCrashPage.state.submitCount).toBe(0);
   });
 });

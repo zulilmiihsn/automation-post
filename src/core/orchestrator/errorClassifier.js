@@ -64,6 +64,20 @@ function handleListingError(ctx, account, listing, error) {
     throw new Error("ACCOUNT_LIMIT_REACHED");
   }
 
+  const isUncertainPublish = [
+    "MARKETPLACE_PUBLISH_UNVERIFIED",
+    "MARKETPLACE_PUBLISH_UNCERTAIN",
+    "FEED_PUBLISH_UNCERTAIN",
+    "MASTER_FEED_PENDING",
+    "SHARE_SUBMIT_UNCERTAIN",
+  ].includes(error.code);
+  if (isUncertainPublish) {
+    ctx.stopped = true;
+    ctx.logger.warn(`[${displayName}] Hasil publish/share belum terverifikasi: ${listing.title}`);
+    DataService.updateListingStatus(listing.id, "unverified");
+    throw error;
+  }
+
   const isBrowserClosed = String(error.message || "").includes(
     "Target page, context or browser has been closed",
   );
@@ -73,7 +87,6 @@ function handleListingError(ctx, account, listing, error) {
   ctx.logger.error(`[${displayName}] Gagal: ${listing.title} (${cleanMsg}) [${classification}]`);
   DataService.updateListingStatus(listing.id, "failed");
 
-  if (error.code === "MARKETPLACE_PUBLISH_UNCERTAIN") throw error;
   if (isBrowserClosed || classification === "TRANSIENT") {
     throw new Error("BROWSER_CLOSED");
   }

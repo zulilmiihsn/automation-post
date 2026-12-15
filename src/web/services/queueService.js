@@ -516,7 +516,7 @@ class JobQueue extends EventEmitter {
     if (profileDir) {
       envOverrides.SUNDUL_PROFILE_DIR = profileDir;
       envOverrides.SUNDUL_ACCOUNT_NAME = accountName;
-      envOverrides.SUNDUL_ACCOUNT_ID = accountId || accountName;
+      if (accountId) envOverrides.SUNDUL_ACCOUNT_ID = accountId;
     }
 
     const started = this._spawnProcess(

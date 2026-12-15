@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { SELECTORS, X_EXTRACT_TOAST_POST_URL_JS, X_SEARCH_TWEETS_JS } = require("./domScripts");
+const { SELECTORS, X_SEARCH_TWEETS_JS } = require("./domScripts");
 const {
   assertXAuthenticated,
   assertXPageReady,
@@ -14,12 +14,64 @@ const {
   X_COMPOSE_URL,
   createCodedError,
   isValidXUsername,
+  isXLoginUrl,
+  isXUrl,
   normalizeXPostUrl,
   normalizeXUsername,
   scoreXBuyerIntent,
 } = require("./urls");
 
 const VERIFY_TIMEOUT_MS = 15_000;
+
+/**
+ * @param {any} page
+ * @param {{ initialUrls?: string[], errorCode?: string }} [options]
+ */
+async function collectBaselineTweetUrls(
+  page,
+  { initialUrls = [], errorCode = "X_BASELINE_UNREADABLE" } = {},
+) {
+  const baselineUrls = new Set(initialUrls.filter(Boolean));
+  if (!page || typeof page.evaluate !== "function") {
+    const err = /** @type {Error & { code?: string, submitted?: boolean }} */ (
+      createCodedError(
+        errorCode,
+        `${errorCode}: Baseline tweet X tidak dapat dibaca sebelum submit.`,
+      )
+    );
+    err.submitted = false;
+    throw err;
+  }
+  let existingRows;
+  try {
+    existingRows = await page.evaluate(X_SEARCH_TWEETS_JS);
+  } catch (error) {
+    const wrapped = /** @type {Error & { code?: string, cause?: unknown, submitted?: boolean }} */ (
+      createCodedError(
+        errorCode,
+        `${errorCode}: Gagal membaca baseline tweet X sebelum submit: ${error?.message || String(error)}`,
+      )
+    );
+    wrapped.cause = error;
+    wrapped.submitted = false;
+    throw wrapped;
+  }
+  if (!Array.isArray(existingRows)) {
+    const err = /** @type {Error & { code?: string, submitted?: boolean }} */ (
+      createCodedError(
+        errorCode,
+        `${errorCode}: Format baseline tweet X tidak valid sebelum submit.`,
+      )
+    );
+    err.submitted = false;
+    throw err;
+  }
+  for (const row of existingRows) {
+    const existingUrl = normalizeXPostUrl(row?.href);
+    if (existingUrl) baselineUrls.add(existingUrl);
+  }
+  return baselineUrls;
+}
 
 /**
  * Publishes a post on X. Never retries after clicking submit.
@@ -50,6 +102,11 @@ async function publishXPost(
   }
 
   await assertXAuthenticated(page, log);
+  const preNavUrl = typeof page?.url === "function" ? page.url() : "";
+  const preNavBaseline =
+    isXUrl(preNavUrl) && !isXLoginUrl(preNavUrl)
+      ? await collectBaselineTweetUrls(page, { errorCode: "X_POST_BASELINE_UNREADABLE" })
+      : new Set();
   logInfo(log, `[FLOW] X publish: buka ${X_COMPOSE_URL}`);
   await page.goto(X_COMPOSE_URL, { waitUntil: "domcontentloaded" });
   await assertXPageReady(page);
@@ -61,6 +118,11 @@ async function publishXPost(
       "Composer X tidak kosong sebelum mengetik; submit dibatalkan.",
     );
   }
+
+  const baselineUrls = await collectBaselineTweetUrls(page, {
+    initialUrls: Array.from(preNavBaseline),
+    errorCode: "X_POST_BASELINE_UNREADABLE",
+  });
 
   if (typeof beforeSubmit === "function") {
     const reserved = await beforeSubmit();
@@ -118,23 +180,14 @@ async function publishXPost(
     let delivered = false;
     const deadline = Date.now() + VERIFY_TIMEOUT_MS;
     for (let poll = 0; poll < 8 && Date.now() <= deadline; poll += 1) {
-      const currentPostUrl = normalizeXPostUrl(typeof page.url === "function" ? page.url() : "");
-      if (currentPostUrl) {
-        postUrl = currentPostUrl;
+      const matchedUrl = await findMatchingTweetUrlOnPage(page, message, {
+        excludeUrls: baselineUrls,
+        username: normalizedUsername,
+      });
+      if (matchedUrl) {
+        postUrl = matchedUrl;
         delivered = true;
         break;
-      }
-
-      if (typeof page.evaluate === "function") {
-        const toast = await page.evaluate(X_EXTRACT_TOAST_POST_URL_JS).catch(() => null);
-        if (toast?.hasToast) {
-          delivered = true;
-          const toastUrl = normalizeXPostUrl(toast.href);
-          if (toastUrl) {
-            postUrl = toastUrl;
-            break;
-          }
-        }
       }
 
       const remainingComposers = await page
@@ -143,23 +196,16 @@ async function publishXPost(
         .catch(() => 0);
       if (remainingComposers === 0) {
         delivered = true;
-        break;
-      }
-      if (remainingComposers === 1) {
+      } else if (remainingComposers === 1) {
         const currentText = (
           await readEditableText(page.locator(SELECTORS.composer).first()).catch(() => "")
         ).trim();
         if (!currentText) {
           delivered = true;
-          break;
         }
       }
       if (typeof page.waitForTimeout === "function") await page.waitForTimeout(500);
       else break;
-    }
-
-    if (!postUrl && delivered && normalizedUsername && typeof page.evaluate === "function") {
-      postUrl = await findMatchingTweetUrlOnPage(page, message, { username: normalizedUsername });
     }
 
     const deliveryVerified = Boolean(postUrl);
@@ -298,14 +344,10 @@ async function replyToXPost(
     );
   }
 
-  const baselineUrls = new Set([canonicalPostUrl]);
-  if (typeof page.evaluate === "function") {
-    const existingRows = await page.evaluate(X_SEARCH_TWEETS_JS).catch(() => []);
-    for (const row of Array.isArray(existingRows) ? existingRows : []) {
-      const existingUrl = normalizeXPostUrl(row?.href);
-      if (existingUrl) baselineUrls.add(existingUrl);
-    }
-  }
+  const baselineUrls = await collectBaselineTweetUrls(page, {
+    initialUrls: [canonicalPostUrl],
+    errorCode: "X_REPLY_BASELINE_UNREADABLE",
+  });
 
   const reserved = await beforeSubmit();
   if (!reserved) {
@@ -358,18 +400,6 @@ async function replyToXPost(
     let replyUrl = null;
     const deadline = Date.now() + VERIFY_TIMEOUT_MS;
     for (let poll = 0; poll < 8 && Date.now() <= deadline; poll += 1) {
-      if (typeof page.evaluate === "function") {
-        const toast = await page.evaluate(X_EXTRACT_TOAST_POST_URL_JS).catch(() => null);
-        if (toast?.hasToast) {
-          delivered = true;
-          const toastUrl = normalizeXPostUrl(toast.href);
-          if (toastUrl && toastUrl !== canonicalPostUrl) {
-            replyUrl = toastUrl;
-            break;
-          }
-        }
-      }
-
       const matchedUrl = await findMatchingTweetUrlOnPage(page, message, {
         excludeUrls: baselineUrls,
         username: normalizedUsername,

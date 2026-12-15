@@ -4,7 +4,8 @@ const {
   computeViralListingStatus,
 } = require("../src/core/orchestrator/viralRunner");
 const { resolveMarketplaceCreateUrl } = require("../src/core/orchestrator/listingRunner");
-const { closePool } = require("../src/core/orchestrator/botPool");
+const { closePool, getPooledBot } = require("../src/core/orchestrator/botPool");
+const FacebookBot = require("../src/core/bot");
 
 describe("Orchestrator modular helpers", () => {
   test("classifyError separates FATAL, TRANSIENT, and PERMANENT errors", () => {
@@ -69,5 +70,32 @@ describe("Orchestrator modular helpers", () => {
     expect(botB.close).toHaveBeenCalledTimes(1);
     expect(ctx.activeBots.size).toBe(0);
     expect(pool.size).toBe(0);
+  });
+
+  test("getPooledBot enforces single-browser pool by closing previous account bot before launching next", async () => {
+    const botA = {
+      page: { isClosed: () => false },
+      close: jest.fn().mockResolvedValue(),
+    };
+    const initSpy = jest.spyOn(FacebookBot.prototype, "init").mockResolvedValue();
+    const closeSpy = jest.spyOn(FacebookBot.prototype, "close").mockResolvedValue();
+    try {
+      const ctx = { activeBots: new Set([botA]) };
+      const pool = new Map([["accA", botA]]);
+      const botB = await getPooledBot(/** @type {any} */ (ctx), pool, {
+        id: "accB",
+        name: "Account B",
+        profile: "profiles/accB",
+      });
+      expect(botA.close).toHaveBeenCalledTimes(1);
+      expect(pool.has("accA")).toBe(false);
+      expect(pool.get("accB")).toBe(botB);
+      expect(pool.size).toBe(1);
+      expect(ctx.activeBots.has(botA)).toBe(false);
+      expect(ctx.activeBots.has(botB)).toBe(true);
+    } finally {
+      initSpy.mockRestore();
+      closeSpy.mockRestore();
+    }
   });
 });

@@ -36,31 +36,37 @@ module.exports = {
   },
 
   savePostInteraction(key, author, postText, shouldLike, shouldComment, commentText, reason) {
-    db.prepare(
-      `
-			INSERT OR REPLACE INTO agent_interactions (
+    const info = db
+      .prepare(
+        `
+			INSERT OR IGNORE INTO agent_interactions (
 				post_key, author, post_text, should_like, should_comment, comment_text, reason
 			) VALUES (?, ?, ?, ?, ?, ?, ?)
 		`,
-    ).run(
-      key,
-      author,
-      postText,
-      shouldLike ? 1 : 0,
-      shouldComment ? 1 : 0,
-      commentText || "",
-      reason || "",
-    );
+      )
+      .run(
+        key,
+        author,
+        postText,
+        shouldLike ? 1 : 0,
+        shouldComment ? 1 : 0,
+        commentText || "",
+        reason || "",
+      );
+    return info.changes === 1;
   },
 
   saveCommentReply(key, postKey, author, commentText, shouldReply, replyText, reason) {
-    db.prepare(
-      `
-			INSERT OR REPLACE INTO agent_replies (
+    const info = db
+      .prepare(
+        `
+			INSERT OR IGNORE INTO agent_replies (
 				reply_key, post_key, comment_author, comment_text, should_reply, reply_text, reason
 			) VALUES (?, ?, ?, ?, ?, ?, ?)
 		`,
-    ).run(key, postKey, author, commentText, shouldReply ? 1 : 0, replyText || "", reason || "");
+      )
+      .run(key, postKey, author, commentText, shouldReply ? 1 : 0, replyText || "", reason || "");
+    return info.changes === 1;
   },
 
   getAgentStats() {

@@ -30,6 +30,7 @@ function makeAuthenticatedPage({
   events = [],
   replyInlineCount = 1,
   tweetRows = [],
+  postRowsAfterClick = null,
   replyRowsAfterClick = null,
 } = {}) {
   const state = {
@@ -73,6 +74,9 @@ function makeAuthenticatedPage({
       state.tweetClicks += 1;
       state.composerText = "";
       state.toastVisible = true;
+      if (Array.isArray(postRowsAfterClick)) {
+        state.tweetRows = [...postRowsAfterClick];
+      }
     },
   };
 
@@ -278,12 +282,22 @@ describe("X browser helpers", () => {
     await expect(isXLoggedIn(validSession)).resolves.toBe(true);
   });
 
-  test("publishXPost publishes successfully with optional image and verifies toast permalink", async () => {
+  test("publishXPost publishes successfully with optional image and verifies unique new tweet permalink", async () => {
     const events = [];
-    const page = makeAuthenticatedPage({ events });
+    const postText = "Honda Beat 2023 mulus surat lengkap - Rp15.500.000";
+    const page = makeAuthenticatedPage({
+      events,
+      postRowsAfterClick: [
+        {
+          href: "/tokomotor/status/999000111222",
+          author: "tokomotor",
+          text: postText,
+        },
+      ],
+    });
 
     const result = await publishXPost(page, {
-      text: "Honda Beat 2023 mulus surat lengkap - Rp15.500.000",
+      text: postText,
       imagePath: "assets/motor.jpg",
       username: "tokomotor",
     });
@@ -302,6 +316,74 @@ describe("X browser helpers", () => {
       "insertText",
       "clickSubmit",
     ]);
+  });
+
+  test("publishXPost ignores toast-only proof and excludes pre-existing baseline tweets with identical text", async () => {
+    const postText = "Honda Beat 2023 mulus surat lengkap";
+    const baselineRow = {
+      href: "/tokomotor/status/111000111000",
+      author: "tokomotor",
+      text: postText,
+    };
+    const toastOnlyPage = makeAuthenticatedPage({
+      toastHref: "https://x.com/tokomotor/status/999000111222",
+      tweetRows: [baselineRow],
+    });
+    const unverified = await publishXPost(toastOnlyPage, {
+      text: postText,
+      username: "tokomotor",
+    });
+    expect(unverified).toEqual({
+      delivered: true,
+      deliveryVerified: false,
+      postUrl: null,
+    });
+
+    const newRowPage = makeAuthenticatedPage({
+      toastHref: "https://x.com/tokomotor/status/888888888888",
+      tweetRows: [baselineRow],
+      postRowsAfterClick: [
+        baselineRow,
+        {
+          href: "/tokomotor/status/222000222000",
+          author: "tokomotor",
+          text: postText,
+        },
+      ],
+    });
+    const verified = await publishXPost(newRowPage, {
+      text: postText,
+      username: "tokomotor",
+    });
+    expect(verified).toEqual({
+      delivered: true,
+      deliveryVerified: true,
+      postUrl: "https://x.com/tokomotor/status/222000222000",
+    });
+  });
+
+  test("publishXPost fails closed before reserve when baseline tweet read throws", async () => {
+    let reserved = false;
+    const page = makeAuthenticatedPage();
+    const origEval = page.evaluate;
+    page.evaluate = async (script) => {
+      if (String(script).includes("/*X_SEARCH_TWEETS*/")) {
+        throw new Error("DOM detached");
+      }
+      return origEval(script);
+    };
+    await expect(
+      publishXPost(page, {
+        text: "Posting baru",
+        username: "tokomotor",
+        beforeSubmit: async () => {
+          reserved = true;
+          return true;
+        },
+      }),
+    ).rejects.toMatchObject({ code: "X_POST_BASELINE_UNREADABLE", submitted: false });
+    expect(reserved).toBe(false);
+    expect(page.state.tweetClicks).toBe(0);
   });
 
   test("publishXPost fails closed when composer is not empty", async () => {
@@ -430,19 +512,27 @@ describe("X browser helpers", () => {
     expect(evalInDom(challengeRoot, X_PAGE_STATE_JS)).toMatchObject({ challengeRequired: true });
   });
 
-  test("replyToXPost reserves BEFORE typing and verifies submitted reply", async () => {
+  test("replyToXPost reserves BEFORE typing and verifies unique new reply URL", async () => {
     const events = [];
     const submittedFlags = [];
     const targetUrl = "https://x.com/buyer1/status/555666777";
+    const replyText = "Halo kak, unit masih ready silakan DM ya";
     const page = makeAuthenticatedPage({
       url: targetUrl,
       toastHref: "https://x.com/tokomotor/status/555666999",
+      tweetRows: [
+        { href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" },
+      ],
+      replyRowsAfterClick: [
+        { href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" },
+        { href: "/tokomotor/status/555666999", author: "tokomotor", text: replyText },
+      ],
       events,
     });
 
     const result = await replyToXPost(page, {
       postUrl: targetUrl,
-      text: "Halo kak, unit masih ready silakan DM ya",
+      text: replyText,
       username: "tokomotor",
       beforeSubmit: async () => {
         events.push("reserve");
@@ -465,6 +555,91 @@ describe("X browser helpers", () => {
     expect(events.indexOf("reserve")).toBeLessThan(events.indexOf("insertText"));
     expect(events.indexOf("insertText")).toBeLessThan(events.indexOf("clickReply"));
     expect(events.indexOf("clickReply")).toBeLessThan(events.indexOf("onSubmitted"));
+  });
+
+  test("replyToXPost throws before reserve when baseline tweets are unreadable and ignores toast-only proof", async () => {
+    let reserved = false;
+    const targetUrl = "https://x.com/buyer1/status/555666777";
+    const unreadablePage = makeAuthenticatedPage({ url: targetUrl });
+    const origEval = unreadablePage.evaluate;
+    unreadablePage.evaluate = async (script) => {
+      if (String(script).includes("/*X_SEARCH_TWEETS*/")) {
+        throw new Error("evaluate crashed");
+      }
+      return origEval(script);
+    };
+    await expect(
+      replyToXPost(unreadablePage, {
+        postUrl: targetUrl,
+        text: "Halo kak",
+        username: "tokomotor",
+        beforeSubmit: async () => {
+          reserved = true;
+          return true;
+        },
+        onSubmitted: async () => true,
+      }),
+    ).rejects.toMatchObject({ code: "X_REPLY_BASELINE_UNREADABLE", submitted: false });
+    expect(reserved).toBe(false);
+    expect(unreadablePage.state.replyClicks).toBe(0);
+
+    const toastOnlyPage = makeAuthenticatedPage({
+      url: targetUrl,
+      toastHref: "https://x.com/tokomotor/status/555666999",
+      tweetRows: [
+        { href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" },
+      ],
+    });
+    const flags = [];
+    const res = await replyToXPost(toastOnlyPage, {
+      postUrl: targetUrl,
+      text: "Halo kak",
+      username: "tokomotor",
+      beforeSubmit: async () => true,
+      onSubmitted: async (verified) => {
+        flags.push(verified);
+        return true;
+      },
+    });
+    expect(res).toEqual({
+      delivered: true,
+      deliveryVerified: false,
+      replyUrl: null,
+    });
+    expect(flags).toEqual([false]);
+  });
+
+  test("publishXPost fails closed when page state evaluation throws or submit disabled check throws", async () => {
+    const evalFailPage = makeAuthenticatedPage();
+    const origEval = evalFailPage.evaluate;
+    evalFailPage.evaluate = async (script) => {
+      if (String(script).includes("/*X_PAGE_STATE*/")) throw new Error("page eval failed");
+      return origEval(script);
+    };
+    await expect(
+      publishXPost(evalFailPage, { text: "Posting baru", username: "tokomotor" }),
+    ).rejects.toMatchObject({ code: "X_CHALLENGE_REQUIRED" });
+
+    const disabledFailPage = makeAuthenticatedPage();
+    const origLocator = disabledFailPage.locator;
+    disabledFailPage.locator = (selector) => {
+      const loc = origLocator(selector);
+      if (selector === SELECTORS.tweetButton) {
+        return {
+          ...loc,
+          first: () => ({
+            ...loc.first(),
+            isDisabled: async () => {
+              throw new Error("button detached");
+            },
+          }),
+        };
+      }
+      return loc;
+    };
+    await expect(
+      publishXPost(disabledFailPage, { text: "Posting baru", username: "tokomotor" }),
+    ).rejects.toMatchObject({ code: "X_SUBMIT_BUTTON_DISABLED" });
   });
 
   test("replyToXPost stops before typing when reservation is blocked", async () => {

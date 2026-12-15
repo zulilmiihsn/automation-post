@@ -2,10 +2,10 @@
 
 // Shared browser helpers for locating the active right-pane conversation grid.
 // Never selects hidden grids, nav/aside/dialog grids, or the left inbox list
-// grid. When a visible composer exists, prefers the visible grid with the
-// largest horizontal overlap with the composer rect (failing closed if none
-// overlaps). Without a composer (e.g. pending message request), uses the single
-// eligible grid or the rightmost grid in split-pane layouts.
+// grid. When a unique visible composer exists, requires a unique visible grid
+// horizontally overlapping the composer rect (failing closed if ambiguous or
+// none overlaps). Without a composer, requires a single unique eligible grid
+// (throws THREADS_DM_GRID_AMBIGUOUS instead of guessing rightmost).
 
 /** @param {any} el */
 function hasVisibleBox(el) {
@@ -65,6 +65,9 @@ function selectActiveGrid() {
   const composers = [
     ...document.querySelectorAll('div[contenteditable="true"][role="textbox"]'),
   ].filter(isGridEligible);
+  if (composers.length > 1) {
+    throw new Error("THREADS_DM_GRID_AMBIGUOUS");
+  }
   const composer = composers[0] || null;
   const composerRect = composer ? composer.getBoundingClientRect() : null;
   const grids = [...document.querySelectorAll('[role="grid"]')].filter(
@@ -72,23 +75,17 @@ function selectActiveGrid() {
   );
   if (!grids.length) return { grid: null, composerRect };
   if (composerRect) {
-    let bestGrid = null;
-    let bestOverlap = 0;
-    for (const candidate of grids) {
+    const overlapping = grids.filter((candidate) => {
       const r = candidate.getBoundingClientRect();
-      const overlap = Math.min(r.right, composerRect.right) - Math.max(r.left, composerRect.left);
-      if (overlap > bestOverlap) {
-        bestOverlap = overlap;
-        bestGrid = candidate;
-      }
+      return Math.min(r.right, composerRect.right) - Math.max(r.left, composerRect.left) > 0;
+    });
+    if (overlapping.length > 1) {
+      throw new Error("THREADS_DM_GRID_AMBIGUOUS");
     }
-    return { grid: bestGrid, composerRect };
+    return { grid: overlapping[0] || null, composerRect };
   }
   if (grids.length === 1) return { grid: grids[0], composerRect: null };
-  const rightmost = grids.reduce((best, candidate) =>
-    candidate.getBoundingClientRect().left > best.getBoundingClientRect().left ? candidate : best,
-  );
-  return { grid: rightmost, composerRect: null };
+  throw new Error("THREADS_DM_GRID_AMBIGUOUS");
 }
 
 const ACTIVE_GRID_DEPS = [hasVisibleBox, isGridEligible, isInboxListGrid, selectActiveGrid];

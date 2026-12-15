@@ -3,7 +3,9 @@ const path = require("node:path");
 const FacebookBot = require("../bot");
 
 /**
- * Get an active pooled FacebookBot for an account, or launch a fresh instance.
+ * Single-browser pool: returns the active FacebookBot for `account` if already
+ * open, otherwise closes any other open pooled browser first before launching
+ * a fresh instance (enforces global single-browser invariant).
  *
  * @param {import("../orchestrator")} ctx
  * @param {Map<string, any>} pool
@@ -12,6 +14,15 @@ const FacebookBot = require("../bot");
  */
 async function getPooledBot(ctx, pool, account) {
   const key = String(account.id);
+  for (const [otherKey, otherBot] of Array.from(pool.entries())) {
+    if (otherKey === key) continue;
+    try {
+      await otherBot.close();
+    } catch (_e) {}
+    ctx.activeBots.delete(otherBot);
+    pool.delete(otherKey);
+  }
+
   let bot = pool.get(key);
   if (bot && bot.page && !bot.page.isClosed?.()) return bot;
   if (bot) {
@@ -29,7 +40,13 @@ async function getPooledBot(ctx, pool, account) {
       : path.join(process.cwd(), account.profile),
   });
   ctx.activeBots.add(bot);
-  await bot.init();
+  try {
+    await bot.init();
+  } catch (err) {
+    ctx.activeBots.delete(bot);
+    await bot.close().catch(() => {});
+    throw err;
+  }
   pool.set(key, bot);
   return bot;
 }

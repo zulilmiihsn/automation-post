@@ -1,27 +1,41 @@
 // Strict price parsing: one path, no magnitude guessing. Accepted forms:
-// explicit unit (jt/juta/rb/ribu), Indonesian thousand-grouped integer
-// ("12.500.000", "150.000"), or plain digits. Anything else is rejected
-// ("") so callers fail closed instead of publishing a guessed price.
-function normalizeListingPrice(price) {
-  if (!price && price !== 0) return "";
-  const value = String(price).trim().toLowerCase().replace(/rp\.?/g, "").trim();
+// optional single leading "Rp"/"Rp." prefix followed by:
+// - explicit unit (jt/juta/rb/ribu) with optional single decimal separator and 1-2 digits
+// - thousand-grouped integer with one consistent separator (all dots or all commas, groups of 3)
+// - plain digits
+// Anything else (including non-positive or unsafe integers) is rejected ("").
+const GROUPED_PRICE_RE = /^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/;
 
-  const unitMatch = value.match(/^([\d.,]+)\s*(jt|juta|rb|ribu)$/);
+function normalizeListingPrice(price) {
+  if (typeof price !== "string" && typeof price !== "number") return "";
+  if (typeof price === "number" && (!Number.isFinite(price) || price <= 0)) return "";
+
+  const value = String(price)
+    .trim()
+    .toLowerCase()
+    .replace(/^rp\.?\s*/i, "")
+    .trim();
+  if (!value) return "";
+
+  const unitMatch = value.match(/^(\d+(?:[.,]\d{1,2})?)\s*(jt|juta|rb|ribu)$/);
   if (unitMatch) {
-    const parsed = unitMatch[1].replace(/,(\d{1,2})$/, ".$1");
-    const amount = Number.parseFloat(parsed);
-    if (!Number.isFinite(amount) || amount <= 0) return "";
+    const [wholeStr, fracStr = ""] = unitMatch[1].split(/[.,]/);
+    const whole = Number(wholeStr);
     const multiplier = unitMatch[2] === "jt" || unitMatch[2] === "juta" ? 1_000_000 : 1_000;
-    return String(Math.round(amount * multiplier));
+    const fracScaled = fracStr ? Number(fracStr.padEnd(2, "0")) * (multiplier / 100) : 0;
+    const amount = whole * multiplier + fracScaled;
+    return Number.isSafeInteger(whole) && Number.isSafeInteger(amount) && amount > 0
+      ? String(amount)
+      : "";
   }
 
-  if (/^\d{1,3}([.,]\d{3})+$/.test(value)) {
-    const amount = Number.parseInt(value.replace(/[.,]/g, ""), 10);
+  if (GROUPED_PRICE_RE.test(value)) {
+    const amount = Number(value.replace(/[.,]/g, ""));
     return Number.isSafeInteger(amount) && amount > 0 ? String(amount) : "";
   }
 
   if (/^\d+$/.test(value)) {
-    const amount = Number.parseInt(value, 10);
+    const amount = Number(value);
     return Number.isSafeInteger(amount) && amount > 0 ? String(amount) : "";
   }
 
@@ -49,7 +63,7 @@ function sanitizeListingDescription(description) {
     /Harga\s+(?:Rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?(?:\s*(?:jt|juta|rb|ribu))?)/gi;
   return String(description).replace(pricePattern, (match, rawPrice) => {
     const hasUnit = /\b(?:jt|juta|rb|ribu)\b/i.test(rawPrice);
-    const grouped = /^\d{1,3}([.,]\d{3})+$/.test(rawPrice.trim());
+    const grouped = GROUPED_PRICE_RE.test(rawPrice.trim());
     const digits = rawPrice.replace(/[^0-9]/g, "");
     if (!hasUnit && !grouped && digits.length < 6) return match;
 

@@ -189,15 +189,7 @@ const BUBBLES_JS = ({ buyerFirst }) => {
   }
   const counts = new Map();
   for (const message of out) counts.set(message.text, (counts.get(message.text) || 0) + 1);
-  const seen = new Set();
   return out
-    .reverse()
-    .filter((m) => {
-      if (seen.has(m.text)) return false;
-      seen.add(m.text);
-      return true;
-    })
-    .reverse()
     .slice(-30)
     .map((message) => ({ ...message, duplicateText: counts.get(message.text) > 1 }));
 };

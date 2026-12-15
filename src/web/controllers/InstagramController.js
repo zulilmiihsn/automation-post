@@ -352,7 +352,7 @@ class InstagramController {
         });
         const text = String(draft.reply || "").trim();
         if (!text) continue;
-        await sendInstagramText(session.page, draft.engine || "api", text, {
+        const outcome = await sendInstagramText(session.page, draft.engine || "api", text, {
           threadUrl,
           beforeSubmit: async () => {
             const current = await readInstagramThread(session.page, {
@@ -369,16 +369,35 @@ class InstagramController {
             DataService.updateInstagramDmAttempt(account.id, threadUrl, previousHash, "submitted"),
           log: logger,
         });
-        DataService.addInstagramMessage(thread.key, "bot", text, { directionVerified: false });
-        DataService.bumpInstagramFollowup(thread.key);
-        handled += 1;
+        const deliveryVerified = Boolean(outcome?.deliveryVerified);
+        DataService.addInstagramMessage(thread.key, "bot", text, {
+          directionVerified: deliveryVerified,
+        });
+        if (deliveryVerified) {
+          DataService.bumpInstagramFollowup(thread.key);
+          handled += 1;
+        } else {
+          uncertain = true;
+          break;
+        }
       }
-      return res.json({ success: true, handled, uncertain });
+      if (uncertain) {
+        return res.status(409).json({
+          success: false,
+          error: "Follow-up Instagram dihentikan karena pengiriman belum terverifikasi.",
+          handled,
+          uncertain: true,
+        });
+      }
+      return res.json({ success: true, handled, uncertain: false });
     } catch (error) {
       uncertain = true;
-      return res
-        .status(409)
-        .json({ error: error.message || "Follow-up Instagram terhenti.", handled });
+      return res.status(409).json({
+        success: false,
+        error: error.message || "Follow-up Instagram terhenti.",
+        handled,
+        uncertain: true,
+      });
     } finally {
       if (session?.browser) await session.browser.close().catch(() => {});
       releaseInstagramOperation();

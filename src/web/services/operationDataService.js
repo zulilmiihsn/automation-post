@@ -210,16 +210,36 @@ module.exports = {
     return db.prepare("DELETE FROM health_events WHERE timestamp < ?").run(cutoff);
   },
 
-  reserveViralMaster(listingId, accountId) {
+  reserveViralMaster(listingId, accountId, budget = null) {
     if (!Number.isSafeInteger(Number(listingId)) || Number(listingId) <= 0 || !accountId)
       return false;
-    return (
-      db
-        .prepare(
-          "INSERT OR IGNORE INTO viral_master_pending (listing_id, account_id) SELECT id, ? FROM listings WHERE id = ? AND (existingPostUrl IS NULL OR existingPostUrl = '')",
-        )
-        .run(accountId, Number(listingId)).changes === 1
-    );
+    const enforceBudget = Number.isFinite(budget) && Number(budget) > 0;
+    const today = new Date().toISOString().split("T")[0];
+    return db
+      .transaction(() => {
+        if (enforceBudget) {
+          const used =
+            db
+              .prepare(
+                "SELECT count FROM action_budget WHERE account_id = ? AND action_type = 'post' AND date = ?",
+              )
+              .get(accountId, today)?.count || 0;
+          if (used >= Number(budget)) return false;
+        }
+        const inserted = db
+          .prepare(
+            "INSERT OR IGNORE INTO viral_master_pending (listing_id, account_id) SELECT id, ? FROM listings WHERE id = ? AND (existingPostUrl IS NULL OR existingPostUrl = '')",
+          )
+          .run(accountId, Number(listingId));
+        if (inserted.changes !== 1) return false;
+        if (enforceBudget) {
+          db.prepare(
+            "INSERT INTO action_budget (account_id, action_type, date, count) VALUES (?, 'post', ?, 1) ON CONFLICT(account_id, action_type, date) DO UPDATE SET count = count + 1",
+          ).run(accountId, today);
+        }
+        return true;
+      })
+      .immediate();
   },
 
   getViralMasterPending(listingId) {

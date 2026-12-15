@@ -29,13 +29,12 @@ async function handleFb(sub, rest, flags) {
     return apiRequest("POST", `/api/chat/threads/${encoded}/read`);
   }
   if (sub === "chat-draft") {
-    const key = requireFlag(flags, "thread", "thread key dari inbox facebook");
-    const buyerMessage = requireFlag(flags, "text", "pesan pembeli untuk dibalas");
-    return apiRequest("POST", "/api/chat/reply/generate", {
-      key,
-      buyerMessage,
-      accountId: flags.account ? String(flags.account) : undefined,
-    });
+    const threadKey = requireFlag(flags, "thread", "thread key dari inbox facebook");
+    const payload = { threadKey };
+    if (flags.engine) payload.engine = String(flags.engine);
+    if (flags.text) payload.buyerMessage = String(flags.text);
+    if (flags.account) payload.accountId = String(flags.account);
+    return apiRequest("POST", "/api/chat/reply/generate", payload);
   }
   throw new Error(`Sub-command fb tidak dikenal: ${sub}`);
 }

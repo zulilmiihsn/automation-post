@@ -89,19 +89,21 @@ async function processAccount(ctx, account, activeListings) {
       while (retries > 0) {
         try {
           await ctx._processListing(bot, account, listing, count, activeListings.length);
-          if (ctx.stopped) break;
-          try {
-            DataService.setAppConfig(`checkpoint_${account.id}_${ctx.runMode}`, String(i + 1));
-          } catch (_e) {
-            ctx.logger.warn(`Gagal simpan checkpoint: ${_e.message}`);
-          }
           if (includesMarketplace && bot.marketplace?.publishResponseUnverified) {
+            DataService.updateListingStatus(listing.id, "unverified");
+            ctx.stopped = true;
             /** @type {Error & { code?: string }} */
             const error = new Error(
               "Respons Publish belum terverifikasi; periksa Facebook sebelum melanjutkan akun ini.",
             );
             error.code = "MARKETPLACE_PUBLISH_UNVERIFIED";
             throw error;
+          }
+          if (ctx.stopped) break;
+          try {
+            DataService.setAppConfig(`checkpoint_${account.id}_${ctx.runMode}`, String(i + 1));
+          } catch (_e) {
+            ctx.logger.warn(`Gagal simpan checkpoint: ${_e.message}`);
           }
           break;
         } catch (e) {
@@ -112,8 +114,12 @@ async function processAccount(ctx, account, activeListings) {
 
           if (
             e.code === "MARKETPLACE_PUBLISH_UNVERIFIED" ||
-            e.code === "MARKETPLACE_PUBLISH_UNCERTAIN"
+            e.code === "MARKETPLACE_PUBLISH_UNCERTAIN" ||
+            e.code === "FEED_PUBLISH_UNCERTAIN" ||
+            e.code === "MASTER_FEED_PENDING" ||
+            e.code === "SHARE_SUBMIT_UNCERTAIN"
           ) {
+            ctx.stopped = true;
             throw e;
           } else if (classification === "TRANSIENT" && retries > 1) {
             ctx.logger.warn(
@@ -144,6 +150,17 @@ async function processAccount(ctx, account, activeListings) {
       }
     }
   } catch (err) {
+    if (
+      err.code === "MARKETPLACE_PUBLISH_UNVERIFIED" ||
+      err.code === "MARKETPLACE_PUBLISH_UNCERTAIN" ||
+      err.code === "FEED_PUBLISH_UNCERTAIN" ||
+      err.code === "MASTER_FEED_PENDING" ||
+      err.code === "SHARE_SUBMIT_UNCERTAIN"
+    ) {
+      ctx.stopped = true;
+      ctx.logger.error(`[${displayName}] Antrean akun dihentikan karena hasil belum terverifikasi:`, err);
+      throw err;
+    }
     if (err.message !== "ACCOUNT_LIMIT_REACHED" && err.message !== "BROWSER_CLOSED") {
       ctx.logger.error(`[${displayName}] Kesalahan:`, err);
     }
@@ -182,27 +199,47 @@ async function phase1FeedAndShare(ctx, bot, account, listing) {
         ctx.logger.warn(`[${displayName}] Budget harian 'post' habis. Skip feed post.`);
         return false;
       }
+      if (DataService.hasViralMasterPending(listing.id)) {
+        ctx.logger.warn(
+          `[${displayName}] Master Feed listing ${listing.id} belum terverifikasi; tidak dibuat ulang.`,
+        );
+        /** @type {Error & { code?: string }} */
+        const err = new Error("Percobaan master Feed sebelumnya belum terverifikasi.");
+        err.code = "MASTER_FEED_PENDING";
+        throw err;
+      }
       ctx.logger.method("TRY", "orchestrator.feedUrl.newFeedPost", `listing=${listing.id}`);
-      const postResult = await ctx._postToFeed(bot, account, listing);
+      const postResult = await ctx._postToFeed(bot, account, listing, {
+        beforePublish: () =>
+          RateLimiter.canAct(account.id, "post") &&
+          DataService.reserveViralMaster(listing.id, account.id, RateLimiter.getBudget("post")),
+      });
+      if (postResult?.uncertain) {
+        /** @type {Error & { code?: string }} */
+        const err = new Error(
+          "Hasil publish Feed belum terverifikasi; proses dihentikan tanpa mengulang.",
+        );
+        err.code = "FEED_PUBLISH_UNCERTAIN";
+        throw err;
+      }
       shareUrl = postResult.url;
       postSuccess = postResult.success;
-      if (postSuccess) {
-        RateLimiter.recordAction(account.id, "post");
-      }
 
       if (shareUrl) {
         ctx.logger.method("SUCCESS", "orchestrator.feedUrl.newFeedPost", `url=${shareUrl}`);
         listing.existingPostUrl = shareUrl;
-        DataService.updateListingById(listing.id, listing)
-          .then(() => {
-            ctx.logger.success(
-              `[${displayName}] Berhasil menyimpan link post baru ke DB: ${shareUrl}`,
-            );
-            ctx.logger.info(`[SYSTEM] [REFRESH_UI] Data link berhasil disimpan`);
-          })
-          .catch((err) => {
-            ctx.logger.error("Gagal menyimpan link ke DB", err);
-          });
+        if (!DataService.commitViralMaster(listing.id, shareUrl, listing.photoUsage || {})) {
+          /** @type {Error & { code?: string }} */
+          const err = new Error(
+            "URL master Feed berubah atau gagal dikomit; reservasi tetap diamankan.",
+          );
+          err.code = "FEED_PUBLISH_UNCERTAIN";
+          throw err;
+        }
+        ctx.logger.success(
+          `[${displayName}] Berhasil menyimpan link post baru ke DB: ${shareUrl}`,
+        );
+        ctx.logger.info(`[SYSTEM] [REFRESH_UI] Data link berhasil disimpan`);
       }
       if (!postSuccess) {
         ctx.logger.method("FAIL", "orchestrator.feedUrl.newFeedPost", "postSuccess=false");
@@ -226,7 +263,23 @@ async function phase1FeedAndShare(ctx, bot, account, listing) {
           "orchestrator.phase.shareToGroups",
           shareUrl ? "method=persisted-url" : "method=current-page-post",
         );
-        accountRestricted = await ctx._shareToGroups(bot, account, listing, shareUrl);
+        /** @type {Array<{ status?: string }>} */
+        const shareSummary = [];
+        accountRestricted = await ctx._shareToGroups(
+          bot,
+          account,
+          listing,
+          shareUrl,
+          shareSummary,
+        );
+        if (shareSummary.some((item) => item.status === "unverified")) {
+          /** @type {Error & { code?: string }} */
+          const err = new Error(
+            "Hasil share grup belum terverifikasi; proses dihentikan tanpa mengulang.",
+          );
+          err.code = "SHARE_SUBMIT_UNCERTAIN";
+          throw err;
+        }
         if (!accountRestricted) {
           ctx.logger.method("SUCCESS", "orchestrator.phase.shareToGroups");
         }
@@ -260,7 +313,7 @@ async function phase1FeedAndShare(ctx, bot, account, listing) {
  * @param {any} bot
  * @param {import("../../types").Account} account
  * @param {import("../../types").Listing} listing
- * @returns {Promise<boolean>}
+ * @returns {Promise<boolean | null>}
  */
 async function phase2Marketplace(ctx, bot, account, listing) {
   const displayName = account.fbName || account.name;
@@ -282,14 +335,43 @@ async function phase2Marketplace(ctx, bot, account, listing) {
       timeout: 60000,
     });
 
-    const result = await bot.postListing({
-      ...listing,
-      targetGroups: listing.targetGroup,
-      maxGroups: Math.min(listing.maxGroups || 20, 20),
-    });
+    const result = await bot.postListing(
+      {
+        ...listing,
+        targetGroups: listing.targetGroup,
+        maxGroups: Math.min(listing.maxGroups || 20, 20),
+      },
+      {
+        beforePublish: () =>
+          RateLimiter.canAct(account.id, "post") &&
+          DataService.claimMarketplaceListing(
+            listing.id,
+            account.id,
+            RateLimiter.getBudget("post"),
+          ),
+      },
+    );
+
+    if (result?.unverified || bot.marketplace?.publishResponseUnverified) {
+      DataService.recordAutomationEvent({
+        actionType: "marketplace_post",
+        runId: ctx.runId,
+        mode: ctx.runMode,
+        accountId: account.id,
+        listingId: listing.id,
+        result: "failed",
+        message: `Marketplace publish belum terverifikasi: ${listing.title}`,
+        metadata: { unverified: true },
+      });
+      /** @type {Error & { code?: string }} */
+      const error = new Error(
+        "Respons Publish belum terverifikasi; periksa Facebook sebelum melanjutkan akun ini.",
+      );
+      error.code = "MARKETPLACE_PUBLISH_UNVERIFIED";
+      throw error;
+    }
 
     if (result?.success) {
-      RateLimiter.recordAction(account.id, "post");
       DataService.recordAutomationEvent({
         actionType: "marketplace_post",
         runId: ctx.runId,
@@ -298,6 +380,7 @@ async function phase2Marketplace(ctx, bot, account, listing) {
         listingId: listing.id,
         result: "success",
         message: `Berhasil posting Marketplace: ${listing.title}`,
+        metadata: { listingUrl: result.listingUrl || null },
       });
       ctx.logger.method("SUCCESS", "orchestrator.phase.marketplace", `listing=${listing.id}`);
       ctx.logger.success(`[${displayName}] Berhasil posting Marketplace: ${listing.title}`);
@@ -312,6 +395,7 @@ async function phase2Marketplace(ctx, bot, account, listing) {
       result: "failed",
       message: `Marketplace tidak mengonfirmasi posting: ${listing.title}`,
     });
+    return false;
   } else {
     ctx.logger.method(
       "SKIP",
@@ -319,7 +403,7 @@ async function phase2Marketplace(ctx, bot, account, listing) {
       `runMode=${ctx.runMode};postMarketplace=${listing.postMarketplace}`,
     );
   }
-  return false;
+  return null;
 }
 
 /**
@@ -419,6 +503,21 @@ async function processListing(ctx, bot, account, listing, count, total) {
     }
 
     const marketplaceSuccess = await ctx._phase2Marketplace(bot, account, listing);
+    const includesMarketplace =
+      listing.postMarketplace !== false &&
+      (ctx.runMode === "all" || ctx.runMode === "marketplace");
+    if (includesMarketplace && bot.marketplace?.publishResponseUnverified) {
+      /** @type {Error & { code?: string }} */
+      const error = new Error(
+        "Respons Publish belum terverifikasi; periksa Facebook sebelum melanjutkan akun ini.",
+      );
+      error.code = "MARKETPLACE_PUBLISH_UNVERIFIED";
+      throw error;
+    }
+    if (includesMarketplace && marketplaceSuccess === false) {
+      DataService.updateListingStatus(listing.id, "failed");
+      return;
+    }
     if (marketplaceSuccess && listing.selectedPhotos && listing.selectedPhotos.length > 0) {
       listing.selectedPhotos.forEach((p) => {
         photoUsage[p] = (photoUsage[p] || 0) + 1;

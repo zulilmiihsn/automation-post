@@ -34,19 +34,11 @@ function selectActiveDmViewport() {
   const candidates = /** @type {any[]} */ ([
     ...document.querySelectorAll('[data-testid="DmActivityViewport"]'),
   ]).filter(hasVisibleBox);
-  if (candidates.length > 0) {
-    candidates.sort((a, b) => {
-      const ra = a.getBoundingClientRect();
-      const rb = b.getBoundingClientRect();
-      return rb.width * rb.height - ra.width * ra.height;
-    });
-    return candidates[0];
-  }
-  const scrollers = /** @type {any[]} */ ([
-    ...document.querySelectorAll('[data-testid="DmScrollerContainer"]'),
-  ]).filter(hasVisibleBox);
-  if (scrollers.length > 0) return scrollers[0];
-  return null;
+  const withComposer = candidates.filter((vp) => {
+    const composer = vp.querySelector('[data-testid="dmComposerTextInput"]');
+    return Boolean(composer && hasVisibleBox(composer));
+  });
+  return withComposer.length === 1 ? withComposer[0] : null;
 }
 
 function readDmStateDom() {
@@ -106,54 +98,31 @@ function readInboxDom() {
   ]);
   const extractHandle = (row) => {
     const spans = /** @type {any[]} */ ([...row.querySelectorAll("span")]);
+    const handles = new Set();
     for (const span of spans) {
       const text = String(span.innerText || span.textContent || "").trim();
       const match = text.match(/^@([a-z0-9_]{1,15})$/i);
       if (match && !RESERVED_USERS.has(match[1].toLowerCase())) {
-        return match[1].toLowerCase();
+        handles.add(match[1].toLowerCase());
       }
     }
-    const links = /** @type {any[]} */ ([...row.querySelectorAll("a[href]")]);
-    for (const link of links) {
-      const href = String(link.getAttribute("href") || "").trim();
-      const match = href.match(/^\/([a-z0-9_]{1,15})\/?$/i);
-      if (match && !RESERVED_USERS.has(match[1].toLowerCase())) {
-        return match[1].toLowerCase();
-      }
-    }
-    const lines = String(row.innerText || "")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
-    for (const line of lines) {
-      const match = line.match(/@([a-z0-9_]{1,15})\b/i);
-      if (match && !RESERVED_USERS.has(match[1].toLowerCase())) {
-        return match[1].toLowerCase();
-      }
-    }
-    return "";
+    return handles.size === 1 ? [...handles][0] : "";
   };
 
   const extractHref = (row) => {
-    const direct = String(row.getAttribute("href") || "").trim();
-    if (/\/messages\/[A-Za-z0-9_-]{3,80}\/?$/.test(direct)) return direct;
-    const childAnchor = row.querySelector('a[href*="/messages/"]');
-    if (childAnchor) {
-      const href = String(childAnchor.getAttribute("href") || "").trim();
-      if (/\/messages\/[A-Za-z0-9_-]{3,80}\/?$/.test(href)) return href;
+    const anchors = /** @type {any[]} */ ([...row.querySelectorAll('a[href*="/messages/"]')]);
+    if (typeof row.matches === "function" && row.matches('a[href*="/messages/"]')) {
+      anchors.unshift(row);
     }
-    if (typeof row.closest === "function") {
-      const parentAnchor = row.closest('a[href*="/messages/"]');
-      if (parentAnchor) {
-        const href = String(parentAnchor.getAttribute("href") || "").trim();
-        if (/\/messages\/[A-Za-z0-9_-]{3,80}\/?$/.test(href)) return href;
+    const hrefs = new Set();
+    for (const anchor of anchors) {
+      const href = String(anchor.getAttribute("href") || "").trim();
+      const match = href.match(/\/messages\/([A-Za-z0-9_-]{3,80})\/?$/);
+      if (match && !RESERVED_DM_PATHS.has(match[1].toLowerCase())) {
+        hrefs.add(href);
       }
     }
-    const convId = String(row.getAttribute("data-conversation-id") || "").trim();
-    if (/^[A-Za-z0-9_-]{3,80}$/.test(convId) && !RESERVED_DM_PATHS.has(convId.toLowerCase())) {
-      return `/messages/${convId}`;
-    }
-    return "";
+    return hrefs.size === 1 ? [...hrefs][0] : "";
   };
 
   const extractPreview = (row, username) => {
@@ -253,17 +222,11 @@ function readHeaderDom() {
     }
   };
 
-  const viewport = selectActiveDmViewport();
-  const explicitHeader = document.querySelector('[data-testid="DMConversationHeader"]');
-  const scopeNode = explicitHeader && hasVisibleBox(explicitHeader) ? explicitHeader : viewport;
-  if (!scopeNode) return null;
-
-  const viewportRect = viewport
-    ? viewport.getBoundingClientRect()
-    : scopeNode.getBoundingClientRect();
-  const headerMaxBottom = viewportRect.top + 160;
-  const paneLeft = viewportRect.left - 24;
-  const paneRight = viewportRect.right + 24;
+  const headers = /** @type {any[]} */ ([
+    ...document.querySelectorAll('[data-testid="DMConversationHeader"]'),
+  ]).filter(hasVisibleBox);
+  if (headers.length !== 1) return null;
+  const header = headers[0];
 
   const isExcluded = (el) =>
     Boolean(
@@ -274,43 +237,27 @@ function readHeaderDom() {
         el.closest('[data-testid="messageEntry"]')),
     );
 
-  const inHeaderBand = (el) => {
-    if (
-      explicitHeader &&
-      typeof explicitHeader.contains === "function" &&
-      explicitHeader.contains(el)
-    ) {
-      return isVisibleInViewport(el);
-    }
-    if (!isVisibleInViewport(el)) return false;
-    const r = el.getBoundingClientRect();
-    return (
-      r.top >= viewportRect.top - 12 &&
-      r.bottom <= headerMaxBottom &&
-      r.left >= paneLeft &&
-      r.right <= paneRight
-    );
-  };
-
-  const found = new Set();
-  const links = /** @type {any[]} */ ([...document.querySelectorAll("a[href]")]);
+  const linkUsers = new Set();
+  const links = /** @type {any[]} */ ([...header.querySelectorAll("a[href]")]);
   for (const link of links) {
-    if (isExcluded(link) || !inHeaderBand(link)) continue;
+    if (isExcluded(link) || !isVisibleInViewport(link)) continue;
     const user = extractProfileUser(link.getAttribute("href"));
-    if (user) found.add(user);
+    if (user) linkUsers.add(user);
   }
+  if (linkUsers.size !== 1) return null;
+  const resolved = [...linkUsers][0];
 
-  const spans = /** @type {any[]} */ ([...scopeNode.querySelectorAll("span")]);
+  const spans = /** @type {any[]} */ ([...header.querySelectorAll("span")]);
   for (const span of spans) {
-    if (isExcluded(span) || !inHeaderBand(span)) continue;
+    if (isExcluded(span) || !isVisibleInViewport(span)) continue;
     const text = String(span.innerText || span.textContent || "").trim();
     const match = text.match(/^@([a-z0-9_]{1,15})$/i);
-    if (match && !RESERVED.has(match[1].toLowerCase())) {
-      found.add(match[1].toLowerCase());
+    if (match && !RESERVED.has(match[1].toLowerCase()) && match[1].toLowerCase() !== resolved) {
+      return null;
     }
   }
 
-  return found.size === 1 ? [...found][0] : null;
+  return resolved;
 }
 
 function extractMessagesDom() {
@@ -376,8 +323,7 @@ function extractMessagesDom() {
     }
     const raw = String(entry.innerText || entry.textContent || "").trim();
     if (raw) return raw.slice(0, 2000);
-    if (entry.querySelector("img, video, audio")) return "[media]";
-    return "";
+    return "[media]";
   };
 
   const entries = /** @type {any[]} */ ([

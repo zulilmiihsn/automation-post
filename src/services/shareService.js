@@ -532,6 +532,37 @@ class ShareService {
           }),
         );
       }, caption);
+      const normalizeCaption = (val) =>
+        String(val || "")
+          .replace(/\r\n/g, "\n")
+          .trim();
+      const expectedCaption = normalizeCaption(caption);
+      const landed = await this.engine.waitForCondition(
+        async () => {
+          const observed = await captionInput
+            .evaluate((element) => {
+              const el = /** @type {HTMLElement} */ (element);
+              return {
+                innerText: String(el.innerText || ""),
+                textContent: String(el.textContent || ""),
+              };
+            })
+            .catch(() => null);
+          if (!observed) return false;
+          return (
+            normalizeCaption(observed.innerText) === expectedCaption ||
+            normalizeCaption(observed.textContent) === expectedCaption
+          );
+        },
+        5000,
+        100,
+      );
+      if (!landed) {
+        this.logger.warn(
+          "Caption grup tidak cocok/terisi di composer setelah paste; share dibatalkan.",
+        );
+        return false;
+      }
       return true;
     } catch (_error) {
       return false;
@@ -582,8 +613,15 @@ class ShareService {
       return "unverified";
     }
 
-    // Tunggu composer tertutup agar tidak menghalangi langkah grup berikutnya.
-    await composer.waitFor({ state: "hidden", timeout: 40000 }).catch(() => {});
+    // Tunggu composer tertutup; jika gagal/timeout setelah klik, hasil tidak pasti (unverified).
+    try {
+      await composer.waitFor({ state: "hidden", timeout: 40000 });
+    } catch (_error) {
+      this.logger.warn(
+        "Composer share grup tidak tertutup setelah klik Post; status submit tidak pasti (unverified).",
+      );
+      return "unverified";
+    }
     return "submitted";
   }
 

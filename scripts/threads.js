@@ -154,6 +154,19 @@ async function main() {
     try {
       const result = await loginThreads({ profileDir, accountId });
       if (!result.username) throw new Error("Username Threads tidak terverifikasi.");
+      const expectedUsername = String(accountRecord?.username || "")
+        .trim()
+        .replace(/^@+/, "")
+        .toLowerCase();
+      const actualUsername = String(result.username || "")
+        .trim()
+        .replace(/^@+/, "")
+        .toLowerCase();
+      if (expectedUsername && expectedUsername !== actualUsername) {
+        throw new Error(
+          `Identitas sesi Threads (@${actualUsername}) berbeda dari akun tersimpan (@${expectedUsername}). Login ulang secara manual.`,
+        );
+      }
       if (adoptLegacy)
         await DataService.bindThreadsAccountSession(accountId, result.username, {
           adoptLegacy: true,
@@ -250,6 +263,15 @@ async function main() {
     session.username = await getThreadsReplyAccountUsername(page);
     if (!/^[a-z0-9._]{1,30}$/i.test(session.username))
       throw new Error("Identitas sesi Threads tidak valid.");
+    const storedThreadsUser = String(accountRecord?.username || "")
+      .trim()
+      .replace(/^@+/, "")
+      .toLowerCase();
+    if (storedThreadsUser && storedThreadsUser !== session.username.toLowerCase()) {
+      throw new Error(
+        `Identitas sesi Threads (@${session.username}) berbeda dari akun tersimpan (@${storedThreadsUser}). Login ulang secara manual.`,
+      );
+    }
     DataService.bindThreadsAccountSession(accountId, session.username);
 
     for (let index = 0; index < prepared.length; index += 1) {

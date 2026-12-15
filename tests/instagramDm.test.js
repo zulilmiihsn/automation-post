@@ -65,6 +65,24 @@ describe("Instagram DM guarded submit", () => {
       isOutgoing: null,
       directionVerified: false,
     });
+    expect(
+      classifyInstagramMessage(
+        { sender: "shop", text: "[Pesan nonteks: isi tidak dapat diverifikasi]" },
+        "shop",
+      ),
+    ).toEqual({
+      isOutgoing: null,
+      directionVerified: false,
+    });
+    expect(
+      classifyInstagramMessage(
+        { sender: "buyer_1", text: "[Pesan nonteks: isi tidak dapat diverifikasi]" },
+        "shop",
+      ),
+    ).toEqual({
+      isOutgoing: null,
+      directionVerified: false,
+    });
   });
 
   test("parses a thread row from inbox preview text", () => {

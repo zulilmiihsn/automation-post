@@ -12,6 +12,7 @@ const {
 const contentBankScheduler = require("../src/services/contentBankScheduler");
 const ContentBankController = require("../src/web/controllers/ContentBankController");
 const threadsBrowser = require("../src/services/threadsBrowser");
+const threadsReplies = require("../src/services/threadsReplies");
 const instagramBrowser = require("../src/services/instagramBrowser");
 const xBrowser = require("../src/services/xBrowser");
 const chatReplyService = require("../src/services/chatReplyService");
@@ -182,6 +183,7 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
       jest
         .spyOn(xBrowser, "openXSession")
         .mockResolvedValue({ browser: { close }, page: mockPage });
+      jest.spyOn(xBrowser, "getXUsername").mockResolvedValue("xgrowth");
       jest.spyOn(xBrowser, "publishXPost").mockResolvedValue({
         delivered: true,
         deliveryVerified: true,
@@ -215,6 +217,7 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
 
       const close = jest.fn().mockResolvedValue(undefined);
       jest.spyOn(xBrowser, "openXSession").mockResolvedValue({ browser: { close }, page: {} });
+      jest.spyOn(xBrowser, "getXUsername").mockResolvedValue("xgrowth");
       const uncertainError = /** @type {Error & { code?: string }} */ (
         new Error("Uncertain submit")
       );
@@ -242,6 +245,7 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
       jest
         .spyOn(threadsBrowser, "openThreadsSession")
         .mockResolvedValue({ browser: { close }, page: { id: "th-page" } });
+      jest.spyOn(threadsReplies, "getThreadsReplyAccountUsername").mockResolvedValue("threadsgrowth");
       jest.spyOn(threadsBrowser, "publishThread").mockResolvedValue({
         status: "published",
         postUrl: "https://www.threads.com/@threadsgrowth/post/ABC123",
@@ -270,6 +274,7 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
       jest
         .spyOn(instagramBrowser, "openInstagramSession")
         .mockResolvedValue({ browser: { close }, page: { id: "ig-page" } });
+      jest.spyOn(instagramBrowser, "getInstagramUsername").mockResolvedValue("iggrowth");
       const pubSpy = jest.spyOn(instagramBrowser, "publishInstagramPost").mockResolvedValue({
         status: "published",
         postUrl: "https://www.instagram.com/iggrowth/p/XYZ789/",
@@ -288,6 +293,27 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
         }),
       );
       expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    test("fails closed on live session username mismatch without claiming or publishing", async () => {
+      const { xAcc } = seedLinkedAccounts();
+      const item = DataService.createContentBankItem({
+        space: "growth",
+        text: "Harus ditolak saat akun browser beda.",
+        targets: [{ channel: "x", accountId: xAcc.id }],
+      });
+      const targetId = item.targets[0].id;
+      const close = jest.fn().mockResolvedValue(undefined);
+      jest.spyOn(xBrowser, "openXSession").mockResolvedValue({ browser: { close }, page: {} });
+      jest.spyOn(xBrowser, "getXUsername").mockResolvedValue("akun_orang_lain");
+      const pubSpy = jest.spyOn(xBrowser, "publishXPost");
+
+      await expect(publishContentBankTarget(targetId)).rejects.toMatchObject({
+        code: "ACCOUNT_IDENTITY_MISMATCH",
+      });
+      expect(pubSpy).not.toHaveBeenCalled();
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(DataService.getContentBankTarget(targetId).status).toBe("draft");
     });
   });
 
@@ -337,6 +363,7 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
       });
       const close = jest.fn().mockResolvedValue(undefined);
       jest.spyOn(xBrowser, "openXSession").mockResolvedValue({ browser: { close }, page: {} });
+      jest.spyOn(xBrowser, "getXUsername").mockResolvedValue("xgrowth");
       jest.spyOn(xBrowser, "publishXPost").mockResolvedValue({
         delivered: true,
         deliveryVerified: true,
@@ -413,6 +440,7 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
 
       const close = jest.fn().mockResolvedValue(undefined);
       jest.spyOn(xBrowser, "openXSession").mockResolvedValue({ browser: { close }, page: {} });
+      jest.spyOn(xBrowser, "getXUsername").mockResolvedValue("xgrowth");
       jest.spyOn(xBrowser, "publishXPost").mockResolvedValue({
         delivered: true,
         deliveryVerified: true,

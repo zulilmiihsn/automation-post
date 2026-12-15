@@ -84,4 +84,67 @@ describe("agent-cli affiliate helpers", () => {
       "x",
     ]);
   });
+
+  test("resolveChannelAccount requires active + linked account and rejects inactive fallback", async () => {
+    const { resolveChannelAccount } = require("../scripts/cli/core");
+    const origFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify([
+          { id: "t1", name: "Inactive Threads", linked: 1, is_active: 0 },
+          { id: "t2", name: "Unlinked Threads", linked: 0, is_active: 1 },
+        ]),
+    });
+    try {
+      await expect(resolveChannelAccount("threads")).rejects.toThrow(
+        /Tidak ada akun threads yang aktif dan sudah login/i,
+      );
+      await expect(resolveChannelAccount("threads", "t1")).rejects.toThrow(
+        /tidak aktif atau belum login/i,
+      );
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  test("CLI inbox send-dm and channels fb chat-draft send threadKey payload (not key)", async () => {
+    const { handleSendDm } = require("../scripts/cli/inbox");
+    const { handleFb } = require("../scripts/cli/channels");
+    const origFetch = global.fetch;
+    const calls = [];
+    global.fetch = jest.fn(async (url, opts = {}) => {
+      calls.push({ url, method: opts.method || "GET", body: opts.body ? JSON.parse(opts.body) : null });
+      if (String(url).includes("/api/automation-status")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ isRunning: false }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, reply: "Halo" }),
+      };
+    });
+    try {
+      await handleSendDm("facebook", { account: "fb1", thread: "thread_123", text: "Halo kak" });
+      await handleFb("chat-draft", [], { thread: "thread_123", account: "fb1" });
+      const sendCall = calls.find((c) => String(c.url).includes("/api/chat/send"));
+      const draftCall = calls.find((c) => String(c.url).includes("/api/chat/reply/generate"));
+      expect(sendCall?.body).toEqual({
+        accountId: "fb1",
+        threadKey: "thread_123",
+        text: "Halo kak",
+      });
+      expect(draftCall?.body).toEqual({
+        threadKey: "thread_123",
+        accountId: "fb1",
+      });
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
 });

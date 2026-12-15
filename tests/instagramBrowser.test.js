@@ -1,6 +1,7 @@
 const {
   SELECTORS,
   clickExact,
+  collectProfilePostLinks,
   getInstagramUsername,
   isInstagramLoginUrl,
   isInstagramUrl,
@@ -33,10 +34,46 @@ describe("Instagram browser helpers", () => {
     expect(normalizeInstagramPostUrl("https://www.instagram.com/shop/reel/XYZ/", "shop")).toBe(
       "https://www.instagram.com/shop/reel/XYZ/",
     );
+    expect(normalizeInstagramPostUrl("/lawan/p/ABC/", "saya")).toBeNull();
+    expect(normalizeInstagramPostUrl("/lawan/reel/XYZ/", "saya")).toBeNull();
+    expect(normalizeInstagramPostUrl("/lawan/p/ABC/")).toBe("https://www.instagram.com/lawan/p/ABC/");
     expect(normalizeInstagramPostUrl("https://facebook.com/p/ABC")).toBeNull();
     expect(normalizeInstagramThreadUrl("https://www.instagram.com/direct/t/42/?x=1")).toBe(
       "https://www.instagram.com/direct/t/42/",
     );
+  });
+
+  test("empty-profile regex rejects 10 posts / 120 kiriman and accepts true 0 posts", async () => {
+    const makeProfilePage = (bodyText) => ({
+      goto: async () => {},
+      waitForTimeout: async () => {},
+      locator: () => ({
+        first: () => ({ waitFor: async () => {} }),
+        evaluateAll: async () => [],
+      }),
+      evaluate: async (fn) => {
+        const origDocument = global.document;
+        global.document = { body: { innerText: bodyText } };
+        try {
+          return fn();
+        } finally {
+          global.document = origDocument;
+        }
+      },
+    });
+
+    await expect(collectProfilePostLinks(makeProfilePage("10 posts"), "shop")).rejects.toThrow(
+      "baseline kosong tidak dipercaya",
+    );
+    await expect(collectProfilePostLinks(makeProfilePage("120 kiriman"), "shop")).rejects.toThrow(
+      "baseline kosong tidak dipercaya",
+    );
+    await expect(
+      collectProfilePostLinks(makeProfilePage("Profile\n0 posts\n5 followers"), "shop"),
+    ).resolves.toEqual([]);
+    await expect(
+      collectProfilePostLinks(makeProfilePage("0 kiriman"), "shop"),
+    ).resolves.toEqual([]);
   });
 
   test("reads username from the settings sidebar without feed candidates", async () => {

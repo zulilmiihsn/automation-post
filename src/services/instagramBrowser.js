@@ -46,10 +46,21 @@ function normalizeInstagramPostUrl(raw, username = "") {
   try {
     const url = new URL(String(raw || ""), INSTAGRAM_URL);
     if (!isInstagramUrl(url.toString())) return null;
-    const match = url.pathname.match(/^\/(?:[A-Za-z0-9._]+\/)?(p|reel)\/([A-Za-z0-9_-]+)/);
+    const match = url.pathname.match(/^\/(?:([A-Za-z0-9._]+)\/)?(p|reel)\/([A-Za-z0-9_-]+)/);
     if (!match) return null;
-    const owner = username ? `/${String(username).replace(/[^a-z0-9._]/gi, "")}` : "";
-    return `https://www.instagram.com${owner}/${match[1]}/${match[2]}/`;
+    const hrefOwner = match[1] || "";
+    const requestedOwner = username
+      ? String(username)
+          .trim()
+          .replace(/^@+/, "")
+          .replace(/[^a-z0-9._]/gi, "")
+      : "";
+    if (hrefOwner && requestedOwner && hrefOwner.toLowerCase() !== requestedOwner.toLowerCase()) {
+      return null;
+    }
+    const finalOwner = hrefOwner || requestedOwner;
+    const ownerPrefix = finalOwner ? `/${finalOwner}` : "";
+    return `https://www.instagram.com${ownerPrefix}/${match[2]}/${match[3]}/`;
   } catch {
     return null;
   }
@@ -273,7 +284,7 @@ async function collectProfilePostLinks(
     // empty baseline.
     const emptyEvidence = await page.evaluate(() => {
       const text = document.body ? document.body.innerText || "" : "";
-      return /no posts yet|belum ada (postingan|kiriman)|0\s*(posts?|postingan|kiriman)\b/i.test(
+      return /(?:no posts yet|belum ada (?:postingan|kiriman)|(?:^|[^0-9.,])0\s*(?:posts?|postingan|kiriman)\b)/i.test(
         text,
       );
     });

@@ -28,6 +28,7 @@ const FOLLOWUP_SKIP_ERROR_CODES = new Set([
   "X_DM_USERNAME_INVALID",
   "X_DM_THREAD_URL_INVALID",
   "X_DM_SCROLL_NOT_BOTTOM",
+  "X_DM_DIRECTION_UNVERIFIED",
 ]);
 
 const hashText = (text) => crypto.createHash("sha256").update(String(text), "utf8").digest("hex");
@@ -47,8 +48,11 @@ function safeHasXDmAttempt(accountId, attemptHash) {
   if (typeof DataService.hasXDmAttempt !== "function") return false;
   try {
     return Boolean(DataService.hasXDmAttempt(accountId, attemptHash));
-  } catch (_error) {
-    return false;
+  } catch (error) {
+    dmLogger.warn(
+      `Gagal mengecek riwayat attempt DM X (fail-closed blokir): ${error?.message || error}`,
+    );
+    return true;
   }
 }
 
@@ -176,29 +180,30 @@ class XDmController {
             for (const row of budgetedRows) {
               await openXDmThread(page, { threadUrl: row.href });
               const headerUsername = normalizeXUsername(await readXDmHeaderUsername(page));
+              if (!isValidXUsername(headerUsername)) {
+                const reason = `Username header DM X tidak terbaca untuk ${row.href}; thread dilewati.`;
+                dmLogger.warn(`Sync DM X skip (${account.name || account.id}): ${reason}`);
+                errors.push({
+                  accountId: account.id,
+                  accountName: account.name || account.id,
+                  threadUrl: row.href,
+                  error: reason,
+                });
+                continue;
+              }
               const rows =
                 (await readXDmMessages(page, {
                   threadUrl: row.href,
-                  username: headerUsername || normalizeXUsername(row.username),
+                  username: headerUsername,
                   log: dmLogger,
                 })) || [];
-              let storedUsername = null;
-              if (!headerUsername && typeof DataService.listXDmThreads === "function") {
-                const storedRows =
-                  (await DataService.listXDmThreads({ accountId: account.id, limit: 200 })) || [];
-                const byHref = storedRows.find(
-                  (item) => normalizeXThreadUrl(item.href) === normalizeXThreadUrl(row.href),
-                );
-                const candidate = normalizeXUsername(byHref?.username);
-                if (isValidXUsername(candidate)) storedUsername = candidate;
-              }
               const key = await DataService.upsertXDmThread({
                 accountId: account.id,
-                username: headerUsername || storedUsername || row.username,
+                username: headerUsername,
                 href: row.href,
                 lastMessage: row.preview,
                 source: row.source === "requests" ? "requests" : "inbox",
-                overwriteUsername: Boolean(headerUsername),
+                overwriteUsername: true,
               });
               for (const item of rows) {
                 const saved = await DataService.addXDmMessage(
@@ -295,6 +300,7 @@ class XDmController {
           (await readXDmMessages(page, {
             threadUrl,
             username: counterpart,
+            requireBottom: true,
             log: dmLogger,
           })) || [];
         const last = before[before.length - 1];
@@ -317,7 +323,11 @@ class XDmController {
             beforeSubmit: async () => {
               if (normalizeXThreadUrl(page.url()) !== threadUrl) return false;
               const current =
-                (await readXDmMessages(page, { threadUrl, username: counterpart })) || [];
+                (await readXDmMessages(page, {
+                  threadUrl,
+                  username: counterpart,
+                  requireBottom: true,
+                })) || [];
               const latest = current[current.length - 1];
               if (current.some((item) => !item.directionVerified)) return false;
               if (!latest || latest.messageId !== last.messageId || latest.text !== last.text) {
@@ -551,6 +561,7 @@ class XDmController {
             handled += 1;
           } else {
             uncertain = true;
+            break;
           }
         } catch (error) {
           const code = String(error?.code || error?.message || "");
@@ -562,7 +573,7 @@ class XDmController {
           if (code === "X_DM_SUBMIT_UNCERTAIN") {
             uncertain = true;
             safeTouchXDmFollowupSkip(thread.key);
-            continue;
+            break;
           }
           if (FOLLOWUP_SKIP_ERROR_CODES.has(code)) {
             safeTouchXDmFollowupSkip(thread.key);
@@ -572,7 +583,15 @@ class XDmController {
         }
       }
 
-      return res.json({ success: true, handled, uncertain });
+      if (uncertain) {
+        return res.status(409).json({
+          success: false,
+          error: "Follow-up DM X dihentikan karena ada pengiriman yang belum terverifikasi.",
+          handled,
+          uncertain: true,
+        });
+      }
+      return res.json({ success: true, handled, uncertain: false });
     } catch (error) {
       return res.status(409).json({
         error: error?.message || "Follow-up DM X terhenti.",

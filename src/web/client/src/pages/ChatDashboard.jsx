@@ -257,12 +257,14 @@ export default function ChatDashboard() {
   const handleStopChat = async () => {
     if (!(await confirm("Hentikan auto-balas chat yang sedang berjalan?"))) return;
     try {
-      await fetch("/api/stop-automation", {
+      const res = await fetch("/api/stop-automation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "chat" }),
       });
-      toast.success("Auto-balas chat dihentikan");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || data.message || "Gagal menghentikan bot chat");
+      toast.success(data.message || "Auto-balas chat dihentikan");
     } catch (err) {
       toast.error("Gagal menghentikan bot chat: " + err.message);
     }

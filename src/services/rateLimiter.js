@@ -60,7 +60,7 @@ class RateLimiter {
       return false;
     }
     const budget = this._getBudget(actionType);
-    const used = DataService.getActionCount(accountId, actionType);
+    const used = Number(DataService.getActionCount(accountId, actionType) || 0);
     return used < budget;
   }
 
@@ -157,7 +157,8 @@ class RateLimiter {
 
   isGlobalPaused() {
     // Honor both persisted pauses from other processes and the local circuit breaker.
-    const value = DataService.getAppConfig().rate_global_pause_until;
+    const cfg = DataService.getAppConfig() || {};
+    const value = cfg.rate_global_pause_until;
     const persistedUntil = Number(value ?? 0);
     if (!Number.isFinite(persistedUntil)) throw new Error("Status jeda global tidak valid.");
     return Date.now() < Math.max(this._globalPauseUntil, persistedUntil);
@@ -263,7 +264,7 @@ class RateLimiter {
    * @returns {number}
    */
   getBudget(actionType) {
-    const config = DataService.getAppConfig();
+    const config = DataService.getAppConfig() || {};
     const mapping = {
       like: "rate_limit_likes_per_day",
       post: "rate_limit_posts_per_day",

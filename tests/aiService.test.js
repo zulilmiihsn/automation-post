@@ -31,17 +31,59 @@ describe("AI listing field generation", () => {
     else process.env.GROQ_API_KEY = originalApiKey;
   });
 
-  test("skips model category request for obvious motor listings", async () => {
-    AIService.requestCompletion = jest.fn().mockResolvedValue(makeFieldsResponse("Kendaraan"));
+  test("always uses model category classification (single path) for motor listings", async () => {
+    AIService.requestCompletion = jest
+      .fn()
+      .mockResolvedValueOnce(JSON.stringify({ category: "Kendaraan" }))
+      .mockResolvedValueOnce(makeFieldsResponse("Kendaraan"));
 
     const result = await AIService.generateFieldsFromDescription({
       description: "Motor Honda Beat 2020, pajak hidup, harga 12,5 juta",
     });
 
-    expect(AIService.requestCompletion).toHaveBeenCalledTimes(1);
+    expect(AIService.requestCompletion).toHaveBeenCalledTimes(2);
     expect(result.category).toBe("Kendaraan");
     expect(result.attributes["Jarak Tempuh"]).toBeUndefined();
     expect(result.attributes["Jenis bahan bakar"]).toBeUndefined();
+  });
+
+  test("rejects malformed/empty normalized price in processListing and generateFieldsFromDescription", async () => {
+    AIService.requestCompletion = jest.fn().mockResolvedValue(
+      JSON.stringify({
+        mapping: {
+          category: "Kendaraan",
+          title: "Honda Beat 2020",
+          price: "12,5",
+          tags: twentyTags,
+          condition: "Bekas - Baik",
+          attributes: {},
+        },
+        copywriting: {
+          description: "Harga 12,5 jt",
+          analysis: "",
+          missing_info: [],
+        },
+      }),
+    );
+    await expect(AIService.processListing("Honda Beat 2020")).resolves.toBeNull();
+
+    AIService.requestCompletion = jest
+      .fn()
+      .mockResolvedValueOnce(JSON.stringify({ category: "Kendaraan" }))
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          title: "Honda Beat 2020",
+          price: "12..5 jt",
+          condition: "Bekas - Baik",
+          category: "Kendaraan",
+          tags: twentyTags,
+          description: "Mesin normal.",
+          attributes: {},
+        }),
+      );
+    await expect(
+      AIService.generateFieldsFromDescription({ description: "Honda Beat 2020" }),
+    ).rejects.toThrow(/invalid price/i);
   });
 
   test("keeps model classification for ambiguous product descriptions", async () => {

@@ -366,6 +366,12 @@ describe("ThreadsController DM guards", () => {
             username: "buyer123",
             href: "https://www.threads.com/messages/t/42",
           },
+          {
+            key: "k43",
+            account_id: "acc1",
+            username: "buyer456",
+            href: "https://www.threads.com/messages/t/43",
+          },
         ]),
       },
     });
@@ -373,14 +379,21 @@ describe("ThreadsController DM guards", () => {
     const res = makeRes();
     await ThreadsController.runDmFollowup({}, res);
 
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({ success: true, handled: 0, uncertain: true });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toEqual({
+      success: false,
+      error: expect.any(String),
+      handled: 0,
+      uncertain: true,
+    });
+    expect(mockDataService.updateThreadsDmAttempt).toHaveBeenCalledTimes(1);
     expect(mockDataService.updateThreadsDmAttempt).toHaveBeenCalledWith(
       "acc1",
       "https://www.threads.com/messages/t/42",
       expect.any(String),
       "unverified",
     );
+    expect(mockDataService.reserveThreadsDm).toHaveBeenCalledTimes(1);
     expect(mockDataService.addThreadsDmMessage).toHaveBeenCalledWith(
       "k42",
       "bot",
@@ -496,6 +509,7 @@ describe("ThreadsController DM guards", () => {
     expect(callOrder.indexOf("header:https://www.threads.com/messages/t/71")).toBeLessThan(
       callOrder.indexOf("scroll:https://www.threads.com/messages/t/71"),
     );
+    expect(mockDataService.upsertThreadsDmThread).toHaveBeenCalledTimes(1);
     expect(mockDataService.upsertThreadsDmThread).toHaveBeenCalledWith(
       expect.objectContaining({
         href: "https://www.threads.com/messages/t/71",
@@ -503,12 +517,13 @@ describe("ThreadsController DM guards", () => {
         overwriteUsername: true,
       }),
     );
-    expect(mockDataService.upsertThreadsDmThread).toHaveBeenCalledWith(
-      expect.objectContaining({
-        href: "https://www.threads.com/messages/t/72",
-        username: "Siti",
-        overwriteUsername: false,
-      }),
+    expect(res.body.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          threadUrl: "https://www.threads.com/messages/t/72",
+          error: expect.stringContaining("/messages/t/72"),
+        }),
+      ]),
     );
   });
 

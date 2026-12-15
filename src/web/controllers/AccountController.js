@@ -86,21 +86,17 @@ class AccountController {
     }
     _accountBusy.add(accountId);
     if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(true);
-    const browser = await (async () => {
+    let browser = null;
+    try {
       const accounts = await DataService.getAccounts();
       const account = accounts.find((a) => a.id === accountId);
-      if (!account) return null;
-      return new BrowserManager({
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      browser = new BrowserManager({
         accountName: account.fbName || account.name,
         userDataDir: path.join(__dirname, "../../../", account.profile),
       });
-    })();
-    if (!browser) {
-      _accountBusy.delete(accountId);
-      if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
-      return res.status(404).json({ error: "Account not found" });
-    }
-    try {
       await browser.init({ headless: false });
       await browser.page.goto("https://www.facebook.com");
 
@@ -153,7 +149,7 @@ class AccountController {
       console.error("Failed to open browser:", error);
       if (!res.headersSent) res.status(500).json({ error: error.message });
     } finally {
-      await browser.close().catch(() => {});
+      if (browser) await browser.close().catch(() => {});
       _accountBusy.delete(accountId);
       if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
     }

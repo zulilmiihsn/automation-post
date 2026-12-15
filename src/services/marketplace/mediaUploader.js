@@ -1,19 +1,20 @@
 async function uploadMedia(page, engine, logger, photoData) {
-  if (!photoData) {
+  const declared = Array.isArray(photoData) ? photoData : photoData ? [photoData] : [];
+  if (declared.length === 0) {
     logger.method("SKIP", "marketplace.media.inputFiles", "photoData kosong");
     return;
   }
 
-  const photoFiles = engine.resolvePhotoPaths(Array.isArray(photoData) ? photoData : [photoData]);
-  if (photoFiles.length === 0) {
-    logger.method("SKIP", "marketplace.media.inputFiles", "tidak ada file valid");
-    const given = Array.isArray(photoData) ? photoData.length : 1;
-    if (given > 0) {
-      throw new Error(
-        `Foto listing tak ada di disk (${given} path, 0 valid). Perbaiki foto listing dulu.`,
-      );
-    }
-    return;
+  const photoFiles = engine.resolvePhotoPaths(declared);
+  if (photoFiles.length !== declared.length) {
+    logger.method(
+      "FAIL",
+      "marketplace.media.inputFiles",
+      `valid=${photoFiles.length};declared=${declared.length}`,
+    );
+    throw new Error(
+      `Foto listing tidak lengkap di disk (${photoFiles.length}/${declared.length} valid). Perbaiki foto listing dulu.`,
+    );
   }
 
   logger.info(`Mengunggah ${photoFiles.length} foto...`);

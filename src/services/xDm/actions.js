@@ -1,4 +1,5 @@
 const { isXChallengeUrl, isXLoginUrl } = require("../xBrowser");
+const { isButtonDisabled } = require("../x/session");
 const {
   MAX_MESSAGE_CHARS,
   X_DM_BASE_URL,
@@ -40,26 +41,44 @@ async function assertXDmPageState(page, { checkRestricted = false } = {}) {
   if (isXLoginUrl(url)) {
     throw createCodedError("X_LOGIN_REQUIRED", "X_LOGIN_REQUIRED: Sesi login X diperlukan.");
   }
-  if (typeof page?.evaluate === "function") {
-    const state = (await page.evaluate(X_DM_STATE_JS).catch(() => null)) || {};
-    if (state.challengeRequired) {
-      throw createCodedError(
-        "X_CHALLENGE_REQUIRED",
-        "X_CHALLENGE_REQUIRED: Challenge/verifikasi DOM X terdeteksi.",
-      );
-    }
-    if (state.pinRequired) {
-      throw createCodedError(
-        "X_DM_PIN_REQUIRED",
-        "X_DM_PIN_REQUIRED: DM X terkunci PIN/passcode; dihentikan.",
-      );
-    }
-    if (checkRestricted && state.restricted) {
-      throw createCodedError(
-        "X_DM_RESTRICTED",
-        "X_DM_RESTRICTED: Akun tidak dapat mengirim DM pada percakapan ini.",
-      );
-    }
+  if (typeof page?.evaluate !== "function") {
+    throw createCodedError(
+      "X_CHALLENGE_REQUIRED",
+      "X_CHALLENGE_REQUIRED: Status halaman DM X tidak dapat dibaca; dihentikan.",
+    );
+  }
+  let state;
+  try {
+    state = await page.evaluate(X_DM_STATE_JS);
+  } catch (_error) {
+    throw createCodedError(
+      "X_CHALLENGE_REQUIRED",
+      "X_CHALLENGE_REQUIRED: Gagal membaca status halaman DM X; dihentikan.",
+    );
+  }
+  if (!state || typeof state !== "object") {
+    throw createCodedError(
+      "X_CHALLENGE_REQUIRED",
+      "X_CHALLENGE_REQUIRED: Status halaman DM X tidak valid; dihentikan.",
+    );
+  }
+  if (state.challengeRequired) {
+    throw createCodedError(
+      "X_CHALLENGE_REQUIRED",
+      "X_CHALLENGE_REQUIRED: Challenge/verifikasi DOM X terdeteksi.",
+    );
+  }
+  if (state.pinRequired) {
+    throw createCodedError(
+      "X_DM_PIN_REQUIRED",
+      "X_DM_PIN_REQUIRED: DM X terkunci PIN/passcode; dihentikan.",
+    );
+  }
+  if (checkRestricted && state.restricted) {
+    throw createCodedError(
+      "X_DM_RESTRICTED",
+      "X_DM_RESTRICTED: Akun tidak dapat mengirim DM pada percakapan ini.",
+    );
   }
 }
 
@@ -338,7 +357,8 @@ async function sendXDmText(
     throw createCodedError("X_DM_THREAD_URL_INVALID");
   }
 
-  // Preflight without mutation: check PIN, restricted state, URL, recipient, and empty composer BEFORE reserving.
+  // Preflight without mutation: check PIN, restricted state, URL, recipient,
+  // empty composer, and verified thread rows BEFORE reserving.
   await assertXDmPageState(page, { checkRestricted: true });
   if (normalizedThread && normalizeXThreadUrl(page.url()) !== normalizedThread) {
     throw createCodedError("X_DM_THREAD_MISMATCH");
@@ -349,6 +369,18 @@ async function sendXDmText(
   const preflightComposer = await composerState(page);
   if ((await composerText(preflightComposer)).trim()) {
     throw createCodedError("X_DM_COMPOSER_NOT_EMPTY");
+  }
+  const preflightMessages = await readXDmMessages(page, {
+    threadUrl: normalizedThread,
+    username: expected,
+    requireBottom: true,
+    log,
+  });
+  if (preflightMessages.some((item) => !item.directionVerified)) {
+    throw createCodedError(
+      "X_DM_DIRECTION_UNVERIFIED",
+      "Ada pesan DM X yang arahnya tidak terverifikasi; kirim diblokir.",
+    );
   }
 
   const reserved = await beforeSubmit();
@@ -373,7 +405,20 @@ async function sendXDmText(
     await scrollXDmToBottom(page);
     if (typeof page.waitForTimeout === "function") await page.waitForTimeout(300);
     const rawBefore = await page.evaluate(X_DM_MESSAGES_JS);
-    const beforeRows = Array.isArray(rawBefore) ? rawBefore.map((row) => ({ ...row })) : [];
+    if (!Array.isArray(rawBefore)) {
+      throw createCodedError("X_DM_MESSAGES_UNREADABLE");
+    }
+    const beforeRows = rawBefore.map((row) => ({ ...row }));
+    const { messages: preTypeMessages } = mapMessageRows(
+      beforeRows,
+      normalizedThread || normalizeXThreadUrl(page.url()) || `${X_DM_BASE_URL}/@${expected}`,
+    );
+    if (preTypeMessages.some((item) => !item.directionVerified)) {
+      throw createCodedError(
+        "X_DM_DIRECTION_UNVERIFIED",
+        "Ada pesan DM X yang arahnya tidak terverifikasi sebelum mengetik; kirim diblokir.",
+      );
+    }
 
     await composer.click();
     await page.keyboard.insertText(message);
@@ -399,15 +444,7 @@ async function sendXDmText(
       );
     }
     const sendButton = sendButtonLocator.first();
-    const ariaDisabled =
-      typeof sendButton.getAttribute === "function"
-        ? await sendButton.getAttribute("aria-disabled").catch(() => null)
-        : null;
-    const disabled =
-      typeof sendButton.isDisabled === "function"
-        ? await sendButton.isDisabled().catch(() => false)
-        : false;
-    if (disabled || ariaDisabled === "true") {
+    if (await isButtonDisabled(sendButton)) {
       throw createCodedError("X_DM_SEND_BUTTON_DISABLED", "Tombol kirim DM X nonaktif.");
     }
     await sendButton.click();

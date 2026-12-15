@@ -29,11 +29,25 @@ describe("XController and XDmController", () => {
       listXAccounts: jest
         .fn()
         .mockReturnValue([
-          { id: "x1", name: "X Utama", profile: "p-x1", linked: 1, username: "jualanku" },
+          {
+            id: "x1",
+            name: "X Utama",
+            profile: "p-x1",
+            linked: 1,
+            is_active: 1,
+            username: "jualanku",
+          },
         ]),
       getXAccount: jest.fn((id) =>
         id === "x1"
-          ? { id: "x1", name: "X Utama", profile: "p-x1", linked: 1, username: "jualanku" }
+          ? {
+              id: "x1",
+              name: "X Utama",
+              profile: "p-x1",
+              linked: 1,
+              is_active: 1,
+              username: "jualanku",
+            }
           : null,
       ),
       addXAccount: jest.fn((name) => ({ id: "x-new", name, profile: "p-new", linked: 0 })),
@@ -83,6 +97,14 @@ describe("XController and XDmController", () => {
     };
 
     const mockXBrowser = {
+      isValidXUsername: jest.fn((value) => /^[a-z0-9_]{1,15}$/i.test(String(value || ""))),
+      normalizeXUsername: jest.fn((raw) =>
+        String(raw || "")
+          .trim()
+          .replace(/^@+/, "")
+          .toLowerCase(),
+      ),
+      getXUsername: jest.fn().mockResolvedValue("jualanku"),
       normalizeXPostUrl: jest.fn((raw) => {
         const str = String(raw || "").trim();
         return /^https:\/\/x\.com\/[A-Za-z0-9_]+\/status\/\d+$/.test(str) ? str : null;
@@ -125,9 +147,9 @@ describe("XController and XDmController", () => {
     jest.isolateModules(() => {
       jest.doMock("../src/web/services/dataService", () => mockDataService);
       jest.doMock("../src/web/services/queueService", () => mockQueueService);
-      jest.doMock("../src/services/xContent", () => mockXContent, { virtual: true });
-      jest.doMock("../src/services/xBrowser", () => mockXBrowser, { virtual: true });
-      jest.doMock("../src/services/xDm", () => mockXDm, { virtual: true });
+      jest.doMock("../src/services/xContent", () => mockXContent);
+      jest.doMock("../src/services/xBrowser", () => mockXBrowser);
+      jest.doMock("../src/services/xDm", () => mockXDm);
       jest.doMock("../src/services/chatReplyService", () => ({ generateReply }));
       XController = require("../src/web/controllers/XController");
       XDmController = require("../src/web/controllers/XDmController");
@@ -423,6 +445,46 @@ describe("XController and XDmController", () => {
           expect.objectContaining({ status: "unverified", error: "X_REPLY_SUBMIT_UNCERTAIN" }),
         );
       }
+
+      // 5. Empty DB username or live session username mismatch fails closed before reply/reserve
+      {
+        const { XController, mockDataService, mockXBrowser } = loadControllers({
+          dataService: {
+            getXAccount: jest.fn(() => ({
+              id: "x1",
+              name: "X Utama",
+              profile: "p-x1",
+              linked: 1,
+              is_active: 1,
+              username: "",
+            })),
+          },
+        });
+        const res = makeRes();
+        await XController.replyToPost(
+          { body: { accountId: "x1", postUrl, text: "Ready kak" } },
+          res,
+        );
+        expect(res.statusCode).toBe(400);
+        expect(mockXBrowser.replyToXPost).not.toHaveBeenCalled();
+        expect(mockDataService.reserveXReply).not.toHaveBeenCalled();
+      }
+      {
+        const { XController, mockDataService, mockXBrowser } = loadControllers({
+          xBrowser: {
+            getXUsername: jest.fn().mockResolvedValue("akun_salah"),
+          },
+        });
+        const res = makeRes();
+        await XController.replyToPost(
+          { body: { accountId: "x1", postUrl, text: "Ready kak" } },
+          res,
+        );
+        expect(res.statusCode).toBe(409);
+        expect(res.body.error).toContain("X_ACCOUNT_IDENTITY_MISMATCH");
+        expect(mockXBrowser.replyToXPost).not.toHaveBeenCalled();
+        expect(mockDataService.reserveXReply).not.toHaveBeenCalled();
+      }
     });
   });
 
@@ -605,10 +667,11 @@ describe("XController and XDmController", () => {
       }
     });
 
-    test("runDmFollowup scopes by accountId, bumps only when deliveryVerified, and touches skip cooldown on skip/uncertain", async () => {
+    test("runDmFollowup scopes by accountId, bumps only when deliveryVerified, and halts batch on unverified", async () => {
       const threadUrl1 = "https://x.com/messages/100-201";
       const threadUrl2 = "https://x.com/messages/100-202";
       const threadUrl3 = "https://x.com/messages/100-203";
+      const threadUrl4 = "https://x.com/messages/100-204";
 
       let currentUrl = threadUrl1;
       const page = { url: () => currentUrl };
@@ -618,7 +681,8 @@ describe("XController and XDmController", () => {
       const readXDmHeaderUsername = jest.fn(async () => {
         if (currentUrl === threadUrl1) return "buyer1";
         if (currentUrl === threadUrl2) return "buyer2";
-        return "buyer3";
+        if (currentUrl === threadUrl3) return "buyer3";
+        return "buyer4";
       });
       const readXDmMessages = jest.fn(async () => {
         if (currentUrl === threadUrl1) {
@@ -652,6 +716,7 @@ describe("XController and XDmController", () => {
             { key: "k1", account_id: "x1", username: "buyer1", href: threadUrl1 },
             { key: "k2", account_id: "x1", username: "buyer2", href: threadUrl2 },
             { key: "k3", account_id: "x1", username: "buyer3", href: threadUrl3 },
+            { key: "k4", account_id: "x1", username: "buyer4", href: threadUrl4 },
           ]),
         },
         xBrowser: {
@@ -672,16 +737,23 @@ describe("XController and XDmController", () => {
       const res = makeRes();
       await XDmController.runDmFollowup({ body: { accountId: "x1" } }, res);
 
-      expect(res.statusCode).toBe(200);
+      expect(res.statusCode).toBe(409);
       expect(mockDataService.getXDmFollowupCandidates).toHaveBeenCalledWith({
         limit: 25,
         accountId: "x1",
       });
-      expect(res.body).toEqual({ success: true, handled: 1, uncertain: true });
+      expect(res.body).toEqual({
+        success: false,
+        error: expect.any(String),
+        handled: 1,
+        uncertain: true,
+      });
       expect(mockDataService.touchXDmFollowupSkip).toHaveBeenCalledWith("k1");
       expect(mockDataService.bumpXDmFollowup).toHaveBeenCalledTimes(1);
       expect(mockDataService.bumpXDmFollowup).toHaveBeenCalledWith("k2");
       expect(mockDataService.bumpXDmFollowup).not.toHaveBeenCalledWith("k3");
+      expect(mockDataService.bumpXDmFollowup).not.toHaveBeenCalledWith("k4");
+      expect(openXDmThread).not.toHaveBeenCalledWith(page, { threadUrl: threadUrl4 });
       expect(mockDataService.updateXDmAttempt).toHaveBeenCalledWith(
         "x1",
         threadUrl3,
@@ -689,6 +761,51 @@ describe("XController and XDmController", () => {
         "unverified",
       );
       expect(mockDataService.deleteXDmAttempt).not.toHaveBeenCalled();
+    });
+
+    test("syncDmThreads skips thread when header username is unreadable and reports visible error", async () => {
+      const threadUrl1 = "https://x.com/messages/100-301";
+      const threadUrl2 = "https://x.com/messages/100-302";
+      let currentUrl = threadUrl1;
+      const page = { url: () => currentUrl };
+      const { XDmController, mockDataService } = loadControllers({
+        xBrowser: {
+          openXSession: jest.fn().mockResolvedValue({
+            page,
+            browser: { close: jest.fn().mockResolvedValue(undefined) },
+          }),
+        },
+        xDm: {
+          readXDmInbox: jest.fn().mockResolvedValue([
+            { href: threadUrl1, username: "buyer_ok", preview: "Halo 1", source: "inbox" },
+            { href: threadUrl2, username: "buyer_guess", preview: "Halo 2", source: "inbox" },
+          ]),
+          openXDmThread: jest.fn(async (_p, { threadUrl }) => {
+            currentUrl = threadUrl;
+          }),
+          readXDmHeaderUsername: jest.fn(async () =>
+            currentUrl === threadUrl1 ? "buyer_ok" : null,
+          ),
+          readXDmMessages: jest.fn().mockResolvedValue([
+            { text: "Halo", isOutgoing: false, directionVerified: true, messageId: "m1" },
+          ]),
+        },
+      });
+      const res = makeRes();
+      await XDmController.syncDmThreads({ body: { accountId: "x1" } }, res);
+      expect(res.statusCode).toBe(200);
+      expect(mockDataService.upsertXDmThread).toHaveBeenCalledTimes(1);
+      expect(mockDataService.upsertXDmThread).toHaveBeenCalledWith(
+        expect.objectContaining({ href: threadUrl1, username: "buyer_ok" }),
+      );
+      expect(res.body.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            threadUrl: threadUrl2,
+            error: expect.stringContaining(threadUrl2),
+          }),
+        ]),
+      );
     });
   });
 });

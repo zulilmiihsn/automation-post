@@ -1104,23 +1104,25 @@ describe("Threads DM DOM scripts", () => {
       { text: "Pesan benar di pane kanan", justify: "flex-start" },
     ]);
 
-    // Two grids with no composer (pending message request) -> reads right grid only
+    // Two grids with no composer -> ambiguous, fails closed
     const twoGridNoComposerRoot = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [leftInboxGrid, rightConversationGrid],
     });
-    expect(evalInDom(twoGridNoComposerRoot, THREADS_DM_MESSAGES_JS)).toEqual([
-      { text: "Pesan benar di pane kanan", justify: "flex-start" },
-    ]);
+    expect(() => evalInDom(twoGridNoComposerRoot, THREADS_DM_MESSAGES_JS)).toThrow(
+      "THREADS_DM_GRID_AMBIGUOUS",
+    );
 
-    // Only left grid visible while composer sits in right pane -> fails closed ([])
+    // Only left grid visible while composer sits in right pane -> fails closed (grid missing)
     const leftOnlyWithComposerRoot = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [leftInboxGrid, composer],
     });
-    expect(evalInDom(leftOnlyWithComposerRoot, THREADS_DM_MESSAGES_JS)).toEqual([]);
+    expect(() => evalInDom(leftOnlyWithComposerRoot, THREADS_DM_MESSAGES_JS)).toThrow(
+      "THREADS_DM_GRID_MISSING",
+    );
 
-    // Only an inbox list grid (with /messages/t/ thread rows) and no composer -> fails closed ([])
+    // Only an inbox list grid (with /messages/t/ thread rows) and no composer -> fails closed
     const inboxListOnlyRoot = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [
@@ -1138,9 +1140,11 @@ describe("Threads DM DOM scripts", () => {
         }),
       ],
     });
-    expect(evalInDom(inboxListOnlyRoot, THREADS_DM_MESSAGES_JS)).toEqual([]);
+    expect(() => evalInDom(inboxListOnlyRoot, THREADS_DM_MESSAGES_JS)).toThrow(
+      "THREADS_DM_GRID_MISSING",
+    );
 
-    // No visible grids -> returns []
+    // No visible grids -> fails closed (grid missing)
     const hiddenGridRoot = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [
@@ -1152,7 +1156,9 @@ describe("Threads DM DOM scripts", () => {
         }),
       ],
     });
-    expect(evalInDom(hiddenGridRoot, THREADS_DM_MESSAGES_JS)).toEqual([]);
+    expect(() => evalInDom(hiddenGridRoot, THREADS_DM_MESSAGES_JS)).toThrow(
+      "THREADS_DM_GRID_MISSING",
+    );
   });
 
   test("retains incoming, multi-line, and real outgoing status replies while excluding trailing outgoing receipts", () => {

@@ -23,16 +23,19 @@ function logInfo(log, message) {
 
 async function readPageStateSafe(page) {
   if (!page || typeof page.evaluate !== "function") {
-    return { challengeRequired: false, loginRequired: false };
+    return { challengeRequired: true, loginRequired: true };
   }
   try {
     const state = await page.evaluate(X_PAGE_STATE_JS);
+    if (!state || typeof state !== "object") {
+      return { challengeRequired: true, loginRequired: true };
+    }
     return {
-      challengeRequired: Boolean(state?.challengeRequired),
-      loginRequired: Boolean(state?.loginRequired),
+      challengeRequired: Boolean(state.challengeRequired),
+      loginRequired: Boolean(state.loginRequired),
     };
   } catch (_error) {
-    return { challengeRequired: false, loginRequired: false };
+    return { challengeRequired: true, loginRequired: true };
   }
 }
 
@@ -390,17 +393,22 @@ async function waitForUniqueComposer(page, { timeoutMs = 8000 } = {}) {
 }
 
 async function isButtonDisabled(button) {
-  if (typeof button.isDisabled === "function") {
-    const disabled = await button.isDisabled().catch(() => false);
-    if (disabled) return true;
+  if (!button) return true;
+  try {
+    if (typeof button.isDisabled === "function") {
+      const disabled = await button.isDisabled();
+      if (disabled) return true;
+    }
+    if (typeof button.getAttribute === "function") {
+      const ariaDisabled = await button.getAttribute("aria-disabled");
+      if (ariaDisabled === "true") return true;
+      const disabledAttr = await button.getAttribute("disabled");
+      if (disabledAttr !== null) return true;
+    }
+    return false;
+  } catch (_error) {
+    return true;
   }
-  if (typeof button.getAttribute === "function") {
-    const ariaDisabled = await button.getAttribute("aria-disabled").catch(() => null);
-    if (ariaDisabled === "true") return true;
-    const disabledAttr = await button.getAttribute("disabled").catch(() => null);
-    if (disabledAttr !== null) return true;
-  }
-  return false;
 }
 
 function normalizeTextForCompare(value) {
@@ -415,18 +423,21 @@ async function findMatchingTweetUrlOnPage(
   { excludeUrls = new Set(), username = "" } = {},
 ) {
   if (typeof page.evaluate !== "function") return null;
-  const rows = await page.evaluate(X_SEARCH_TWEETS_JS).catch(() => []);
+  const rows = await page.evaluate(X_SEARCH_TWEETS_JS).catch(() => null);
   if (!Array.isArray(rows)) return null;
   const expected = normalizeTextForCompare(expectedText);
   const expectedUser = normalizeXUsername(username);
+  const matches = new Set();
   for (const row of rows) {
     const postUrl = normalizeXPostUrl(row?.href);
     if (!postUrl || excludeUrls.has(postUrl)) continue;
-    const author = normalizeXUsername(row?.author);
-    if (expectedUser && author && author !== expectedUser) continue;
-    if (normalizeTextForCompare(row?.text) === expected) return postUrl;
+    const urlAuthorMatch = postUrl.match(/^https:\/\/x\.com\/([a-z0-9_]{1,15})\/status\/\d+$/i);
+    const author = normalizeXUsername(row?.author || (urlAuthorMatch ? urlAuthorMatch[1] : ""));
+    if (expectedUser && author !== expectedUser) continue;
+    if (normalizeTextForCompare(row?.text) === expected) matches.add(postUrl);
   }
-  return null;
+  if (matches.size !== 1) return null;
+  return Array.from(matches)[0];
 }
 
 module.exports = {

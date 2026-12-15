@@ -280,10 +280,12 @@ class ChatService {
             this.logger.success(`Pesan masuk cocok: "${decision.clientMessage}". Membalas...`);
 
             const incomingHash = createHash("sha256").update(decision.clientMessage).digest("hex");
-            await sendTextToThread(this.page, this.engine, finalReply, {
+            const sendOutcome = await sendTextToThread(this.page, this.engine, finalReply, {
               threadUrl,
               beforeEnter: async () => {
                 const history = await this._readHistory(row.buyer, threadUrl);
+                if (!history.length || history.some((m) => m.isOutgoing === null))
+                  throw new Error("Ada pesan yang pengirimnya tidak dapat dipastikan");
                 const latest = history[history.length - 1];
                 if (
                   !latest ||
@@ -305,11 +307,24 @@ class ChatService {
                 ),
             });
             processedCount++;
+            const deliveryVerified = Boolean(sendOutcome?.deliveryVerified);
             threadResults.push({
               buyer: row.buyer,
               status: "submitted",
+              deliveryVerified,
               reply: finalReply.slice(0, 200),
             });
+            if (!deliveryVerified) {
+              this.logger.warn(
+                `Submit chat untuk "${row.buyer}" belum terverifikasi delivery; batch dihentikan.`,
+              );
+              return {
+                success: true,
+                uncertain: true,
+                replied: processedCount,
+                threads: threadResults,
+              };
+            }
           } else {
             this.logger.info(`Lewati chat: ${decision.reason}`);
             threadResults.push({
@@ -384,6 +399,7 @@ class ChatService {
         const history = await this._readHistory(thread.buyer, threadUrl);
         if (
           !history.length ||
+          history.some((m) => m.isOutgoing === null) ||
           history[history.length - 1].isOutgoing !== true ||
           !history[history.length - 1].messageId
         ) {
@@ -429,10 +445,12 @@ class ChatService {
         }
         const previous = history[history.length - 1];
         const hash = createHash("sha256").update(`followup\0${previous.text}`).digest("hex");
-        await sendTextToThread(this.page, this.engine, finalReply, {
+        const sendOutcome = await sendTextToThread(this.page, this.engine, finalReply, {
           threadUrl,
           beforeEnter: async () => {
             const current = await this._readHistory(thread.buyer, threadUrl);
+            if (!current.length || current.some((m) => m.isOutgoing === null))
+              throw new Error("Ada pesan yang pengirimnya tidak dapat dipastikan");
             const latest = current[current.length - 1];
             if (
               !latest ||
@@ -447,12 +465,20 @@ class ChatService {
           onSubmitted: () =>
             DataService.updateChatReplyAttempt(account.id, threadUrl, hash, "submitted"),
         });
+        const deliveryVerified = Boolean(sendOutcome?.deliveryVerified);
         out.push({
           key: thread.key,
           buyer: thread.buyer,
           status: "submitted",
+          deliveryVerified,
           reply: finalReply.slice(0, 200),
         });
+        if (!deliveryVerified) {
+          this.logger.warn(
+            `Submit follow-up untuk "${thread.buyer}" belum terverifikasi delivery; batch dihentikan.`,
+          );
+          return out;
+        }
       } catch (e) {
         const stop =
           isChatBlocked(e) || ["CHAT_SUBMIT_UNCERTAIN", "CHAT_ATTEMPT_BLOCKED"].includes(e.code);

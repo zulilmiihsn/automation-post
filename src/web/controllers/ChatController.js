@@ -5,6 +5,9 @@ const QueueService = require("../services/queueService");
 const FacebookBot = require("../../core/bot");
 const ChatReplyService = require("../../services/chatReplyService");
 const ChatAgentPlanner = require("../../services/chatAgentPlanner");
+const Logger = require("../../utils/logger");
+
+const chatLogger = new Logger("CHAT-WEB");
 const {
   readChatBubbles,
   MAX_THREADS_PER_SYNC,
@@ -298,7 +301,11 @@ class ChatController {
                 if (r.status === "submitted" && r.key) {
                   try {
                     DataService.bumpFollowup(r.key);
-                  } catch (_e) {}
+                  } catch (bumpErr) {
+                    chatLogger.warn(
+                      `[${account.id}] Gagal bumpFollowup untuk ${r.key}: ${bumpErr?.message || bumpErr}`,
+                    );
+                  }
                 }
                 all.push({ account: account.id, ...r });
               }

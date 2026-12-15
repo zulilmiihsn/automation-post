@@ -1,4 +1,5 @@
 require("dotenv").config();
+const crypto = require("node:crypto");
 const path = require("node:path");
 const fs = require("fs-extra");
 const Database = require("better-sqlite3");
@@ -12,6 +13,11 @@ const { getAIConfig } = require("../src/services/aiProvider");
 const DB_PATH = path.join(__dirname, "../data/database.sqlite");
 const HISTORY_FILE = path.join(__dirname, "../data/groq_agent_history.json");
 const REPLY_HISTORY_FILE = path.join(__dirname, "../data/groq_reply_history.json");
+
+const buildIdentityKey = (author, fullText) => {
+  const digest = crypto.createHash("sha256").update(String(fullText || ""), "utf8").digest("hex");
+  return `${String(author || "").trim()}_${digest}`;
+};
 
 const logger = new Logger("AI-AGENT");
 
@@ -248,29 +254,35 @@ async function run() {
     commentText,
     reason,
   ) => {
-    db.prepare(
-      `
-			INSERT OR REPLACE INTO agent_interactions (post_key, author, post_text, should_like, should_comment, comment_text, reason)
+    const info = db
+      .prepare(
+        `
+			INSERT OR IGNORE INTO agent_interactions (post_key, author, post_text, should_like, should_comment, comment_text, reason)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
 		`,
-    ).run(
-      key,
-      author,
-      postText,
-      shouldLike ? 1 : 0,
-      shouldComment ? 1 : 0,
-      commentText || "",
-      reason || "",
-    );
+      )
+      .run(
+        key,
+        author,
+        postText,
+        shouldLike ? 1 : 0,
+        shouldComment ? 1 : 0,
+        commentText || "",
+        reason || "",
+      );
+    return info.changes === 1;
   };
 
   const saveCommentReply = (key, postKey, author, commentText, shouldReply, replyText, reason) => {
-    db.prepare(
-      `
-			INSERT OR REPLACE INTO agent_replies (reply_key, post_key, comment_author, comment_text, should_reply, reply_text, reason)
+    const info = db
+      .prepare(
+        `
+			INSERT OR IGNORE INTO agent_replies (reply_key, post_key, comment_author, comment_text, should_reply, reply_text, reason)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
 		`,
-    ).run(key, postKey, author, commentText, shouldReply ? 1 : 0, replyText || "", reason || "");
+      )
+      .run(key, postKey, author, commentText, shouldReply ? 1 : 0, replyText || "", reason || "");
+    return info.changes === 1;
   };
 
   // 2. Jalankan migrasi riwayat dari JSON lama ke SQLite
@@ -485,8 +497,8 @@ async function run() {
           if (actionCount >= ACTION_LIMIT) break;
           if (scannedPostsCount >= 20) break;
 
-          // Generate unique key untuk post
-          const postKey = `${post.author}_${post.text.substring(0, 50)}`;
+          // Generate unique key untuk post (author + sha256 teks penuh)
+          const postKey = buildIdentityKey(post.author, post.text);
 
           // Skip jika sudah pernah diproses sebelumnya
           if (isPostProcessed(postKey)) {
@@ -557,9 +569,16 @@ async function run() {
           // Semua komentar terikat ke dialog yang memuat teks postingan target.
           const commentScope = bindPost('div[aria-modal="true"][role="dialog"]');
 
-          // Reserve BEFORE any action: record the decision first so a crash
-          // mid-action can never re-present this post as unprocessed.
-          savePostInteraction(
+          // Reserve BEFORE any action: INSERT OR IGNORE claims exclusively and
+          // budget/actionCount is counted at reservation time.
+          const wantsPostAction = Boolean(
+            decision.should_like || (decision.should_comment && decision.comment_text),
+          );
+          if (wantsPostAction && actionCount >= ACTION_LIMIT) {
+            logger.info(`Batas aksi (${ACTION_LIMIT}) tercapai sebelum reservasi post.`);
+            break;
+          }
+          const postClaimed = savePostInteraction(
             postKey,
             post.author,
             post.text,
@@ -568,6 +587,15 @@ async function run() {
             decision.comment_text,
             decision.reason,
           );
+          if (!postClaimed) {
+            logger.info(`Post sudah direservasi sebelumnya (${postKey}); melewati aksi.`);
+            continue;
+          }
+          if (wantsPostAction) {
+            actionCount++;
+            performedAction = true;
+            logger.info(`Reservasi aksi post terhitung: ${actionCount}/${ACTION_LIMIT}`);
+          }
 
           // 1. Eksekusi LIKE jika disetujui AI
           if (decision.should_like) {
@@ -686,11 +714,11 @@ async function run() {
 
           let replyCountThisPost = 0;
           for (const comment of comments) {
-            if (replyCountThisPost >= 2) break; // Batasi maksimal 2 reply per kiriman untuk keamanan
+            if (replyCountThisPost >= 2 || actionCount >= ACTION_LIMIT) break;
             const observedAuthor = comment.author.trim().toLowerCase();
             if (observedAuthor === "anda" || observedAuthor === "you") continue;
 
-            const replyKey = `${comment.author}_${comment.text.substring(0, 50)}`;
+            const replyKey = buildIdentityKey(comment.author, comment.text);
             if (isReplyProcessed(replyKey)) {
               continue;
             }
@@ -780,6 +808,30 @@ async function run() {
                 continue;
               }
 
+              if (actionCount >= ACTION_LIMIT) {
+                logger.info(`Batas aksi (${ACTION_LIMIT}) tercapai sebelum reservasi reply.`);
+                break;
+              }
+              // Reserve BEFORE typing/submit: INSERT OR IGNORE returns false if
+              // already claimed; count budget at reservation time.
+              const replyClaimed = saveCommentReply(
+                replyKey,
+                postKey,
+                comment.author,
+                comment.text,
+                1,
+                replyDecision.reply_text,
+                replyDecision.reason,
+              );
+              if (!replyClaimed) {
+                logger.info(`Reply sudah direservasi sebelumnya (${replyKey}); melewati submit.`);
+                continue;
+              }
+              actionCount++;
+              replyCountThisPost++;
+              performedAction = true;
+              logger.info(`Reservasi aksi reply terhitung: ${actionCount}/${ACTION_LIMIT}`);
+
               await humanType(page, replyBox, replyDecision.reply_text);
               if (
                 (await commentScope.count()) !== 1 ||
@@ -791,21 +843,8 @@ async function run() {
                 continue;
               }
               await page.waitForTimeout(700);
-              // Reserve BEFORE submit: record first so a crash after Enter
-              // can never send this reply twice.
-              saveCommentReply(
-                replyKey,
-                postKey,
-                comment.author,
-                comment.text,
-                1,
-                replyDecision.reply_text,
-                replyDecision.reason,
-              );
               await replyBox.press("Enter");
               logger.success(`Berhasil mengirim balasan ke ${comment.author}!`);
-              replyCountThisPost++;
-              performedAction = true;
 
               // Update memori komentator
               if (replyDecision.updated_memory) {
@@ -839,8 +878,7 @@ async function run() {
           }
 
           if (performedAction) {
-            actionCount++;
-            logger.info(`Total Aksi Terlaksana: ${actionCount}/${ACTION_LIMIT}`);
+            logger.info(`Total Aksi Direservasi: ${actionCount}/${ACTION_LIMIT}`);
 
             // Ambil screenshot bukti aksi
             logger.info("Mengambil screenshot bukti aksi...");

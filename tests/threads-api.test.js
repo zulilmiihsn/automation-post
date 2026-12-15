@@ -56,9 +56,10 @@ describe("Threads API", () => {
     DataService.updateThreadsAccount.mockResolvedValue(true);
   });
 
-  test("starts a bounded Threads post run", async () => {
+  test("starts a bounded Threads post run with explicit accountId", async () => {
     const req = {
       body: {
+        accountId: "threads_1",
         limit: 99,
         listingIds: ["4", "x", 2],
         headless: true,
@@ -84,9 +85,28 @@ describe("Threads API", () => {
     });
   });
 
+  test("rejects missing, invalid, inactive, or unlinked accountId on runThreads and loginThreads", async () => {
+    const missingRun = createResponse();
+    await ApiController.runThreads({ body: {} }, missingRun);
+    expect(missingRun.statusCode).toBe(400);
+
+    const missingLogin = createResponse();
+    await ApiController.loginThreads({ body: {} }, missingLogin);
+    expect(missingLogin.statusCode).toBe(400);
+
+    DataService.getThreadsAccounts.mockResolvedValueOnce([
+      { id: "threads_1", name: "Inactive", profile: "p1", linked: true, is_active: false },
+    ]);
+    const inactiveRun = createResponse();
+    await ApiController.runThreads({ body: { accountId: "threads_1" } }, inactiveRun);
+    expect(inactiveRun.statusCode).toBe(400);
+    expect(startThreads).not.toHaveBeenCalled();
+    expect(startThreadsLogin).not.toHaveBeenCalled();
+  });
+
   test("rejects invalid topics before starting the queue", async () => {
     const res = createResponse();
-    await ApiController.runThreads({ body: { topic: "bad\nvalue" } }, res);
+    await ApiController.runThreads({ body: { accountId: "threads_1", topic: "bad\nvalue" } }, res);
     expect(res.statusCode).toBe(400);
     expect(startThreads).not.toHaveBeenCalled();
   });
@@ -95,16 +115,16 @@ describe("Threads API", () => {
     QueueService.isAnyRunning.mockReturnValue(true);
     const res = createResponse();
 
-    await ApiController.runThreads({ body: {} }, res);
+    await ApiController.runThreads({ body: { accountId: "threads_1" } }, res);
 
     expect(res.statusCode).toBe(400);
     expect(startThreads).not.toHaveBeenCalled();
   });
 
-  test("opens the manual Threads login flow", async () => {
+  test("opens the manual Threads login flow with explicit accountId", async () => {
     const res = createResponse();
 
-    await ApiController.loginThreads({ body: {} }, res);
+    await ApiController.loginThreads({ body: { accountId: "threads_1" } }, res);
 
     expect(res.statusCode).toBe(200);
     expect(startThreadsLogin).toHaveBeenCalledWith({
@@ -113,4 +133,13 @@ describe("Threads API", () => {
       accountName: "Threads Utama",
     });
   });
+
+  test.each([undefined, "", false, null, 0, "invalid"])(
+    "stopAutomation rejects missing or invalid mode %p with 400",
+    async (mode) => {
+      const res = createResponse();
+      await ApiController.stopAutomation({ body: mode === undefined ? {} : { mode } }, res);
+      expect(res.statusCode).toBe(400);
+    },
+  );
 });

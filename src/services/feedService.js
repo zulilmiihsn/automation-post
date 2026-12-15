@@ -12,6 +12,14 @@ class FeedService {
   }
 
   async postToFeed(content, options = {}) {
+    if (typeof options.beforePublish !== "function") {
+      /** @type {Error & { code?: string }} */
+      const error = new Error(
+        "Callback reservasi Feed (beforePublish) wajib disediakan sebelum publish.",
+      );
+      error.code = "FEED_RESERVATION_REQUIRED";
+      throw error;
+    }
     try {
       this.logger.info("Memulai posting ke Feed/Timeline...");
 
@@ -171,7 +179,15 @@ class FeedService {
     }
   }
 
-  async _publishOnce(composer, button, beforePublish = async () => true) {
+  async _publishOnce(composer, button, beforePublish) {
+    if (typeof beforePublish !== "function") {
+      /** @type {Error & { code?: string }} */
+      const error = new Error(
+        "Callback reservasi Feed (beforePublish) wajib disediakan sebelum publish.",
+      );
+      error.code = "FEED_RESERVATION_REQUIRED";
+      throw error;
+    }
     if (!(await beforePublish())) {
       /** @type {Error & { code?: string }} */
       const error = new Error("Percobaan master Feed sebelumnya belum terverifikasi.");
@@ -197,12 +213,16 @@ class FeedService {
   }
 
   async uploadMedia(photos) {
-    this.logger.info(`Mengunggah ${photos.length} foto ke Feed secara silent...`);
-    const absolutePaths = this.engine.resolvePhotoPaths(photos);
+    const declared = Array.isArray(photos) ? photos : photos ? [photos] : [];
+    if (declared.length === 0) return;
 
-    if (absolutePaths.length === 0) {
-      this.logger.warn("Tidak ada foto valid untuk diunggah.");
-      return;
+    this.logger.info(`Mengunggah ${declared.length} foto ke Feed secara silent...`);
+    const absolutePaths = this.engine.resolvePhotoPaths(declared);
+
+    if (absolutePaths.length !== declared.length) {
+      throw new Error(
+        `Foto Feed tidak lengkap (${absolutePaths.length}/${declared.length} valid); publish teks-saja diblokir.`,
+      );
     }
 
     const fileInput = this.page.locator('div[role="dialog"] input[type="file"]').first();

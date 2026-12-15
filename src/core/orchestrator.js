@@ -151,7 +151,7 @@ class BotOrchestrator {
   }
 
   /**
-   * Fetch and Fisher-Yates shuffle active listings eligible for `this.runMode`.
+   * Fetch active listings eligible for `this.runMode` in deterministic order.
    * @returns {Promise<import("../types").Listing[]>}
    */
   async _getActiveListings() {
@@ -165,11 +165,6 @@ class BotOrchestrator {
       filtered = listings.filter((l) => l.isActive);
     }
 
-    for (let i = filtered.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [filtered[i], filtered[j]] = [filtered[j], filtered[i]];
-    }
-
     return filtered;
   }
 
@@ -181,16 +176,37 @@ class BotOrchestrator {
     const accounts = await DataService.getAccounts();
     const activeLinked = accounts.filter((a) => a.linked && a.isActive);
     if (this.runMode === "chat") {
+      let cfg;
       try {
-        const cfg = DataService.getAppConfig();
-        const raw = cfg.chat_enabled_accounts;
-        if (raw) {
-          const enabled = new Set(JSON.parse(raw));
-          const scoped = activeLinked.filter((a) => enabled.has(String(a.id)));
-          if (this.accountId) return scoped.filter((a) => String(a.id) === String(this.accountId));
-          return scoped;
+        cfg = DataService.getAppConfig();
+      } catch (err) {
+        this.logger.error(
+          `Gagal membaca konfigurasi chat_enabled_accounts; fail-closed tanpa akun chat: ${err.message}`,
+        );
+        return [];
+      }
+      const raw = cfg?.chat_enabled_accounts;
+      if (raw) {
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (err) {
+          this.logger.error(
+            `Konfigurasi chat_enabled_accounts tidak valid; fail-closed tanpa akun chat: ${err.message}`,
+          );
+          return [];
         }
-      } catch (_e) {}
+        if (!Array.isArray(parsed)) {
+          this.logger.error(
+            "Konfigurasi chat_enabled_accounts bukan array JSON; fail-closed tanpa akun chat.",
+          );
+          return [];
+        }
+        const enabled = new Set(parsed.map((id) => String(id)));
+        const scoped = activeLinked.filter((a) => enabled.has(String(a.id)));
+        if (this.accountId) return scoped.filter((a) => String(a.id) === String(this.accountId));
+        return scoped;
+      }
     }
     if (this.accountId) {
       const selected = activeLinked.filter((a) => String(a.id) === String(this.accountId));

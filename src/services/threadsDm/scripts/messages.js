@@ -32,7 +32,7 @@ const { serializeBrowserScript } = require("./serialize");
 // text controls) is excluded.
 function extractMessagesDom() {
   const { grid } = selectActiveGrid();
-  if (!grid) return [];
+  if (!grid) throw new Error("THREADS_DM_GRID_MISSING");
   const gridRect = grid.getBoundingClientRect();
   const visible = hasVisibleBox;
   const INLINE_TAGS = new Set([

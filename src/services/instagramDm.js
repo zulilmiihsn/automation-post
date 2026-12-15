@@ -60,13 +60,22 @@ function normalizeInstagramUsername(value) {
     .toLowerCase();
 }
 
+const NON_TEXT_PLACEHOLDER = "[Pesan nonteks: isi tidak dapat diverifikasi]";
+
 /**
  * Direction comes strictly from the per-message action labels ("React to message from
- * <username>"). Without an exact sender label, direction stays unverified (no geometry fallback).
- * @param {{sender?: string}} row
+ * <username>"). Without an exact sender label, or for media-only/non-text placeholder rows,
+ * direction stays unverified (no geometry fallback).
+ * @param {{sender?: string, text?: string}} row
  * @param {string} username
  */
 function classifyInstagramMessage(row, username) {
+  if (row && typeof row === "object" && "text" in row) {
+    const cleanText = String(row.text || "").trim();
+    if (!cleanText || cleanText === NON_TEXT_PLACEHOLDER) {
+      return { isOutgoing: null, directionVerified: false };
+    }
+  }
   const expected = normalizeInstagramUsername(username);
   const sender = normalizeInstagramUsername(row?.sender);
   if (sender && expected) return { isOutgoing: sender === expected, directionVerified: true };

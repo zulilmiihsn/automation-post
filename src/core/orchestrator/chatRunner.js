@@ -111,7 +111,11 @@ async function runChatMode(ctx, linkedAccounts) {
                 if (r.status !== "submitted" || !r.key) continue;
                 try {
                   DataService.bumpFollowup(r.key);
-                } catch (_e) {}
+                } catch (err) {
+                  ctx.logger.warn(
+                    `[${displayName}] Gagal bumpFollowup untuk ${r.key}: ${err?.message || err}`,
+                  );
+                }
                 try {
                   DataService.recordAutomationEvent({
                     actionType: "chat_followup",
@@ -120,12 +124,24 @@ async function runChatMode(ctx, linkedAccounts) {
                     accountId: account.id,
                     result: "success",
                     message: `Submit follow-up diamati (belum terverifikasi): ${r.buyer}`,
-                    metadata: { status: "submitted", deliveryVerified: false },
+                    metadata: { status: "submitted", deliveryVerified: Boolean(r.deliveryVerified) },
                   });
-                } catch (_e) {}
+                } catch (err) {
+                  ctx.logger.warn(
+                    `[${displayName}] Gagal mencatat event chat_followup: ${err?.message || err}`,
+                  );
+                }
               }
-              if (results.some((result) => result.status === "unverified")) {
-                ctx.logger.warn(`[${displayName}] Hasil follow-up ambigu; proses dihentikan.`);
+              if (
+                results.some(
+                  (result) =>
+                    result.status === "unverified" ||
+                    (result.status === "submitted" && result.deliveryVerified !== true),
+                )
+              ) {
+                ctx.logger.warn(
+                  `[${displayName}] Hasil follow-up ambigu atau belum terverifikasi; proses dihentikan.`,
+                );
                 ctx.stopped = true;
                 break;
               }

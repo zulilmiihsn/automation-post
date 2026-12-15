@@ -25,20 +25,9 @@ function _clearStaleProfileLock(userDataDir) {
   }
 }
 
-/** Anti-detection: random viewport per session */
-const _randomViewport = () => ({
-  width: 1400 + Math.floor(Math.random() * 400),
-  height: 800 + Math.floor(Math.random() * 300),
-});
-
-const _UA_POOL = [
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
-];
-const _randomUA = () => _UA_POOL[Math.floor(Math.random() * _UA_POOL.length)];
+const FIXED_VIEWPORT = Object.freeze({ width: 1440, height: 900 });
+const CHROMIUM_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 class BrowserManager {
   constructor(options = {}) {
@@ -48,7 +37,7 @@ class BrowserManager {
     this.nativeChrome = Boolean(options.nativeChrome);
     this.context = null;
     this.browser = null;
-    this.viewport = _randomViewport();
+    this.viewport = { ...FIXED_VIEWPORT };
   }
 
   /**
@@ -93,7 +82,7 @@ class BrowserManager {
         this.context = await chromium.launchPersistentContext(this.userDataDir, {
           headless,
           viewport: this.viewport,
-          userAgent: _randomUA(),
+          userAgent: CHROMIUM_USER_AGENT,
           permissions: ["clipboard-read", "clipboard-write"],
           args: [
             "--no-sandbox",

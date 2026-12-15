@@ -107,11 +107,12 @@ class FacebookBot {
   /**
    * Post a listing to Facebook Marketplace.
    * @param {object} listing
-   * @returns {Promise<{ success: boolean }>}
+   * @param {Record<string, any>} [options]
+   * @returns {Promise<{ success: boolean, verified?: boolean, unverified?: boolean, listingUrl?: string | null }>}
    */
-  async postListing(listing) {
+  async postListing(listing, options = {}) {
     if (!this.page) throw new Error("Bot not initialized. Call init() first.");
-    return await this.marketplace.postListing(listing);
+    return await this.marketplace.postListing(listing, options);
   }
 
   /**

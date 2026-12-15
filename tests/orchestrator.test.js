@@ -203,7 +203,7 @@ describe("BotOrchestrator", () => {
   );
 
   test.each(["marketplace", "all"])(
-    "%s mode stops before the next listing when Publish is unverified",
+    "%s mode propagates unverified Publish error and stops before the next listing without advancing checkpoint",
     async (mode) => {
       orchestrator.runMode = mode;
       const bot = {
@@ -213,11 +213,15 @@ describe("BotOrchestrator", () => {
       };
       FacebookBot.mockImplementation(() => bot);
       jest.spyOn(orchestrator, "_processListing").mockResolvedValue();
-      await orchestrator._processAccount({ id: "a", name: "Test", profile: "test-profile" }, [
-        { id: 1 },
-        { id: 2 },
-      ]);
+      await expect(
+        orchestrator._processAccount({ id: "a", name: "Test", profile: "test-profile" }, [
+          { id: 1 },
+          { id: 2 },
+        ]),
+      ).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNVERIFIED" });
       expect(orchestrator._processListing).toHaveBeenCalledTimes(1);
+      expect(DataService.updateListingStatus).toHaveBeenCalledWith(1, "unverified");
+      expect(DataService.setAppConfig).not.toHaveBeenCalled();
       expect(bot.init).toHaveBeenCalledTimes(1);
       expect(bot.close).toHaveBeenCalledTimes(1);
     },
@@ -243,13 +247,13 @@ describe("BotOrchestrator", () => {
     expect(orchestrator._phase2Marketplace).not.toHaveBeenCalled(); // Should skip phase 2 if restricted
   });
 
-  test("_processListing should handle successful flow correctly", async () => {
+  test("_processListing should handle successful flow correctly and mark failed when phase2 returns false", async () => {
     const mockBotInstance = {};
     const mockAccount = { name: "Test Account" };
     const mockListing = { id: 1, title: "Test" };
 
     jest.spyOn(orchestrator, "_phase1FeedAndShare").mockResolvedValue(false); // false means not restricted
-    jest.spyOn(orchestrator, "_phase2Marketplace").mockResolvedValue();
+    jest.spyOn(orchestrator, "_phase2Marketplace").mockResolvedValue(true);
 
     await orchestrator._processListing(mockBotInstance, mockAccount, mockListing, 1, 1);
 
@@ -257,15 +261,21 @@ describe("BotOrchestrator", () => {
     expect(orchestrator._phase1FeedAndShare).toHaveBeenCalled();
     expect(orchestrator._phase2Marketplace).toHaveBeenCalled();
     expect(DataService.updateListingStatus).toHaveBeenCalledWith(1, "success");
+
+    DataService.updateListingStatus.mockClear();
+    jest.spyOn(orchestrator, "_phase2Marketplace").mockResolvedValue(false);
+    await orchestrator._processListing(mockBotInstance, mockAccount, mockListing, 1, 1);
+    expect(DataService.updateListingStatus).toHaveBeenCalledWith(1, "failed");
+    expect(DataService.updateListingStatus).not.toHaveBeenCalledWith(1, "success");
   });
 
-  test("uncertain Publish click is propagated to stop the account without retrying", () => {
+  test("uncertain Publish click is propagated and marked unverified to stop the account without retrying", () => {
     const error = new Error("Hasil klik Terbitkan tidak diketahui");
     error.code = "MARKETPLACE_PUBLISH_UNCERTAIN";
     expect(() =>
       orchestrator._handleListingError({ name: "Test" }, { id: 1, title: "Motor" }, error),
     ).toThrow(error);
-    expect(DataService.updateListingStatus).toHaveBeenCalledWith(1, "failed");
+    expect(DataService.updateListingStatus).toHaveBeenCalledWith(1, "unverified");
   });
 
   test("_handleListingError should handle ACCOUNT_LIMIT_REACHED specifically", () => {
@@ -304,5 +314,21 @@ describe("BotOrchestrator", () => {
     expect(orchWithInvalid.logger.warn).toHaveBeenCalledWith(
       "Akun dengan ID 999 tidak aktif, tidak terhubung, atau tidak ditemukan.",
     );
+  });
+
+  test("_getLinkedAccounts fails closed to empty scope when chat_enabled_accounts JSON is corrupt", async () => {
+    DataService.getAccounts.mockResolvedValue([
+      { id: "1", name: "Account 1", linked: true, isActive: true },
+      { id: "2", name: "Account 2", linked: true, isActive: true },
+    ]);
+    DataService.getAppConfig = jest.fn().mockReturnValue({
+      chat_enabled_accounts: "{corrupt-json",
+    });
+
+    const chatOrch = new BotOrchestrator("chat");
+    chatOrch.logger = { warn: jest.fn(), error: jest.fn(), info: jest.fn() };
+    const scoped = await chatOrch._getLinkedAccounts();
+    expect(scoped).toEqual([]);
+    expect(chatOrch.logger.error).toHaveBeenCalled();
   });
 });

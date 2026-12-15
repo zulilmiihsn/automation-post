@@ -289,10 +289,9 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
           ctx.logger.warn("Tidak ada akun master yang tersedia tanpa pembatasan.");
           continue;
         }
-        const randomIndex = Math.floor(Math.random() * eligibleMasters.length);
-        const masterAccount = eligibleMasters[randomIndex];
+        const masterAccount = eligibleMasters[0];
         ctx.logger.info(
-          `Master URL belum ada. Akun [${masterAccount.fbName || masterAccount.name}] dipilih secara ACAK (random) sebagai Master Poster.`,
+          `Master URL belum ada. Akun [${masterAccount.fbName || masterAccount.name}] dipilih sebagai Master Poster.`,
         );
 
         try {
@@ -340,6 +339,10 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
         ctx.logger.warn(`Skip mass-share untuk ${listing.title} karena Master Post tidak ada.`);
         if (masterUncertain || DataService.hasViralMasterPending(listing.id)) {
           DataService.updateListingStatus(listing.id, "unverified");
+          if (masterUncertain) {
+            ctx.stopped = true;
+            break;
+          }
           continue;
         }
         DataService.updateListingStatus(listing.id, "failed");
@@ -377,8 +380,9 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
           );
           if (shareSummary.some((result) => result.status === "unverified")) {
             ctx.logger.warn(
-              "Hasil share belum terverifikasi; proses listing dihentikan tanpa mengulang.",
+              "Hasil share belum terverifikasi; batch dihentikan tanpa mengulang.",
             );
+            ctx.stopped = true;
             break;
           }
           if (isRestricted) {

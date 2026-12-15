@@ -11,8 +11,10 @@ function setup({ groupVisible = true } = {}) {
   if (groupVisible) checkbox.waitFor.mockResolvedValue();
   else checkbox.waitFor.mockRejectedValue(new Error("timeout"));
   const page = {
-    url: jest.fn().mockReturnValue("https://facebook.com/create"),
-    waitForFunction: jest.fn().mockResolvedValue(),
+    url: jest.fn().mockReturnValue("https://www.facebook.com/marketplace/create/item"),
+    goto: jest.fn().mockResolvedValue(),
+    evaluate: jest.fn().mockResolvedValue([]),
+    waitForFunction: jest.fn().mockResolvedValue({ jsonValue: async () => "url" }),
     locator: jest.fn((selector) =>
       selector.includes("checkbox")
         ? { first: () => checkbox }
@@ -113,47 +115,94 @@ test("uses real vehicle fields from older listings with a translated category", 
   expect(service.fillText).toHaveBeenCalledWith("Jarak Tempuh", 0);
 });
 
+test("requires explicit beforePublish claim before clicking Publish", async () => {
+  const { service, publish } = setup();
+  await expect(service.finalize()).rejects.toMatchObject({ code: "MARKETPLACE_CLAIM_REQUIRED" });
+  expect(publish.click).not.toHaveBeenCalled();
+
+  await expect(
+    service.finalize("", 20, { beforePublish: async () => false }),
+  ).rejects.toMatchObject({ code: "MARKETPLACE_CLAIM_BLOCKED" });
+  expect(publish.click).not.toHaveBeenCalled();
+});
+
 test("does not retry Publish through Enter or DOM when the click fails", async () => {
   const { service, page, publish } = setup();
   page.keyboard = { press: jest.fn() };
   publish.evaluate = jest.fn();
   publish.click.mockRejectedValue(new Error("timeout"));
-  await expect(service.finalize()).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
+  await expect(
+    service.finalize("", 20, { beforePublish: async () => true }),
+  ).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
   expect(publish.click).toHaveBeenCalledTimes(1);
   expect(page.keyboard.press).not.toHaveBeenCalled();
   expect(publish.evaluate).not.toHaveBeenCalled();
 });
 
-test("waits for a Facebook response after clicking and checks limits without a fixed delay", async () => {
+test("waits for a Facebook response after clicking, verifies marketplace item URL, and checks limits without a fixed delay", async () => {
   const { service, page, publish } = setup();
-  await service.finalize();
-  expect(publish.click).toHaveBeenCalledTimes(1);
-  expect(page.waitForFunction).toHaveBeenCalledWith(
-    expect.any(Function),
-    "https://facebook.com/create",
-    { timeout: 30000 },
+  let published = false;
+  publish.click.mockImplementation(async () => {
+    published = true;
+  });
+  page.url.mockImplementation(() =>
+    published
+      ? "https://www.facebook.com/marketplace/item/987654321/"
+      : "https://www.facebook.com/marketplace/create/item",
   );
+  const outcome = await service.finalize("", 20, {
+    beforePublish: async () => true,
+    title: "Honda PCX",
+  });
+  expect(publish.click).toHaveBeenCalledTimes(1);
+  expect(page.waitForFunction).toHaveBeenCalledWith(expect.any(Function), null, { timeout: 30000 });
+  expect(outcome).toEqual({
+    verified: true,
+    listingUrl: "https://www.facebook.com/marketplace/item/987654321/",
+  });
   expect(service.publishResponseUnverified).toBe(false);
   expect(service.checkLimit).toHaveBeenCalledWith({ wait: false });
   expect(service.engine.delay).not.toHaveBeenCalled();
 });
 
-test("marks response unverified if Facebook does not respond, without clicking again", async () => {
+test("marks response unverified on timeout, duplicate warning, or unverified URL change without clicking again", async () => {
   const { service, page, publish } = setup();
   page.waitForFunction.mockRejectedValue(new Error("timeout"));
-  await service.finalize();
+  const timedOut = await service.finalize("", 20, { beforePublish: async () => true });
+  expect(timedOut).toEqual({ verified: false, listingUrl: null });
   expect(service.publishResponseUnverified).toBe(true);
   expect(service.logger.warn).toHaveBeenCalledWith(
     expect.stringContaining("antrean akun akan dihentikan"),
   );
   expect(publish.click).toHaveBeenCalledTimes(1);
   expect(service.checkLimit).toHaveBeenCalledWith({ wait: false });
+
+  const dupSetup = setup();
+  dupSetup.page.waitForFunction.mockResolvedValue({ jsonValue: async () => "duplicate" });
+  const dupOutcome = await dupSetup.service.finalize("", 20, {
+    beforePublish: async () => true,
+    title: "Honda PCX",
+  });
+  expect(dupOutcome).toEqual({ verified: false, listingUrl: null });
+  expect(dupSetup.service.publishResponseUnverified).toBe(true);
+
+  const randomUrlSetup = setup();
+  randomUrlSetup.page.url.mockReturnValue("https://www.facebook.com/marketplace/you/selling");
+  randomUrlSetup.page.evaluate.mockResolvedValue([]);
+  const randomUrlOutcome = await randomUrlSetup.service.finalize("", 20, {
+    beforePublish: async () => true,
+    title: "Honda PCX",
+  });
+  expect(randomUrlOutcome).toEqual({ verified: false, listingUrl: null });
+  expect(randomUrlSetup.service.publishResponseUnverified).toBe(true);
 });
 
 test("stops without retry if the limit check fails after Publish", async () => {
   const { service, publish } = setup();
   service.checkLimit.mockRejectedValue(new Error("execution context was destroyed"));
-  await expect(service.finalize()).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
+  await expect(
+    service.finalize("", 20, { beforePublish: async () => true }),
+  ).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
   expect(publish.click).toHaveBeenCalledTimes(1);
   expect(service.checkLimit).toHaveBeenCalledTimes(1);
 });

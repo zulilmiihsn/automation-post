@@ -104,13 +104,16 @@ class InteractionEngine {
   }
 
   /**
-   * Centralized navigation and FB stabilization.
+   * Centralized navigation and FB stabilization. Fails closed on navigation failure.
    */
   async navigateAndStabilize(url, timeout = 30000) {
     this.logger.info(`Navigasi ke: ${url}`);
-    await this.page.goto(url, { waitUntil: "domcontentloaded", timeout }).catch((err) => {
-      this.logger.warn(`Masalah navigasi: ${err.message}`);
-    });
+    try {
+      await this.page.goto(url, { waitUntil: "domcontentloaded", timeout });
+    } catch (err) {
+      this.logger.error(`Navigasi gagal ke ${url}: ${err.message}`);
+      throw new Error(`Navigasi gagal ke ${url}: ${err.message}`, { cause: err });
+    }
 
     // Wait for dynamic hydration
     await this.page
@@ -119,15 +122,28 @@ class InteractionEngine {
   }
 
   /**
-   * Resolve relative or absolute photo paths to absolute paths.
+   * Resolve relative or absolute photo paths to absolute paths inside assets/.
+   * Fails closed when any declared photo cannot be resolved.
    */
   resolvePhotoPaths(photos = []) {
-    return photos
-      .map((p) => {
-        if (!p) return null;
-        return resolveAssetPath(String(p), { mustExist: true });
-      })
-      .filter((p) => p !== null);
+    const list = Array.isArray(photos) ? photos : photos ? [photos] : [];
+    const resolved = [];
+    const missing = [];
+    for (const p of list) {
+      const raw = p ? String(p).trim() : "";
+      const abs = raw ? resolveAssetPath(raw, { mustExist: true }) : null;
+      if (abs) {
+        resolved.push(abs);
+      } else {
+        missing.push(raw || "(kosong)");
+      }
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `Foto listing tidak ditemukan atau di luar folder assets (${missing.length}/${list.length} gagal): ${missing.join(", ")}`,
+      );
+    }
+    return resolved;
   }
 
   /**

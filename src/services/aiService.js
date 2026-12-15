@@ -2,7 +2,6 @@ require("dotenv").config();
 const { CATEGORY_TRANSLATIONS, FIELD_MAP, FIELD_CONFIG } = require("../core/constants");
 const Logger = require("../utils/logger");
 const { requestAICompletion } = require("./aiClient");
-const { inferListingCategory } = require("./aiListingClassifier");
 const { normalizeListingPrice, sanitizeListingDescription } = require("./aiListingFormatters");
 const {
   parseAIObject,
@@ -100,10 +99,12 @@ class AIService {
           .trim();
       }
 
-      // Normalize price to full rupiah
-      if (parsed?.mapping?.price) {
-        parsed.mapping.price = normalizeListingPrice(parsed.mapping.price);
+      // Normalize and require a valid positive price
+      const normalizedPrice = normalizeListingPrice(parsed?.mapping?.price);
+      if (!normalizedPrice) {
+        throw new Error("Harga listing dari AI tidak valid atau kosong.");
       }
+      parsed.mapping.price = normalizedPrice;
 
       // Sanitize description natural price
       if (parsed?.copywriting?.description) {
@@ -153,41 +154,35 @@ class AIService {
       throw new Error(`${this.apiKeyEnv} tidak ditemukan di .env`);
     }
 
-    let category = inferListingCategory(description);
-    if (category) {
-      this.logger.info(
-        `Kategori dikenali dari deskripsi: "${category}"; lewati request klasifikasi.`,
+    let category = null;
+    this.logger.info("Detecting category for description...");
+    try {
+      const catContent = parseAIObject(
+        await this.requestCompletion({
+          messages: [
+            { role: "system", content: JSON_SYSTEM_PROMPT },
+            {
+              role: "user",
+              content: buildCategoryPrompt(description, this.categories),
+            },
+          ],
+          temperature: 0.1,
+          max_tokens: 256,
+          response_format: { type: "json_object" },
+        }),
       );
-    } else {
-      this.logger.info("Detecting category for description...");
-      try {
-        const catContent = parseAIObject(
-          await this.requestCompletion({
-            messages: [
-              { role: "system", content: JSON_SYSTEM_PROMPT },
-              {
-                role: "user",
-                content: buildCategoryPrompt(description, this.categories),
-              },
-            ],
-            temperature: 0.1,
-            max_tokens: 256,
-            response_format: { type: "json_object" },
-          }),
+      if (this.categories.includes(catContent?.category)) {
+        category = catContent.category;
+      } else if (typeof catContent?.category === "string") {
+        const found = this.categories.find(
+          (c) => c.toLowerCase() === catContent.category.toLowerCase(),
         );
-        if (this.categories.includes(catContent?.category)) {
-          category = catContent.category;
-        } else if (typeof catContent?.category === "string") {
-          const found = this.categories.find(
-            (c) => c.toLowerCase() === catContent.category.toLowerCase(),
-          );
-          if (found) category = found;
-        }
-      } catch (catErr) {
-        throw new Error(`Kategori listing tidak bisa diverifikasi: ${catErr.message}`);
+        if (found) category = found;
       }
-      if (!category) throw new Error("AI tidak menghasilkan kategori listing yang valid.");
+    } catch (catErr) {
+      throw new Error(`Kategori listing tidak bisa diverifikasi: ${catErr.message}`);
     }
+    if (!category) throw new Error("AI tidak menghasilkan kategori listing yang valid.");
 
     this.logger.info(`Detected category: "${category}". Generating fields with filtered config...`);
 
@@ -247,10 +242,12 @@ class AIService {
           .trim();
       }
 
-      // Normalize price to full rupiah
-      if (parsed.price) {
-        parsed.price = normalizeListingPrice(parsed.price);
+      // Normalize and require a valid positive price
+      const normalizedPrice = normalizeListingPrice(parsed.price);
+      if (!normalizedPrice) {
+        throw new Error("Harga listing dari AI tidak valid atau kosong.");
       }
+      parsed.price = normalizedPrice;
 
       // Sanitize description natural price
       if (parsed.description) {

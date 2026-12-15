@@ -98,6 +98,11 @@ function parseListingOptimization(
   if (allowedCategories && !allowedCategories.includes(mapping.category)) {
     throw new Error(`AI returned unsupported category: ${mapping.category}`);
   }
+  const normalizedPrice = normalizeListingPrice(mapping.price);
+  if (!normalizedPrice) {
+    throw new Error(`AI listing response has invalid price: ${mapping.price}`);
+  }
+  mapping.price = normalizedPrice;
   mapping.condition = normalizeCondition(mapping.condition);
   const allowedFields = fieldsByCategory?.[mapping.category];
   if (Array.isArray(allowedFields)) {
@@ -134,6 +139,11 @@ function parseGeneratedFields(content, { allowedCategories = undefined, allowedF
   if (allowedCategories && !allowedCategories.includes(value.category)) {
     throw new Error(`AI returned unsupported category: ${value.category}`);
   }
+  const normalizedPrice = normalizeListingPrice(value.price);
+  if (!normalizedPrice) {
+    throw new Error(`AI fields response has invalid price: ${value.price}`);
+  }
+  value.price = normalizedPrice;
   value.condition = normalizeCondition(value.condition);
   value.title = value.title.trim();
   value.description = value.description.trim();

@@ -40,8 +40,11 @@ function safeHasThreadsDmAttempt(accountId, attemptHash) {
   if (typeof DataService.hasThreadsDmAttempt !== "function") return false;
   try {
     return Boolean(DataService.hasThreadsDmAttempt(accountId, attemptHash));
-  } catch (_error) {
-    return false;
+  } catch (error) {
+    dmLogger.warn(
+      `Gagal mengecek riwayat attempt DM Threads (fail-closed blokir): ${error?.message || error}`,
+    );
+    return true;
   }
 }
 
@@ -152,30 +155,29 @@ class ThreadsDmController {
               const headerUsername = normalizeThreadsUsername(
                 await readThreadsDmHeaderUsername(page),
               );
+              if (!isValidThreadsDmUsername(headerUsername)) {
+                const reason = `Username header tidak terbaca untuk ${row.href}; thread dilewati.`;
+                dmLogger.warn(`Sync DM skip (${account.name || account.id}): ${reason}`);
+                errors.push({
+                  accountId: account.id,
+                  accountName: account.name || account.id,
+                  threadUrl: row.href,
+                  error: reason,
+                });
+                continue;
+              }
               const rows = await readThreadsDmMessages(page, {
                 threadUrl: row.href,
-                username: headerUsername || normalizeThreadsUsername(row.username),
+                username: headerUsername,
                 log: dmLogger,
               });
-              let storedUsername = null;
-              if (!headerUsername && typeof DataService.listThreadsDmThreads === "function") {
-                const storedRows =
-                  DataService.listThreadsDmThreads({ accountId: account.id, limit: 200 }) || [];
-                const byHref = storedRows.find(
-                  (item) =>
-                    normalizeThreadsDmThreadUrl(item.href) ===
-                    normalizeThreadsDmThreadUrl(row.href),
-                );
-                const candidate = normalizeThreadsUsername(byHref?.username);
-                if (isValidThreadsDmUsername(candidate)) storedUsername = candidate;
-              }
               const key = DataService.upsertThreadsDmThread({
                 accountId: account.id,
-                username: headerUsername || storedUsername || row.username,
+                username: headerUsername,
                 href: row.href,
                 lastMessage: row.preview,
                 source: row.source === "requests" ? "requests" : "inbox",
-                overwriteUsername: Boolean(headerUsername),
+                overwriteUsername: true,
               });
               for (const item of rows) {
                 const saved = DataService.addThreadsDmMessage(
@@ -263,6 +265,7 @@ class ThreadsDmController {
           const before = await readThreadsDmMessages(page, {
             threadUrl,
             username: counterpart,
+            requireBottom: true,
             log: dmLogger,
           });
           const last = before[before.length - 1];
@@ -280,7 +283,11 @@ class ThreadsDmController {
               username: counterpart,
               beforeSubmit: async () => {
                 if (normalizeThreadsDmThreadUrl(page.url()) !== threadUrl) return false;
-                const current = await readThreadsDmMessages(page, { username: counterpart });
+                const current = await readThreadsDmMessages(page, {
+                  username: counterpart,
+                  requireBottom: true,
+                });
+                if (current.some((item) => !item.directionVerified)) return false;
                 const latest = current[current.length - 1];
                 if (!latest || latest.messageId !== last.messageId || latest.text !== last.text)
                   return false;
@@ -367,6 +374,7 @@ class ThreadsDmController {
         const before = await readThreadsDmMessages(page, {
           threadUrl: canonicalThreadUrl,
           username,
+          requireBottom: true,
           log: dmLogger,
         });
         const last = before[before.length - 1];
@@ -407,7 +415,10 @@ class ThreadsDmController {
               ) {
                 return false;
               }
-              const current = await readThreadsDmMessages(page, { username });
+              const current = await readThreadsDmMessages(page, {
+                username,
+                requireBottom: true,
+              });
               const latest = current[current.length - 1];
               if (current.some((item) => !item.directionVerified)) {
                 return false;
@@ -662,6 +673,7 @@ class ThreadsDmController {
             handled += 1;
           } else {
             uncertain = true;
+            break;
           }
         } catch (error) {
           const code = String(error?.code || error?.message || "");
@@ -673,7 +685,7 @@ class ThreadsDmController {
           if (code === "THREADS_DM_SUBMIT_UNCERTAIN") {
             uncertain = true;
             safeTouchThreadsDmFollowupSkip(thread.key);
-            continue;
+            break;
           }
           if (
             code === "THREADS_DM_THREAD_MISMATCH" ||
@@ -684,7 +696,9 @@ class ThreadsDmController {
             code === "THREADS_DM_RECIPIENT_MISMATCH" ||
             code === "THREADS_DM_USERNAME_INVALID" ||
             code === "THREADS_DM_THREAD_URL_INVALID" ||
-            code === "THREADS_DM_SCROLL_NOT_BOTTOM"
+            code === "THREADS_DM_SCROLL_NOT_BOTTOM" ||
+            code === "THREADS_DM_GRID_MISSING" ||
+            code === "THREADS_DM_GRID_AMBIGUOUS"
           ) {
             safeTouchThreadsDmFollowupSkip(thread.key);
             continue;
@@ -692,7 +706,15 @@ class ThreadsDmController {
           throw error;
         }
       }
-      return res.json({ success: true, handled, uncertain });
+      if (uncertain) {
+        return res.status(409).json({
+          success: false,
+          error: "Follow-up DM Threads dihentikan karena ada pengiriman yang belum terverifikasi.",
+          handled,
+          uncertain: true,
+        });
+      }
+      return res.json({ success: true, handled, uncertain: false });
     } catch (error) {
       return res.status(409).json({
         error: error.message || "Follow-up DM Threads terhenti.",

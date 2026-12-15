@@ -75,6 +75,25 @@ function parseCliArgs(argv = process.argv.slice(2)) {
   return args;
 }
 
+function normalizeInstagramUsername(value) {
+  return String(value || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase();
+}
+
+function assertMatchingStoredInstagramUsername(storedUsername, liveUsername) {
+  const actual = normalizeInstagramUsername(liveUsername);
+  if (!/^[a-z0-9._]{1,30}$/i.test(actual)) throw new Error("Username Instagram tidak valid.");
+  const expected = normalizeInstagramUsername(storedUsername);
+  if (expected && expected !== actual) {
+    throw new Error(
+      `Identitas sesi Instagram (@${actual}) berbeda dari akun tersimpan (@${expected}). Login ulang secara manual.`,
+    );
+  }
+  return actual;
+}
+
 function resolveProfileDir(profile) {
   const raw = profile || "profiles/instagram_accounts/instagram_1";
   return path.isAbsolute(raw) ? raw : path.join(ROOT, raw);
@@ -99,13 +118,15 @@ async function main() {
   if (args.login) {
     try {
       const result = await loginInstagram({ profileDir, accountId: account.id, log: logger });
+      const verifiedUsername = assertMatchingStoredInstagramUsername(
+        account.username,
+        result.username,
+      );
       DataService.markInstagramAccountLogin(account.id, {
-        username: result.username,
+        username: verifiedUsername,
         avatarUrl: result.avatarUrl || null,
       });
-      logger.success(
-        `Akun ${account.name} tersimpan${result.username ? ` (@${result.username})` : ""}.`,
-      );
+      logger.success(`Akun ${account.name} tersimpan (@${verifiedUsername}).`);
     } catch (error) {
       DataService.markInstagramAccountError(account.id, error.message);
       throw error;
@@ -172,8 +193,10 @@ async function main() {
       accountName: account.name,
     });
     if (!(await isInstagramLoggedIn(session.page))) throw new Error("Sesi Instagram tidak valid.");
-    const username = await getInstagramUsername(session.page, logger);
-    if (!/^[a-z0-9._]{1,30}$/i.test(username)) throw new Error("Username Instagram tidak valid.");
+    const username = assertMatchingStoredInstagramUsername(
+      account.username,
+      await getInstagramUsername(session.page, logger),
+    );
     DataService.markInstagramAccountLogin(account.id, { username });
 
     for (const item of prepared) {

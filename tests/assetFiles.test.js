@@ -22,9 +22,9 @@ describe("asset path confinement", () => {
       expect(engine.resolvePhotoPaths([imagePath])).toEqual([fs.realpathSync(imagePath)]);
       expect(resolveAssetPath("assets/../../package.json")).toBeNull();
       expect(resolveAssetPath(path.join(os.tmpdir(), "outside.png"))).toBeNull();
-      expect(
+      expect(() =>
         engine.resolvePhotoPaths([imagePath, path.resolve(os.tmpdir(), "outside.jpg")]),
-      ).toEqual([fs.realpathSync(imagePath)]);
+      ).toThrow(/Foto listing tidak ditemukan/);
       expect(resolveAssetPath(`assets/${path.basename(testDir)}/sample.txt`)).toBeNull();
     } finally {
       fs.rmSync(testDir, { recursive: true, force: true });

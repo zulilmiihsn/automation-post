@@ -75,14 +75,13 @@ async function openThreadsDmThread(page, { threadUrl } = {}) {
 async function searchInputOnNewMessage(page) {
   const inputs = page.locator('input[placeholder="Search"]');
   const count = await inputs.count();
-  for (let index = 0; index < count; index += 1) {
-    const candidate = inputs.nth(index);
-    const box = await candidate.boundingBox().catch(() => null);
-    // The "To:" field sits at the top of the right pane; the inbox search
-    // field in the left pane is lower on this layout.
-    if (box && box.y < 140 && box.width > 80) return candidate;
+  if (count !== 1) {
+    throw createCodedError(
+      count === 0 ? "THREADS_DM_SEARCH_NOT_FOUND" : "THREADS_DM_SEARCH_AMBIGUOUS",
+      `Input pencarian penerima DM Threads tidak ditemukan atau tidak unik (${count}).`,
+    );
   }
-  throw new Error("THREADS_DM_SEARCH_NOT_FOUND");
+  return typeof inputs.first === "function" ? inputs.first() : inputs.nth(0);
 }
 
 async function openThreadsDmByUsername(page, username, { log = null } = {}) {
@@ -109,20 +108,31 @@ async function openThreadsDmByUsername(page, username, { log = null } = {}) {
     expected,
     { timeout: 10000 },
   );
-  const clicked = await page.evaluate((value) => {
+  const pickResult = await page.evaluate((value) => {
     const wanted = String(value || "").toLowerCase();
     const buttons = /** @type {any[]} */ ([
       ...document.querySelectorAll('button, div[role="button"]'),
     ]);
-    const target = buttons.find((el) => {
+    const rawMatches = buttons.filter((el) => {
       const firstLine = (el.innerText || "").trim().split("\n")[0].trim().toLowerCase();
       return firstLine === wanted;
     });
-    if (!target) return false;
+    const matches = rawMatches.filter(
+      (el) => !rawMatches.some((other) => other !== el && el.contains(other)),
+    );
+    if (matches.length !== 1) return { matched: matches.length, clicked: false };
+    const target = matches[0];
     target.click();
-    return true;
+    return { matched: 1, clicked: true };
   }, expected);
-  if (!clicked) throw new Error("THREADS_DM_RECIPIENT_NOT_FOUND");
+  const clicked =
+    pickResult === true || Boolean(pickResult && typeof pickResult === "object" && pickResult.clicked);
+  if (!clicked) {
+    const matchedCount =
+      pickResult && typeof pickResult === "object" ? Number(pickResult.matched) : 0;
+    if (matchedCount > 1) throw createCodedError("THREADS_DM_RECIPIENT_AMBIGUOUS");
+    throw createCodedError("THREADS_DM_RECIPIENT_NOT_FOUND");
+  }
   await page
     .locator('div[contenteditable="true"][role="textbox"]')
     .first()
@@ -229,6 +239,22 @@ async function scrollDmToBottom(page) {
   }
 }
 
+async function evaluateThreadsMessageRows(page) {
+  try {
+    const result = await page.evaluate(THREADS_DM_MESSAGES_JS);
+    return { ok: true, rows: Array.isArray(result) ? result : [] };
+  } catch (error) {
+    const message = String(error?.message || error || "");
+    if (message.includes("THREADS_DM_GRID_AMBIGUOUS")) {
+      throw createCodedError("THREADS_DM_GRID_AMBIGUOUS");
+    }
+    if (message.includes("THREADS_DM_GRID_MISSING")) {
+      return { ok: false, rows: [] };
+    }
+    throw error;
+  }
+}
+
 /**
  * Reads the thread already positioned in the page, or opens it by URL first
  * when threadUrl is given and not already active.
@@ -267,14 +293,44 @@ async function readThreadsDmMessages(
   };
   let rows = [];
   let settled = false;
+  let gridMissing = false;
   for (let round = 0; round < 7; round += 1) {
     scrollState = await scrollDmToBottom(page);
     await page.waitForTimeout(round < 4 ? 400 : 1000);
-    rows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
-    if (!rows.length) continue;
+    const read = await evaluateThreadsMessageRows(page);
+    if (!read.ok) {
+      gridMissing = true;
+      continue;
+    }
+    gridMissing = false;
+    rows = read.rows;
     const postMountScroll = await scrollDmToBottom(page);
     scrollState = postMountScroll;
     if (!postMountScroll.ok) continue;
+    if (!rows.length) {
+      if (round < 2) continue;
+      if (postMountScroll.scrollable || !postMountScroll.atBottom) continue;
+      await page.waitForTimeout(250);
+      const confirmRead = await evaluateThreadsMessageRows(page);
+      if (!confirmRead.ok) {
+        gridMissing = true;
+        continue;
+      }
+      const confirmScroll = await scrollDmToBottom(page);
+      scrollState = confirmScroll;
+      if (
+        confirmScroll.ok &&
+        !confirmScroll.scrollable &&
+        confirmScroll.atBottom &&
+        confirmRead.rows.length === 0
+      ) {
+        rows = [];
+        settled = true;
+        break;
+      }
+      rows = confirmRead.rows;
+      continue;
+    }
     if (!postMountScroll.scrollable && !requireBottom) {
       settled = true;
       break;
@@ -285,7 +341,12 @@ async function readThreadsDmMessages(
       continue;
     }
     await page.waitForTimeout(250);
-    const confirmedRows = (await page.evaluate(THREADS_DM_MESSAGES_JS)) || [];
+    const confirmRead = await evaluateThreadsMessageRows(page);
+    if (!confirmRead.ok) {
+      gridMissing = true;
+      continue;
+    }
+    const confirmedRows = confirmRead.rows;
     const confirmScroll = await scrollDmToBottom(page);
     scrollState = confirmScroll;
     if (
@@ -302,6 +363,9 @@ async function readThreadsDmMessages(
       break;
     }
     rows = confirmedRows;
+  }
+  if (gridMissing) {
+    throw createCodedError("THREADS_DM_GRID_MISSING");
   }
   if (requireBottom && (!scrollState.ok || !scrollState.atBottom || !settled)) {
     throw createCodedError("THREADS_DM_SCROLL_NOT_BOTTOM");

@@ -14,6 +14,8 @@ jest.mock("../src/web/services/dataService", () => ({
   updateInstagramDmAttempt: jest.fn(),
   upsertInstagramThread: jest.fn(),
   addInstagramMessage: jest.fn(),
+  getInstagramFollowupCandidates: jest.fn(),
+  bumpInstagramFollowup: jest.fn(),
 }));
 jest.mock("../src/web/services/queueService", () => ({
   isAnyRunning: jest.fn(() => false),
@@ -182,5 +184,38 @@ describe("Instagram controller", () => {
     );
     expect(res.status).toHaveBeenCalledWith(409);
     expect(dm.sendInstagramText).not.toHaveBeenCalled();
+  });
+
+  test("runFollowup halts batch without bumping or counting when deliveryVerified is false", async () => {
+    const chatReply = require("../src/services/chatReplyService");
+    data.getInstagramFollowupCandidates.mockReturnValue([
+      { key: "ig_k1", account_id: "instagram_1", href: "https://www.instagram.com/direct/t/42/" },
+      { key: "ig_k2", account_id: "instagram_1", href: "https://www.instagram.com/direct/t/43/" },
+    ]);
+    data.getInstagramAccount.mockReturnValue({
+      id: "instagram_1",
+      name: "IG",
+      profile: "profiles/instagram_accounts/instagram_1",
+      linked: true,
+    });
+    browser.openInstagramSession.mockResolvedValue({
+      page: {},
+      browser: { close: jest.fn(async () => {}) },
+    });
+    dm.readInstagramThread.mockResolvedValue([
+      { messageId: "m1", text: "Apakah masih berminat?", isOutgoing: true, directionVerified: true },
+    ]);
+    chatReply.generateReply.mockResolvedValue({ reply: "Halo kak, unit masih ready", engine: "api" });
+    dm.sendInstagramText.mockResolvedValue({ status: "submitted", deliveryVerified: false });
+
+    const res = response();
+    await Controller.runFollowup({}, res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, handled: 0, uncertain: true }),
+    );
+    expect(data.bumpInstagramFollowup).not.toHaveBeenCalled();
+    expect(dm.sendInstagramText).toHaveBeenCalledTimes(1);
   });
 });

@@ -39,8 +39,8 @@ async function handleSendDm(channel, flags) {
   const accountId = requireFlag(flags, "account");
   const text = requireFlag(flags, "text");
   if (channel === "facebook") {
-    const key = requireFlag(flags, "thread", "thread key dari inbox facebook");
-    return apiRequest("POST", "/api/chat/send", { accountId, key, text });
+    const threadKey = requireFlag(flags, "thread", "thread key dari inbox facebook");
+    return apiRequest("POST", "/api/chat/send", { accountId, threadKey, text });
   }
   if (channel === "threads") {
     const payload = { accountId, text };

@@ -399,6 +399,41 @@ class DataService {
     return { deleted, scanned: files.length };
   }
 
+  static claimMarketplaceListing(listingId, accountId = null, budget = null) {
+    const id = Number(listingId);
+    if (!Number.isSafeInteger(id) || id <= 0) return false;
+    const today = new Date().toISOString().split("T")[0];
+    return db
+      .transaction(() => {
+        if (accountId && Number.isFinite(budget) && budget > 0) {
+          const used =
+            db
+              .prepare(
+                "SELECT count FROM action_budget WHERE account_id = ? AND action_type = 'post' AND date = ?",
+              )
+              .get(accountId, today)?.count || 0;
+          if (used >= budget) return false;
+        }
+        const result = db
+          .prepare(
+            `UPDATE listings
+             SET status = 'publishing_marketplace'
+             WHERE id = ? AND status NOT IN ('publishing_marketplace', 'unverified')`,
+          )
+          .run(id);
+        if (result.changes !== 1) return false;
+        if (accountId && Number.isFinite(budget) && budget > 0) {
+          db.prepare(
+            `INSERT INTO action_budget (account_id, action_type, date, count)
+             VALUES (?, 'post', ?, 1)
+             ON CONFLICT(account_id, action_type, date) DO UPDATE SET count = count + 1`,
+          ).run(accountId, today);
+        }
+        return true;
+      })
+      .immediate();
+  }
+
   static updateListingStatus(id, status) {
     return db
       .prepare(

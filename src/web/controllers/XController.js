@@ -8,7 +8,10 @@ const {
   resolveXImage,
 } = require("../../services/xContent");
 const {
+  getXUsername,
+  isValidXUsername,
   normalizeXPostUrl,
+  normalizeXUsername,
   openXSession,
   replyToXPost,
   searchXBuyerPosts,
@@ -28,6 +31,9 @@ const PRE_SUBMIT_REPLY_ERROR_CODES = new Set([
   "X_REPLY_URL_MISMATCH",
   "X_REPLY_BLOCKED_BEFORE_SUBMIT",
   "X_REPLY_TEXT_INVALID",
+  "X_REPLY_BASELINE_UNREADABLE",
+  "X_ACCOUNT_IDENTITY_MISMATCH",
+  "X_USERNAME_UNRESOLVED",
 ]);
 
 const hashText = (text) => crypto.createHash("sha256").update(String(text), "utf8").digest("hex");
@@ -482,8 +488,15 @@ class XController {
     }
 
     const account = await DataService.getXAccount(rawAccountId);
-    if (!account || !account.linked) {
-      return badRequest(res, "Akun X tidak valid atau belum login.");
+    if (!account || !account.linked || account.is_active === false) {
+      return badRequest(res, "Akun X tidak valid, tidak aktif, atau belum login.");
+    }
+    const expectedUsername = normalizeXUsername(account.username || "");
+    if (!expectedUsername || !isValidXUsername(expectedUsername)) {
+      return badRequest(
+        res,
+        "Username akun X belum terverifikasi. Login ulang akun X terlebih dahulu.",
+      );
     }
 
     if (QueueService.isAnyRunning() || !tryAcquireXOperation()) {
@@ -497,10 +510,21 @@ class XController {
 
     try {
       session = await openLinkedXSession(account);
+      const liveUsername = normalizeXUsername(await getXUsername(session.page, xLogger));
+      if (!liveUsername || liveUsername !== expectedUsername) {
+        const mismatchError = /** @type {Error & { code?: string, submitted?: boolean }} */ (
+          new Error(
+            `Identitas sesi X (@${liveUsername || "-"}) tidak cocok dengan akun tersimpan (@${expectedUsername}).`,
+          )
+        );
+        mismatchError.code = "X_ACCOUNT_IDENTITY_MISMATCH";
+        mismatchError.submitted = false;
+        throw mismatchError;
+      }
       const outcome = await replyToXPost(session.page, {
         postUrl,
         text,
-        username: account.username || "",
+        username: liveUsername,
         log: xLogger,
         beforeSubmit: async () => {
           const ok = Boolean(await DataService.reserveXReply(account.id, postUrl, replyHash, text));

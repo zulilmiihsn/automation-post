@@ -93,8 +93,12 @@ export const threadsApi = {
   runThreads: (data = {}) =>
     requestJson("/api/threads/run", { method: "POST", body: data }, "Failed to start Threads"),
 
-  loginThreads: () =>
-    requestJson("/api/threads/login", { method: "POST" }, "Failed to open Threads login"),
+  loginThreads: (accountId) =>
+    requestJson(
+      "/api/threads/login",
+      { method: "POST", body: accountId ? { accountId } : {} },
+      "Failed to open Threads login",
+    ),
 
   getThreadsDmThreads: (accountId) => {
     const params = new URLSearchParams();

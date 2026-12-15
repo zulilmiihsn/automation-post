@@ -17,6 +17,7 @@ const {
   isValidXUsername,
   isXLoggedIn,
   loginX,
+  normalizeXUsername,
   openXSession,
   publishXPost,
 } = require("../src/services/xBrowser");
@@ -76,6 +77,18 @@ function parseCliArgs(argv = process.argv.slice(2)) {
   return args;
 }
 
+function assertMatchingStoredXUsername(storedUsername, liveUsername) {
+  const actual = normalizeXUsername(liveUsername);
+  if (!isValidXUsername(actual)) throw new Error("Username X tidak valid.");
+  const expected = normalizeXUsername(storedUsername);
+  if (expected && expected !== actual) {
+    throw new Error(
+      `Identitas sesi X (@${actual}) berbeda dari akun tersimpan (@${expected}). Login ulang secara manual.`,
+    );
+  }
+  return actual;
+}
+
 function resolveProfileDir(profile) {
   const raw = profile || "profiles/x_accounts/x_1";
   return path.isAbsolute(raw) ? raw : path.join(ROOT, raw);
@@ -99,13 +112,12 @@ async function main() {
   if (args.login) {
     try {
       const result = await loginX({ profileDir, accountId: account.id, log: logger });
+      const verifiedUsername = assertMatchingStoredXUsername(account.username, result.username);
       DataService.markXAccountLogin(account.id, {
-        username: result.username,
+        username: verifiedUsername,
         avatarUrl: result.avatarUrl || null,
       });
-      logger.success(
-        `Akun ${account.name} tersimpan${result.username ? ` (@${result.username})` : ""}.`,
-      );
+      logger.success(`Akun ${account.name} tersimpan (@${verifiedUsername}).`);
     } catch (error) {
       DataService.markXAccountError(account.id, error.message);
       throw error;
@@ -170,8 +182,10 @@ async function main() {
       log: logger,
     });
     if (!(await isXLoggedIn(session.page))) throw new Error("X_LOGIN_REQUIRED");
-    const username = await getXUsername(session.page, logger);
-    if (!isValidXUsername(username)) throw new Error("Username X tidak valid.");
+    const username = assertMatchingStoredXUsername(
+      account.username,
+      await getXUsername(session.page, logger),
+    );
     DataService.markXAccountLogin(account.id, { username });
 
     for (const item of prepared) {

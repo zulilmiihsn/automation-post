@@ -42,3 +42,17 @@ test("error klik Feed menghasilkan hasil ambigu tanpa klik ulang", async () => {
   });
   expect(click).toHaveBeenCalledTimes(1);
 });
+
+test("postToFeed menolak jika beforePublish tidak disediakan (fail closed)", async () => {
+  const service = new FeedService({}, "TEST");
+  await expect(service.postToFeed({ text: "Halo" }, {})).rejects.toMatchObject({
+    code: "FEED_RESERVATION_REQUIRED",
+  });
+});
+
+test("uploadMedia gagal (tidak degrade ke teks) jika foto yang dideklarasikan hilang", async () => {
+  const service = new FeedService({}, "TEST");
+  await expect(service.uploadMedia(["assets/tidak-ada-12345.jpg"])).rejects.toThrow(
+    /Foto listing tidak ditemukan/,
+  );
+});

@@ -226,6 +226,9 @@ describe("ShareService (Playwright DOM)", () => {
 							<div>Create post · Public group</div>
 							<div role="textbox" contenteditable="true" aria-label="Create a public post..."></div>
 							<div role="button" id="submit" aria-label="Post">Post</div>\`;
+						composer.querySelector('[role="textbox"]').addEventListener("paste", (e) => {
+							e.currentTarget.textContent = e.clipboardData.getData("text/plain");
+						});
 						document.body.appendChild(composer);
 					}
 
@@ -404,6 +407,35 @@ describe("ShareService (Playwright DOM)", () => {
     const result = await service._submitGroupPost(composer);
 
     expect(result).toBe("submitted");
+    await page.close();
+  });
+
+  test("_fillCaption fails closed when pasted caption does not land in composer", async () => {
+    if (!browser) return;
+    const page = await newPage(
+      `<div role="dialog"><div role="textbox" contenteditable="true" aria-label="Create a public post..."></div></div>`,
+    );
+    const service = new ShareService(page, "TEST");
+    expect(await service._fillCaption(page.locator('[role="dialog"]'), "Harus masuk")).toBe(false);
+    await page.close();
+  });
+
+  test("_submitGroupPost returns unverified instead of submitted when composer stays visible", async () => {
+    if (!browser) return;
+    const page = await newPage(`
+      <div role="dialog" id="composer"><div role="button" aria-label="Post">Post</div></div>
+      <script>window.clicks = 0; document.querySelector('[aria-label="Post"]').addEventListener('click', () => { window.clicks++; });</script>
+    `);
+    const service = new ShareService(page, "TEST");
+    const composer = page.locator("#composer");
+    const origWaitFor = composer.waitFor.bind(composer);
+    composer.waitFor = jest.fn(async (opts) => {
+      if (opts?.state === "hidden") throw new Error("timeout");
+      return origWaitFor(opts);
+    });
+    const result = await service._submitGroupPost(composer);
+    expect(result).toBe("unverified");
+    expect(await page.evaluate(() => window.clicks)).toBe(1);
     await page.close();
   });
 });
