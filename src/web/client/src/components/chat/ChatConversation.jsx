@@ -11,12 +11,7 @@ export default function ChatConversation({
   syncing,
   sending,
   generatingReply,
-  agentBusy,
-  agentPlanning,
   maxThreads,
-  replyEngines,
-  replyEngine,
-  onChangeReplyEngine,
   replyText,
   onReplyTextChange,
   onLoadHistory,
@@ -61,7 +56,7 @@ export default function ChatConversation({
                     type="button"
                     className={`btn ${styles.compactButton}`}
                     onClick={() => onLoadHistory(activeKey)}
-                    disabled={reading || syncing || agentBusy}
+                    disabled={reading || syncing}
                   >
                     {reading ? "Membuka chat..." : "Muat riwayat dari FB"}
                   </button>
@@ -69,7 +64,7 @@ export default function ChatConversation({
                     type="button"
                     className={`btn ${styles.compactButton}`}
                     onClick={onReadAll}
-                    disabled={reading || syncing || agentBusy}
+                    disabled={reading || syncing}
                   >
                     {reading ? "Memuat semua..." : `Ambil semua isi chat (maks ${maxThreads})`}
                   </button>
@@ -110,31 +105,17 @@ export default function ChatConversation({
 
           <div className={styles.composer}>
             <div className={styles.composerTools}>
-              <span className={styles.composerLabel}>Balas dengan</span>
-              <select
-                className={styles.select}
-                value={replyEngine}
-                onChange={(e) => onChangeReplyEngine(e.target.value)}
-                disabled={agentPlanning || agentBusy}
-                aria-label="Engine balasan"
-              >
-                {replyEngines.map((engine) => (
-                  <option key={engine.id} value={engine.id}>
-                    {engine.label}
-                  </option>
-                ))}
-              </select>
               <button
                 type="button"
                 className={`btn ${styles.compactButton}`}
                 onClick={onGenerateReply}
-                disabled={generatingReply || !activeKey || agentBusy}
-                title="Buat draft tanpa mengirim"
+                disabled={generatingReply || !activeKey}
+                title="Buat saran balasan tanpa langsung kirim"
               >
                 <Sparkles size={13} aria-hidden="true" />{" "}
-                {generatingReply ? "Menyusun..." : "Buatkan Draft AI"}
+                {generatingReply ? "Menyusun..." : "Buatkan Saran Balasan"}
               </button>
-              <span className={styles.composerHint}>Draft tidak langsung terkirim.</span>
+              <span className={styles.composerHint}>Bisa diedit dulu sebelum kirim.</span>
             </div>
             <div className={styles.composerInputRow}>
               <input
@@ -145,14 +126,14 @@ export default function ChatConversation({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") onSend();
                 }}
-                placeholder="Draft atau balasan manual..."
-                aria-label="Draft atau balasan manual"
+                placeholder="Tulis balasan..."
+                aria-label="Tulis balasan"
               />
               <button
                 type="button"
                 className={`btn btn-success ${styles.sendButton}`}
                 onClick={onSend}
-                disabled={sending || !replyText.trim() || agentBusy}
+                disabled={sending || !replyText.trim()}
               >
                 <Send size={14} aria-hidden="true" /> Kirim
               </button>

@@ -302,6 +302,9 @@ body {
 }
 
 .quick-start-banner {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
   padding: 12px 16px;
   border-radius: var(--radius-sm);
   margin-bottom: 16px;

@@ -1,20 +1,17 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { BarChart3, Package, Search, Send } from "lucide-react";
+import { BarChart3, Package, Send } from "lucide-react";
 import Workspace from "./Workspace";
-import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
+import { InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
 import styles from "./SalesHubPage.module.css";
 
 const InstagramDashboard = lazy(() => import("./InstagramDashboard"));
 const XDashboard = lazy(() => import("./XDashboard"));
 const ThreadsModal = lazy(() => import("../components/ThreadsModal"));
-const ThreadsDashboard = lazy(() => import("./ThreadsDashboard"));
-const FacebookAgentPanel = lazy(() => import("./FacebookAgentPanel"));
 const Analytics = lazy(() => import("./Analytics"));
 
 const SECTIONS = [
   { id: "catalog", label: "Produk", Icon: Package },
   { id: "channels", label: "Promosi Sosmed", Icon: Send },
-  { id: "buyers", label: "Cari Pembeli", Icon: Search },
   { id: "analytics", label: "Hasil", Icon: BarChart3 },
 ];
 
@@ -24,16 +21,8 @@ const PUBLISH_CHANNELS = [
   { id: "threads", label: "Threads", Icon: ThreadsIcon },
 ];
 
-const BUYER_CHANNELS = [
-  { id: "threads", label: "Threads", Icon: ThreadsIcon },
-  { id: "x", label: "X", Icon: XIcon },
-  { id: "facebook", label: "Facebook", Icon: FacebookIcon },
-];
-
-const IG_SALES_TABS = ["publish", "analytics"];
+const IG_PUBLISH_TABS = ["publish"];
 const X_PUBLISH_TABS = ["publish"];
-const X_BUYER_TABS = ["search"];
-const THREADS_BUYER_TABS = ["agent", "history"];
 const EMPTY_SELECTED = [];
 
 export default function SalesHubPage({
@@ -47,9 +36,11 @@ export default function SalesHubPage({
   automation,
   initialSection = "catalog",
 }) {
-  const [section, setSection] = useState(initialSection);
+  const safeInitial = SECTIONS.some((item) => item.id === initialSection)
+    ? initialSection
+    : "catalog";
+  const [section, setSection] = useState(safeInitial);
   const [publishChannel, setPublishChannel] = useState("instagram");
-  const [buyerChannel, setBuyerChannel] = useState("threads");
 
   const scopedListings = useMemo(() => {
     if (!selectedGroupId) return listings;
@@ -98,23 +89,6 @@ export default function SalesHubPage({
             ))}
           </div>
         )}
-
-        {section === "buyers" && (
-          <div className={styles.channelSwitch} role="group" aria-label="Pilih Sosmed Cari Pembeli">
-            {BUYER_CHANNELS.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={buyerChannel === id}
-                className={styles.channelBtn}
-                onClick={() => setBuyerChannel(id)}
-              >
-                <Icon size={14} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {section === "catalog" && (
@@ -137,7 +111,7 @@ export default function SalesHubPage({
                 automation={automation}
                 onManageAccounts={onManageAccounts}
                 initialTab="publish"
-                allowedTabs={IG_SALES_TABS}
+                allowedTabs={IG_PUBLISH_TABS}
                 scopedListings={scopedListings}
               />
             )}
@@ -159,30 +133,6 @@ export default function SalesHubPage({
                 busy={queueBusy}
               />
             )}
-          </div>
-        </Suspense>
-      )}
-
-      {section === "buyers" && (
-        <Suspense fallback={<div className="suspense-fallback">Memuat pencari pembeli...</div>}>
-          <div className={styles.pane}>
-            {buyerChannel === "threads" && (
-              <ThreadsDashboard
-                automation={automation}
-                onManageAccounts={onManageAccounts}
-                initialTab="agent"
-                allowedTabs={THREADS_BUYER_TABS}
-              />
-            )}
-            {buyerChannel === "x" && (
-              <XDashboard
-                automation={automation}
-                onManageAccounts={onManageAccounts}
-                initialTab="search"
-                allowedTabs={X_BUYER_TABS}
-              />
-            )}
-            {buyerChannel === "facebook" && <FacebookAgentPanel automation={automation} />}
           </div>
         </Suspense>
       )}

@@ -20,7 +20,7 @@ const PRIMARY_NAV = [
     id: "workspace",
     label: "Jualan",
     icon: ShoppingBag,
-    hint: "Produk, promosi sosmed, cari pembeli & hasil",
+    hint: "Produk, promosi sosmed & hasil",
   },
   {
     id: "content-bank",
@@ -32,7 +32,7 @@ const PRIMARY_NAV = [
     id: "affiliate",
     label: "Affiliate",
     icon: Link2,
-    hint: "Daftar link, bikin konten, antrean & cari target",
+    hint: "Daftar link, bikin konten & antrean",
   },
   { id: "inbox", label: "Inbox", icon: MessageSquare, hint: "Pesan masuk & balas chat" },
   {

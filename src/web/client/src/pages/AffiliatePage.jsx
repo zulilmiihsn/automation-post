@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Calendar,
@@ -16,7 +16,6 @@ import {
   Plus,
   Quote,
   RefreshCw,
-  Search,
   Send,
   Sparkles,
   Tag,
@@ -41,12 +40,6 @@ import {
 } from "../services/api/contentBank";
 import { channelStatusTone, formatChannelStatus } from "../utils/channelStatus";
 import styles from "./AffiliatePage.module.css";
-
-const ThreadsDashboard = lazy(() => import("./ThreadsDashboard"));
-const XDashboard = lazy(() => import("./XDashboard"));
-
-const AFFILIATE_THREADS_TABS = ["agent", "history"];
-const AFFILIATE_X_TABS = ["search"];
 
 const PROGRAMS = [
   { value: "shopee", label: "Shopee" },
@@ -836,14 +829,13 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
   );
 }
 
-export default function AffiliatePage({ automation = null, onManageAccounts = null }) {
+export default function AffiliatePage() {
   const toast = useToast();
   const confirm = useConfirm();
 
   const [vaultItems, setVaultItems] = useState([]);
   const [queueItems, setQueueItems] = useState([]);
   const [activeSection, setActiveSection] = useState("vault");
-  const [targetChannel, setTargetChannel] = useState("threads");
   const [accountCatalog, setAccountCatalog] = useState(() => new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1039,56 +1031,22 @@ export default function AffiliatePage({ automation = null, onManageAccounts = nu
             <span>Antrean Post</span>
             <span className={styles.pillCount}>{queueItems.length}</span>
           </button>
-          <button
-            type="button"
-            aria-pressed={activeSection === "target"}
-            className={`${styles.sectionPill} ${activeSection === "target" ? styles.sectionPillActive : ""}`}
-            onClick={() => setActiveSection("target")}
-          >
-            <Search size={13} aria-hidden="true" />
-            <span>Cari Target</span>
-          </button>
         </div>
 
         <div className={styles.toolbarActions}>
-          {activeSection === "target" ? (
-            <div className={styles.targetChannelSwitch} role="group" aria-label="Kanal Cari Target">
-              <button
-                type="button"
-                aria-pressed={targetChannel === "threads"}
-                className={styles.targetChannelBtn}
-                onClick={() => setTargetChannel("threads")}
-              >
-                <ThreadsIcon size={14} />
-                <span>Threads</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={targetChannel === "x"}
-                className={styles.targetChannelBtn}
-                onClick={() => setTargetChannel("x")}
-              >
-                <XIcon size={14} />
-                <span>X</span>
-              </button>
-            </div>
-          ) : (
-            <>
-              <button
-                type="button"
-                className={styles.iconBtn}
-                onClick={loadAll}
-                aria-label="Muat ulang"
-                title="Muat ulang"
-              >
-                <RefreshCw size={15} aria-hidden="true" />
-              </button>
-              <button type="button" className={styles.primaryBtn} onClick={openAddModal}>
-                <Plus size={15} aria-hidden="true" />
-                <span>Tambah Link</span>
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            className={styles.iconBtn}
+            onClick={loadAll}
+            aria-label="Muat ulang"
+            title="Muat ulang"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className={styles.primaryBtn} onClick={openAddModal}>
+            <Plus size={15} aria-hidden="true" />
+            <span>Tambah Link</span>
+          </button>
         </div>
       </div>
 
@@ -1415,29 +1373,6 @@ export default function AffiliatePage({ automation = null, onManageAccounts = nu
               })}
             </div>
           )}
-        </section>
-      )}
-
-      {activeSection === "target" && (
-        <section className={styles.targetSection} aria-label="Cari Target Affiliate">
-          <Suspense fallback={<div className="suspense-fallback">Memuat pencarian target...</div>}>
-            {targetChannel === "threads" && (
-              <ThreadsDashboard
-                automation={automation}
-                onManageAccounts={onManageAccounts}
-                initialTab="agent"
-                allowedTabs={AFFILIATE_THREADS_TABS}
-              />
-            )}
-            {targetChannel === "x" && (
-              <XDashboard
-                automation={automation}
-                onManageAccounts={onManageAccounts}
-                initialTab="search"
-                allowedTabs={AFFILIATE_X_TABS}
-              />
-            )}
-          </Suspense>
         </section>
       )}
 

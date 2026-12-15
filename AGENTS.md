@@ -2,7 +2,55 @@
 
 Local-first 4-channel social commerce & growth workstation built with **Playwright Stealth**, **Node.js + Express 5**, **SQLite (`better-sqlite3`, WAL mode)**, **React 19 + Vite 8**, and an optional **Cloudflare Worker** (`workers/threads-publisher`) for official Threads API publishing.
 
-Channels: **Facebook** (Marketplace, Viral Share, Comment Attack, Sundul, Messenger Chat), **Threads** (Browser + Worker), **Instagram** (Browser Feed, DM, Public Insights), and **X** (Browser Post, Search/Prospek, Reply, DM).
+Channels: **Facebook** (Marketplace, Share Grup, Comment, Sundul, Messenger Chat), **Threads** (Browser + Worker), **Instagram** (Browser Feed, DM, Public Insights), and **X** (Browser Post, Search, Reply, DM).
+
+## Operating as a Terminal AI Agent (Primary Workflow)
+
+The web dashboard (`http://127.0.0.1:3000`) is kept clean for visual management. **AI Agentic tasks (research, drafting, finding buyers/affiliate links, queuing posts, replying to DMs) are executed by YOU from the terminal** using the built-in CLI toolkit:
+
+```powershell
+# 1. Always check server, browser queue lock, and linked accounts first
+node scripts/agent-cli.js status
+node scripts/agent-cli.js help
+
+# If server is offline, start it first:
+# node --max-old-space-size=256 src/web/server.js
+
+# 2. Mode Jualan (Toko, Produk, Posting Sosmed)
+node scripts/agent-cli.js stores
+node scripts/agent-cli.js products list --store=1
+node scripts/agent-cli.js products create --title="Honda Beat 2022" --price=14500000 --store=1
+node scripts/agent-cli.js threads preview 12
+node scripts/agent-cli.js threads post --account=<id> --listing=12 --topic=Berau
+node scripts/agent-cli.js x preview 12
+node scripts/agent-cli.js ig preview 12
+node scripts/agent-cli.js fb run marketplace --account=<id>
+
+# 3. Mode Bank Post (Konten Kembangkan Akun, space=growth)
+node scripts/agent-cli.js upload "C:\path\foto.jpg"
+node scripts/agent-cli.js presets list
+node scripts/agent-cli.js posts list
+node scripts/agent-cli.js posts create --json-file=draft.json
+node scripts/agent-cli.js posts publish <targetId>
+
+# 4. Mode Affiliate (Link Vault, Scoring, Draft, Antrean)
+node scripts/agent-cli.js affiliate list
+node scripts/agent-cli.js affiliate create --name="Helm Retro" --url="https://..." --program=shopee --commission="12%" --score=88
+node scripts/agent-cli.js affiliate draft <itemId> --playbook=post --channel=threads
+node scripts/agent-cli.js affiliate queue
+
+# 5. Riset / Cari Pembeli & Inbox DM (4 Kanal)
+node scripts/agent-cli.js threads search --account=<id> --query="cari motor berau"
+node scripts/agent-cli.js threads searches --account=<id>
+node scripts/agent-cli.js x search --account=<id> --query="cari motor berau" --limit=15
+node scripts/agent-cli.js x results <searchId>
+node scripts/agent-cli.js inbox threads --account=<id>
+node scripts/agent-cli.js messages threads "<threadKey>"
+node scripts/agent-cli.js sync-inbox threads --account=<id>
+node scripts/agent-cli.js send-dm threads --account=<id> --thread="https://..." --text="Halo kak..."
+```
+
+> **Windows PowerShell tip**: For complex payloads with quotes or newlines, save JSON to a temp file and pass `--json-file=<path>` instead of inline `--json='...'`. Always confirm with the user before triggering live external posts, replies, or DMs unless explicitly instructed to send live. Full endpoint reference: `docs/API_AGENT_GUIDE.md` or `node scripts/agent-cli.js manifest`.
 
 ## Runtime & Windows PowerShell 5.1 Rules
 

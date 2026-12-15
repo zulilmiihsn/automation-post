@@ -22,7 +22,7 @@ const TAB_INFO = {
   },
   workspace: {
     title: "Jualan",
-    subtitle: "Produk, promosi sosmed, cari pembeli & hasil",
+    subtitle: "Kelola produk, promosi sosmed & hasil",
   },
   "content-bank": {
     title: "Post",
@@ -30,7 +30,7 @@ const TAB_INFO = {
   },
   affiliate: {
     title: "Affiliate",
-    subtitle: "Daftar link, bikin konten, antrean & cari target",
+    subtitle: "Daftar link, bikin konten & antrean post",
   },
   workspaces: {
     title: "Toko & Brand",
@@ -158,10 +158,8 @@ function App() {
           />
         );
       case "workspace":
-      case "agent":
       case "analytics": {
-        const salesSection =
-          activeTab === "agent" ? "buyers" : activeTab === "analytics" ? "analytics" : "catalog";
+        const salesSection = activeTab === "analytics" ? "analytics" : "catalog";
         return (
           <SalesHubPage
             key={salesSection}
@@ -180,12 +178,7 @@ function App() {
       case "content-bank":
         return <ContentBankPage />;
       case "affiliate":
-        return (
-          <AffiliatePage
-            automation={automation}
-            onManageAccounts={() => setActiveTab("accounts")}
-          />
-        );
+        return <AffiliatePage />;
       case "workspaces":
         return (
           <Groups

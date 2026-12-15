@@ -5,9 +5,13 @@ Read `AGENTS.md` first for architecture, hard safety invariants, file-lookup map
 ## Project Essentials
 
 - **Stack**: Local-first 4-channel automation workstation (**Facebook**, **Threads**, **Instagram**, **X**) using Playwright Stealth, Node.js + Express 5 (`127.0.0.1:3000`), SQLite (`better-sqlite3` WAL), React 19 + Vite 8, plus optional Cloudflare Worker (`workers/threads-publisher`).
+- **Terminal AI Agent CLI (use this instead of raw curl)**:
+  - `node scripts/agent-cli.js status` — check server health, queue lock, and linked accounts
+  - `node scripts/agent-cli.js help` — full command list (products, posts, affiliate, inbox, DM, Threads/X search, upload)
+  - Use `--json-file=<path>` on Windows PowerShell 5.1 for multiline/JSON payloads.
 - **Key docs**:
-  - `AGENTS.md` — primary agent guide, zero-fallback invariants, low-RAM policy, and file map
-  - `docs/API_AGENT_GUIDE.md` — programmatic HTTP API & CLI manual (live JSON: `GET /api/agent-manifest`)
+  - `AGENTS.md` — primary agent guide, CLI quickstart, zero-fallback invariants, low-RAM policy, and file map
+  - `docs/API_AGENT_GUIDE.md` — full CLI & HTTP API manual (live JSON: `GET /api/agent-manifest`)
   - `docs/CHANNEL_MATRIX.md` — per-channel capabilities, executor types, and verification status
   - `docs/ROADMAP_REVAMP.md` — locked 3-space revamp blueprint (Jualan, Bank Konten, Affiliate)
 - **Verification**:

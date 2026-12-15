@@ -13,10 +13,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 12px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-tint);
+  border-radius: 14px;
+  background: var(--card);
 }
 
 .toolbarLeft {
@@ -136,6 +136,26 @@
   width: 1px;
   height: 20px;
   background: var(--border);
+}
+
+.statusSelect {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.16s var(--ease-spring);
+}
+
+.statusSelect:hover,
+.statusSelect:focus {
+  border-color: var(--border-light);
 }
 
 .filterPill {

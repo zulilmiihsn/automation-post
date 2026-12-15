@@ -1,6 +1,57 @@
 # API & CLI Guide for Agentic AI
 
-Use this guide when operating **Automation Post** programmatically from OpenCode, Antigravity, Codex, Claude, or local automation scripts.
+Use this guide when operating **Automation Post** from a terminal AI Agent (Claude Code, Codex, OpenCode, Antigravity, Gemini CLI) or local automation scripts.
+
+## Recommended Entry Point: `scripts/agent-cli.js`
+
+Prefer the built-in zero-dependency CLI (`node scripts/agent-cli.js <cmd>`) over hand-writing `curl` / `Invoke-RestMethod` calls. It enforces localhost-only access, checks `/api/automation-status` before launching Playwright browsers, handles base64url Facebook thread keys automatically, and outputs clean JSON.
+
+```powershell
+# Check server + queue + accounts
+node scripts/agent-cli.js status
+node scripts/agent-cli.js accounts
+node scripts/agent-cli.js stores
+
+# Upload image -> returns { imagePath: "/assets/..." }
+node scripts/agent-cli.js upload "C:\path\image.jpg"
+
+# Jualan (Produk)
+node scripts/agent-cli.js products list --store=1
+node scripts/agent-cli.js products create --title="Judul" --price=1500000 --store=1
+
+# Bank Post (space=growth)
+node scripts/agent-cli.js presets list
+node scripts/agent-cli.js posts list
+node scripts/agent-cli.js posts create --json-file=post.json
+node scripts/agent-cli.js posts publish <targetId>
+
+# Affiliate (space=affiliate)
+node scripts/agent-cli.js affiliate list
+node scripts/agent-cli.js affiliate create --name="Produk" --url="https://..." --program=shopee --commission="10%" --score=85
+node scripts/agent-cli.js affiliate draft <itemId> --playbook=post --channel=threads
+node scripts/agent-cli.js affiliate queue
+
+# Riset & Inbox (facebook | threads | instagram | x)
+node scripts/agent-cli.js threads search --account=<id> --query="cari motor berau"
+node scripts/agent-cli.js x search --account=<id> --query="cari motor berau" --limit=15
+node scripts/agent-cli.js inbox threads --account=<id>
+node scripts/agent-cli.js messages threads "<threadKey>"
+node scripts/agent-cli.js sync-inbox threads --account=<id>
+node scripts/agent-cli.js send-dm threads --account=<id> --thread="https://..." --text="Halo..."
+```
+
+Sample `post.json` for `posts create --json-file=post.json`:
+```json
+{
+  "space": "growth",
+  "title": "Tips Cek Motor Bekas",
+  "text": "3 hal wajib dicek sebelum beli motor bekas di Berau...",
+  "imagePath": "/assets/uuid.jpg",
+  "targets": [
+    { "channel": "threads", "accountId": "acc-id", "scheduledAt": "2026-12-16 09:00:00" }
+  ]
+}
+```
 
 ## Base URL & Discovery
 

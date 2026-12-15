@@ -343,7 +343,7 @@
   padding: 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface-tint);
+  background: var(--card);
   display: grid;
   gap: 14px;
 }

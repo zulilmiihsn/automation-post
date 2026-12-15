@@ -3,30 +3,11 @@ import { Play, Square, Activity, RefreshCw, Send } from "lucide-react";
 import { api } from "../services/api";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
-import ChatAgentPanel from "../components/chat/ChatAgentPanel";
 import ChatThreadList from "../components/chat/ChatThreadList";
 import ChatConversation from "../components/chat/ChatConversation";
 import styles from "./ChatDashboard.module.css";
 
-const CHAT_REPLY_ENGINES = [
-  { id: "api", label: "API (Groq/NVIDIA)" },
-  { id: "opencode", label: "OpenCode" },
-  { id: "claude", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-];
-const CHAT_ENGINE_STORAGE_KEY = "chat-reply-engine";
-const CHAT_AGENT_MAX_THREADS = 30;
-const CHAT_AGENT_ACTIONS = {
-  read_threads: "Baca thread",
-  list_unanswered: "Cari belum dibalas",
-  draft_replies: "Buat draft",
-};
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const mergeThreadsByKey = (current, incoming) => {
-  const merged = new Map(current.map((thread) => [thread.key, thread]));
-  for (const thread of incoming) merged.set(thread.key, thread);
-  return [...merged.values()];
-};
+const CHAT_MAX_THREADS = 30;
 
 export default function ChatDashboard() {
   const [isRunningChat, setIsRunningChat] = useState(false);
@@ -46,26 +27,8 @@ export default function ChatDashboard() {
   const [reading, setReading] = useState(false);
   const [sending, setSending] = useState(false);
   const [generatingReply, setGeneratingReply] = useState(false);
-  const [replyEngine, setReplyEngine] = useState(() => {
-    try {
-      const saved = localStorage.getItem(CHAT_ENGINE_STORAGE_KEY);
-      return CHAT_REPLY_ENGINES.some((engine) => engine.id === saved) ? saved : "api";
-    } catch {
-      return "api";
-    }
-  });
   const [progress, setProgress] = useState("");
   const [lastSync, setLastSync] = useState("");
-  const [agentInstruction, setAgentInstruction] = useState("");
-  const [agentPlan, setAgentPlan] = useState(null);
-  const [agentPlanAccounts, setAgentPlanAccounts] = useState([]);
-  const [agentPlanning, setAgentPlanning] = useState(false);
-  const [agentRunning, setAgentRunning] = useState(false);
-  const [agentProgress, setAgentProgress] = useState("");
-  const [agentUnanswered, setAgentUnanswered] = useState([]);
-  const [agentDrafts, setAgentDrafts] = useState([]);
-  const [agentSelected, setAgentSelected] = useState(() => new Set());
-  const [agentSending, setAgentSending] = useState(false);
   const msgBoxRef = useRef(null);
   const toast = useToast();
   const confirm = useConfirm();
@@ -207,7 +170,7 @@ export default function ChatDashboard() {
   }, [messages, drafts, activeKey]);
 
   const handleSync = async () => {
-    if (syncing || reading || agentRunning || agentSending) return;
+    if (syncing || reading) return;
     setSyncing(true);
     setProgress("Mulai...");
     try {
@@ -236,10 +199,10 @@ export default function ChatDashboard() {
 
   const handleReadAll = async () => {
     const targets = accounts.filter((a) => isChatOn(a.id));
-    if (targets.length === 0 || syncing || agentRunning || agentSending) return;
+    if (targets.length === 0 || syncing) return;
     if (
       !(await confirm(
-        `Ambil isi chat dari maks ${CHAT_AGENT_MAX_THREADS} percakapan per akun (${targets.length} akun)? Semua chat akan terbaca dan butuh beberapa menit, lanjut?`,
+        `Ambil isi chat dari maks ${CHAT_MAX_THREADS} percakapan per akun (${targets.length} akun)? Semua chat akan terbaca dan butuh beberapa menit, lanjut?`,
       ))
     )
       return;
@@ -249,7 +212,7 @@ export default function ChatDashboard() {
         const a = targets[i];
         setProgress(`Sinkron ${i + 1}/${targets.length} ${a.fbName || a.name}...`);
         try {
-          await api.syncChatInbox(a.id, CHAT_AGENT_MAX_THREADS);
+          await api.syncChatInbox(a.id, CHAT_MAX_THREADS);
         } catch (e) {
           toast.error(`Gagal sinkron ${a.fbName || a.name}: ` + e.message);
         }
@@ -260,7 +223,7 @@ export default function ChatDashboard() {
           toast.error(`Gagal daftar ${a.fbName || a.name}: ` + e.message);
           continue;
         }
-        const recent = (rows || []).slice(0, CHAT_AGENT_MAX_THREADS);
+        const recent = (rows || []).slice(0, CHAT_MAX_THREADS);
         for (let j = 0; j < recent.length; j++) {
           const t = recent[j];
           setProgress(
@@ -311,12 +274,13 @@ export default function ChatDashboard() {
 
   const handleSend = async () => {
     const text = replyText.trim();
-    if (!text || !activeKey || agentRunning || agentSending) return;
+    if (!text || !activeKey) return;
     if (!(await confirm("Kirim pesan ke thread ini?"))) return;
     setSending(true);
     try {
       const th = threads.find((t) => t.key === activeKey);
       await api.sendChatMessage(th.account_id, activeKey, text);
+      setReplyText("");
       openThread(activeKey);
       toast.success("Pesan sudah dikirim; cek di Facebook untuk pastikan masuk.");
     } catch (err) {
@@ -327,16 +291,14 @@ export default function ChatDashboard() {
   };
 
   const handleGenerateReply = async () => {
-    if (!activeKey || generatingReply || agentRunning || agentSending) return;
+    if (!activeKey || generatingReply) return;
     setGeneratingReply(true);
     try {
-      const result = await api.generateChatReply(activeKey, replyEngine);
+      const result = await api.generateChatReply(activeKey, "api");
       if (result?.reply) setReplyText(result.reply);
-      const label =
-        CHAT_REPLY_ENGINES.find((engine) => engine.id === replyEngine)?.label || replyEngine;
-      toast.success(`Draft ${label} siap. Belum terkirim.`);
+      toast.success("Saran balasan siap. Cek dulu sebelum kirim.");
     } catch (err) {
-      toast.error("Gagal buat draft: " + err.message);
+      toast.error("Gagal buat saran balasan: " + err.message);
     } finally {
       setGeneratingReply(false);
     }
@@ -372,315 +334,19 @@ export default function ChatDashboard() {
     }
   };
 
-  const changeReplyEngine = (next) => {
-    setReplyEngine(next);
-    try {
-      localStorage.setItem(CHAT_ENGINE_STORAGE_KEY, next);
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const agentAccountName = (id) => {
-    const fromPlan = agentPlanAccounts.find((a) => String(a.id) === String(id));
-    if (fromPlan) return fromPlan.name;
-    const account = accounts.find((a) => String(a.id) === String(id));
-    return account?.fbName || account?.name || String(id);
-  };
-
-  const stepAccountNames = (step) => step.accountIds.map(agentAccountName).join(", ");
-
-  const collectUnanswered = async (targets, limitPerAccount = CHAT_AGENT_MAX_THREADS) => {
-    const found = [];
-    let checked = 0;
-    for (const account of targets) {
-      let rows;
-      try {
-        rows = await api.getChatThreads({ accountId: account.id, limit: 50 });
-      } catch (e) {
-        toast.error(`Gagal daftar ${account.fbName || account.name}: ` + e.message);
-        continue;
-      }
-      for (const thread of (rows || []).slice(0, limitPerAccount)) {
-        checked++;
-        setAgentProgress(`Periksa ${checked} thread...`);
-        try {
-          const data = await api.getChatMessages(thread.key);
-          const last = [...(data.messages || [])].reverse().find((m) => m.sender !== "system");
-          if (last?.sender === "buyer") {
-            found.push({
-              ...thread,
-              accountId: account.id,
-              accountName: account.fbName || account.name,
-            });
-          }
-        } catch (e) {
-          toast.error(`Gagal periksa ${thread.buyer}: ` + e.message);
-        }
-      }
-    }
-    return found;
-  };
-
-  const readPlanStep = async (targets, limitPerAccount = CHAT_AGENT_MAX_THREADS) => {
-    const found = [];
-    for (let i = 0; i < targets.length; i++) {
-      const account = targets[i];
-      const accountLabel = account.fbName || account.name;
-      setAgentProgress(`Sinkron ${i + 1}/${targets.length} ${accountLabel}...`);
-      try {
-        await api.syncChatInbox(account.id, limitPerAccount);
-      } catch (e) {
-        toast.error(`Gagal sinkron ${accountLabel}: ` + e.message);
-      }
-
-      let rows;
-      try {
-        rows = await api.getChatThreads({ accountId: account.id, limit: 50 });
-      } catch (e) {
-        toast.error(`Gagal daftar ${accountLabel}: ` + e.message);
-        continue;
-      }
-
-      const recent = (rows || []).slice(0, limitPerAccount);
-      for (let j = 0; j < recent.length; j++) {
-        const thread = recent[j];
-        setAgentProgress(`Baca ${accountLabel} ${j + 1}/${recent.length}: ${thread.buyer}...`);
-        try {
-          const read = await api.readChatThread(thread.key);
-          if (read.complete === false) {
-            toast.error(
-              `Lewati ${thread.buyer}: riwayat mengandung pesan dengan pengirim tidak pasti.`,
-            );
-            continue;
-          }
-        } catch (e) {
-          toast.error(`Gagal baca ${thread.buyer}: ` + e.message);
-          continue;
-        }
-        try {
-          const data = await api.getChatMessages(thread.key);
-          const last = [...(data.messages || [])].reverse().find((m) => m.sender !== "system");
-          if (last?.sender === "buyer") {
-            found.push({
-              ...thread,
-              accountId: account.id,
-              accountName: accountLabel,
-            });
-          }
-        } catch (e) {
-          toast.error(`Gagal periksa ${thread.buyer}: ` + e.message);
-        }
-      }
-    }
-    return found;
-  };
-
-  const createDrafts = async (items, limitPerAccount = CHAT_AGENT_MAX_THREADS) => {
-    const accountCounts = new Map();
-    const selected = [];
-    for (const item of items) {
-      const id = String(item.account_id || item.accountId);
-      const count = accountCounts.get(id) || 0;
-      if (count >= limitPerAccount) continue;
-      accountCounts.set(id, count + 1);
-      selected.push(item);
-    }
-
-    const created = [];
-    for (let i = 0; i < selected.length; i++) {
-      const item = selected[i];
-      setAgentProgress(`Buat draft ${i + 1}/${selected.length}: ${item.buyer}...`);
-      try {
-        const result = await api.generateChatReply(item.key, replyEngine);
-        if (result?.reply) {
-          created.push({
-            ...item,
-            draft: result.reply,
-            engine: result.engine || replyEngine,
-          });
-        }
-      } catch (e) {
-        toast.error(`Draft ${item.buyer}: ` + e.message);
-      }
-    }
-    return created;
-  };
-
-  const handlePlanAgent = async () => {
-    const instruction = agentInstruction.trim();
-    if (!instruction || agentPlanning) return;
-    if (
-      agentDrafts.length > 0 &&
-      !(await confirm("Rencana baru akan menghapus draft yang belum dikirim. Lanjut?"))
-    )
-      return;
-    setAgentPlanning(true);
-    setAgentPlan(null);
-    setAgentPlanAccounts([]);
-    setAgentUnanswered([]);
-    setAgentDrafts([]);
-    setAgentSelected(new Set());
-    setAgentProgress("");
-    try {
-      const data = await api.planChatAgent(instruction, replyEngine);
-      setAgentPlan(data.plan);
-      setAgentPlanAccounts(data.accounts || []);
-      if ((data.plan?.steps || []).length === 0) {
-        toast.success(data.plan?.summary || "Instruksi belum bisa dijadikan langkah.");
-      } else {
-        toast.success("Rencana siap. Periksa lalu jalankan.");
-      }
-    } catch (err) {
-      toast.error("Gagal merencanakan: " + err.message);
-    } finally {
-      setAgentPlanning(false);
-    }
-  };
-
-  const handleRunAgent = async () => {
-    if (!agentPlan || agentRunning || agentSending) return;
-    const accountList = [...new Set(agentPlan.steps.flatMap((step) => step.accountIds))]
-      .map(agentAccountName)
-      .join(", ");
-    const willRead = agentPlan.steps.some((step) => step.action === "read_threads");
-    const readWarning = willRead ? "Membaca inbox menandai pesan dibaca. " : "";
-    if (
-      !(await confirm(
-        `Jalankan rencana agent untuk ${accountList || "akun terpilih"}? ${readWarning}Tidak ada pesan yang dikirim.`,
-      ))
-    )
-      return;
-    setAgentRunning(true);
-    setAgentProgress("Menyiapkan...");
-    let unanswered = [];
-    try {
-      for (const step of agentPlan.steps) {
-        const targets = accounts.filter((a) => step.accountIds.includes(String(a.id)));
-        if (targets.length === 0) {
-          toast.error("Akun pada rencana tidak ditemukan.");
-          continue;
-        }
-
-        if (step.action === "read_threads") {
-          const found = await readPlanStep(targets, step.limitPerAccount);
-          unanswered = mergeThreadsByKey(unanswered, found);
-          setAgentUnanswered(unanswered);
-        } else if (step.action === "list_unanswered") {
-          const found = await collectUnanswered(targets, step.limitPerAccount);
-          unanswered = mergeThreadsByKey(unanswered, found);
-          setAgentUnanswered(unanswered);
-          toast.success(`${found.length} thread belum dibalas.`);
-        } else if (step.action === "draft_replies") {
-          const found = await collectUnanswered(targets, step.limitPerAccount);
-          unanswered = mergeThreadsByKey(unanswered, found);
-          setAgentUnanswered(unanswered);
-          const targetIds = new Set(targets.map((account) => String(account.id)));
-          const candidates = unanswered.filter((item) =>
-            targetIds.has(String(item.accountId || item.account_id)),
-          );
-          const created = await createDrafts(candidates, step.limitPerAccount);
-          setAgentDrafts((prev) => {
-            const next = new Map(prev.map((item) => [item.key, item]));
-            for (const draft of created) next.set(draft.key, draft);
-            return [...next.values()];
-          });
-          if (created.length > 0) {
-            toast.success(`${created.length} draft siap. Pilih yang mau dikirim.`);
-          } else {
-            toast.success("Tidak ada draft baru.");
-          }
-        }
-      }
-      if (agentPlan.steps.length === 0) {
-        toast.success(agentPlan.summary || "Tidak ada langkah untuk dijalankan.");
-      }
-      loadThreads(accountId);
-    } catch (err) {
-      toast.error("Agent gagal: " + err.message);
-    } finally {
-      setAgentRunning(false);
-      setAgentProgress("");
-    }
-  };
-
-  const toggleAgentDraft = (key) => {
-    setAgentSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const selectedAgentDrafts = agentDrafts.filter((item) => agentSelected.has(item.key));
-  const allAgentDraftsSelected =
-    agentDrafts.length > 0 && agentDrafts.every((item) => agentSelected.has(item.key));
-
-  const toggleAllAgentDrafts = () => {
-    setAgentSelected(
-      allAgentDraftsSelected ? new Set() : new Set(agentDrafts.map((item) => item.key)),
-    );
-  };
-
-  const handleSendAgentDrafts = async () => {
-    const selected = selectedAgentDrafts;
-    if (selected.length === 0 || agentSending) return;
-    const accountNames = [...new Set(selected.map((item) => item.accountName))].join(", ");
-    if (
-      !(await confirm(
-        `Kirim ${selected.length} balasan live lewat ${accountNames}? Ini aksi Facebook dan tidak bisa dibatalkan.`,
-      ))
-    )
-      return;
-
-    setAgentSending(true);
-    let sent = 0;
-    try {
-      for (let i = 0; i < selected.length; i++) {
-        const item = selected[i];
-        setAgentProgress(`Kirim ${i + 1}/${selected.length}: ${item.buyer}...`);
-        try {
-          await api.sendChatMessage(item.account_id || item.accountId, item.key, item.draft);
-          sent++;
-          if (item.key === activeKey) openThread(item.key, true);
-        } catch (e) {
-          toast.error(`Gagal kirim ke ${item.buyer}: ` + e.message);
-          if (["CHAT_SUBMIT_UNCERTAIN", "CHAT_ATTEMPT_BLOCKED"].includes(e.code)) break;
-        }
-        if (i < selected.length - 1) await sleep(3000);
-      }
-    } finally {
-      setAgentSending(false);
-      setAgentProgress("");
-    }
-    if (sent > 0) {
-      toast.success(`${sent} pesan dikirim; cek di Facebook untuk pastikan masuk.`);
-      loadThreads(accountId);
-    }
-  };
-
-  const clearAgentPlan = () => {
-    if (agentRunning || agentSending) return;
-    setAgentPlan(null);
-    setAgentPlanAccounts([]);
-    setAgentProgress("");
-    setAgentUnanswered([]);
-    setAgentDrafts([]);
-    setAgentSelected(new Set());
-  };
-
   const activeThread = threads.find((t) => t.key === activeKey);
   const visibleThreads = threads.filter((t) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return `${t.buyer} ${t.topic} ${t.last_message || ""}`.toLowerCase().includes(q);
   });
-  const agentBusy = agentRunning || agentSending;
 
   return (
     <div className={styles.page}>
-      <section className={`${styles.panel} ${styles.statusBar}`} aria-label="Status chat agent">
+      <section
+        className={`${styles.panel} ${styles.statusBar}`}
+        aria-label="Status auto-balas chat"
+      >
         <div className={styles.statusMain}>
           <span
             className={`${styles.statusDot} ${isRunningChat ? styles.statusDotOn : ""}`}
@@ -706,7 +372,7 @@ export default function ChatDashboard() {
             type="button"
             className={`btn ${styles.compactButton}`}
             onClick={handleSync}
-            disabled={syncing || reading || agentBusy}
+            disabled={syncing || reading}
             title="Ambil daftar chat terbaru untuk semua akun aktif"
           >
             <RefreshCw size={13} aria-hidden="true" />{" "}
@@ -716,7 +382,7 @@ export default function ChatDashboard() {
             type="button"
             className={`btn ${styles.compactButton}`}
             onClick={handleFollowup}
-            disabled={syncing || reading || agentBusy}
+            disabled={syncing || reading}
             title="Sapa ulang pembeli yang belum balas selama 2 hari (maks 2x)"
           >
             <Send size={13} aria-hidden="true" /> Follow-up
@@ -734,7 +400,7 @@ export default function ChatDashboard() {
               type="button"
               className={`btn btn-success ${styles.compactButton}`}
               onClick={handleStartChat}
-              disabled={accounts.length === 0 || agentBusy}
+              disabled={accounts.length === 0}
             >
               <Play size={13} fill="currentColor" aria-hidden="true" /> Jalankan Auto
             </button>
@@ -771,13 +437,11 @@ export default function ChatDashboard() {
                     type="button"
                     className={styles.accountButton}
                     onClick={() => {
-                      if (agentBusy) return;
                       setAccountId(a.id);
                       setActiveKey("");
                       setQuery("");
                       loadThreads(a.id);
                     }}
-                    disabled={agentBusy}
                     aria-pressed={active}
                     title={`Buka thread ${a.fbName || a.name}`}
                   >
@@ -791,7 +455,7 @@ export default function ChatDashboard() {
                     aria-label={`${on ? "Nonaktifkan" : "Aktifkan"} ronda chat ${a.fbName || a.name}`}
                     className={`${styles.chipSwitch} ${on ? styles.chipSwitchOn : ""}`}
                     onClick={() => toggleChatAccount(a.id)}
-                    title={on ? "Nonaktifkan ronda akun ini" : "Aktifkan ronda akun ini"}
+                    title={on ? "Nonaktifkan auto-balas akun ini" : "Aktifkan auto-balas akun ini"}
                   >
                     <span className={styles.chipKnob} />
                   </button>
@@ -802,33 +466,6 @@ export default function ChatDashboard() {
         </div>
       </section>
 
-      <ChatAgentPanel
-        replyEngines={CHAT_REPLY_ENGINES}
-        replyEngine={replyEngine}
-        onChangeReplyEngine={changeReplyEngine}
-        maxThreads={CHAT_AGENT_MAX_THREADS}
-        actionLabels={CHAT_AGENT_ACTIONS}
-        instruction={agentInstruction}
-        onInstructionChange={setAgentInstruction}
-        plan={agentPlan}
-        planning={agentPlanning}
-        running={agentRunning}
-        sending={agentSending}
-        progress={agentProgress}
-        unanswered={agentUnanswered}
-        drafts={agentDrafts}
-        selectedKeys={agentSelected}
-        selectedDraftsCount={selectedAgentDrafts.length}
-        allDraftsSelected={allAgentDraftsSelected}
-        stepAccountNames={stepAccountNames}
-        onPlan={handlePlanAgent}
-        onRun={handleRunAgent}
-        onClearPlan={clearAgentPlan}
-        onToggleDraft={toggleAgentDraft}
-        onToggleAllDrafts={toggleAllAgentDrafts}
-        onSendDrafts={handleSendAgentDrafts}
-      />
-
       <div className={styles.chatGrid}>
         <ChatThreadList
           threads={visibleThreads}
@@ -836,7 +473,7 @@ export default function ChatDashboard() {
           query={query}
           onQueryChange={setQuery}
           activeKey={activeKey}
-          disabled={agentBusy}
+          disabled={false}
           onSelectThread={openThread}
         />
 
@@ -850,12 +487,7 @@ export default function ChatDashboard() {
           syncing={syncing}
           sending={sending}
           generatingReply={generatingReply}
-          agentBusy={agentBusy}
-          agentPlanning={agentPlanning}
-          maxThreads={CHAT_AGENT_MAX_THREADS}
-          replyEngines={CHAT_REPLY_ENGINES}
-          replyEngine={replyEngine}
-          onChangeReplyEngine={changeReplyEngine}
+          maxThreads={CHAT_MAX_THREADS}
           replyText={replyText}
           onReplyTextChange={setReplyText}
           onLoadHistory={openThread}

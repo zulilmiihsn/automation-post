@@ -688,22 +688,19 @@ export default function ContentBankPage() {
 
           <div className={styles.filterDivider} aria-hidden="true" />
 
-          <div className={styles.filterGroup} role="group" aria-label="Filter status">
-            {STATUS_FILTERS.map((st) => {
-              const active = statusFilter === st.key;
-              return (
-                <button
-                  key={st.key}
-                  type="button"
-                  aria-pressed={active}
-                  className={`${styles.filterPill} ${active ? styles.filterPillActive : ""}`}
-                  onClick={() => setStatusFilter(active ? "" : st.key)}
-                >
-                  <span>{st.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <select
+            className={styles.statusSelect}
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter status"
+          >
+            <option value="">Semua Status</option>
+            {STATUS_FILTERS.map((st) => (
+              <option key={st.key} value={st.key}>
+                {st.label}
+              </option>
+            ))}
+          </select>
 
           <span className={styles.countPill} aria-label="Jumlah konten">
             {filteredItems.length === items.length

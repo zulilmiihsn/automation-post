@@ -1,4 +1,4 @@
-import { Plus, ScanSearch, Package } from "lucide-react";
+import { Plus, ScanSearch, Package, ChevronDown, ShieldCheck } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import ListingsEdit from "./ListingsEdit";
 import ScrapeModal from "../components/ScrapeModal";
@@ -7,7 +7,6 @@ import UndoBar from "../components/UndoBar";
 import WorkspaceCommandBar from "../components/workspace/WorkspaceCommandBar";
 import WorkspaceListingCard from "../components/workspace/WorkspaceListingCard";
 import WorkspaceBulkBar from "../components/workspace/WorkspaceBulkBar";
-import WorkspaceFab from "../components/workspace/WorkspaceFab";
 import { useListingFilter } from "../hooks/useListingFilter";
 import { useTrashUndo } from "../hooks/useTrashUndo";
 import { usePager, Pager } from "../hooks/usePager";
@@ -421,6 +420,71 @@ export default function Workspace({
           <option value="priceDesc">Harga tertinggi</option>
           <option value="title">Judul A-Z</option>
         </select>
+
+        <div className={styles.dropdownWrap} onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className={`btn btn-primary ${styles.addProductBtn}`}
+            aria-expanded={showFabMenu}
+            onClick={() => {
+              setShowRunMenu(false);
+              setShowFabMenu((prev) => !prev);
+            }}
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span>Tambah Produk</span>
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          {showFabMenu && (
+            <div className={styles.dropdownMenu} role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={() => {
+                  setShowFabMenu(false);
+                  setEditingItem({ ...NEW_LISTING_TEMPLATE });
+                }}
+              >
+                <Plus size={15} className={styles.menuIconSuccess} aria-hidden="true" />
+                <span>
+                  <span className={styles.menuItemTitle}>Tulis Manual</span>
+                  <span className={styles.menuItemDesc}>Isi judul, harga &amp; foto sendiri</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={() => {
+                  setShowFabMenu(false);
+                  setShowScrapeModal(true);
+                }}
+              >
+                <ScanSearch size={15} className={styles.menuIconInfo} aria-hidden="true" />
+                <span>
+                  <span className={styles.menuItemTitle}>Ambil dari Link FB</span>
+                  <span className={styles.menuItemDesc}>Tempel link postingan, isi otomatis</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={() => {
+                  setShowFabMenu(false);
+                  handleCloneToAppliance();
+                }}
+              >
+                <ShieldCheck size={15} className={styles.menuIconSuccess} aria-hidden="true" />
+                <span>
+                  <span className={styles.menuItemTitle}>Duplikat Produk</span>
+                  <span className={styles.menuItemDesc}>Salin produk beserta fotonya</span>
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className={listStyles.listingsGrid}>
@@ -489,23 +553,6 @@ export default function Workspace({
       />
 
       <UndoBar trash={trash} onUndo={undo} onDismiss={dismiss} />
-
-      <WorkspaceFab
-        open={showFabMenu}
-        onToggle={() => setShowFabMenu((prev) => !prev)}
-        onCreateManual={() => {
-          setShowFabMenu(false);
-          setEditingItem({ ...NEW_LISTING_TEMPLATE });
-        }}
-        onOpenScrape={() => {
-          setShowFabMenu(false);
-          setShowScrapeModal(true);
-        }}
-        onCloneToAppliance={() => {
-          setShowFabMenu(false);
-          handleCloneToAppliance();
-        }}
-      />
 
       <ScrapeModal
         show={showScrapeModal}

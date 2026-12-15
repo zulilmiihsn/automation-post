@@ -182,9 +182,10 @@
 
 .filterRow {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .searchInput {
@@ -194,6 +195,14 @@
 
 .sortSelect {
   flex: 0 1 170px;
+}
+
+.addProductBtn {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .emptyTitle {

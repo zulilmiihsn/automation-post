@@ -13,10 +13,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 12px;
-  padding: 8px 10px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-tint);
+  border-radius: 14px;
+  background: var(--card);
 }
 
 .toolbarRight {
@@ -229,8 +229,8 @@
   min-width: 0;
   padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-tint);
+  border-radius: 14px;
+  background: var(--card);
   display: grid;
   gap: 14px;
 }
