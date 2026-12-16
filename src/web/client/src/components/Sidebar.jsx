@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { api } from "../services/api";
-import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "./ui/BrandIcons";
+import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon, YouTubeIcon } from "./ui/BrandIcons";
 
 const PRIMARY_NAV = [
   {
@@ -177,13 +177,14 @@ export default function Sidebar({
         <div
           className="platform-badges"
           role="img"
-          aria-label="Platform: Facebook, Threads, Instagram, X"
-          title="Facebook, Threads, Instagram & X"
+          aria-label="Platform: Facebook, Threads, Instagram, X, YouTube"
+          title="Facebook, Threads, Instagram, X & YouTube"
         >
           <FacebookIcon size={14} />
           <ThreadsIcon size={14} />
           <InstagramIcon size={14} />
           <XIcon size={14} />
+          <YouTubeIcon size={14} />
         </div>
 
         <div className="sidebar-utility-bar" role="toolbar" aria-label="Utilitas sistem">

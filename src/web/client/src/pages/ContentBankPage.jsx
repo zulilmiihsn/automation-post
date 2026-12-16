@@ -405,89 +405,29 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
           />
         </div>
 
-        <div className={styles.fieldGroup}>
-          <span className={styles.fieldLabel}>Foto</span>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className={styles.hiddenInput}
-            onChange={handleFileChange}
-          />
-          {imagePath ? (
-            <div className={styles.photoPreviewRow}>
-              <img
-                src={resolveAssetUrl(imagePath)}
-                alt="Preview konten"
-                className={styles.photoThumb}
-              />
-              <div className={styles.photoActions}>
-                <button
-                  type="button"
-                  className={styles.smallBtn}
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading || saving}
-                >
-                  <Upload size={13} aria-hidden="true" />
-                  <span>Ganti</span>
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.smallBtn} ${styles.dangerText}`}
-                  onClick={handleRemoveImage}
-                  disabled={uploading || saving}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                  <span>Hapus</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className={styles.uploadZone}
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading || saving}
-            >
-              {uploading ? (
-                <Loader2 size={16} className={styles.spin} aria-hidden="true" />
-              ) : (
-                <Upload size={16} aria-hidden="true" />
-              )}
-              <span>{uploading ? "Mengupload..." : "Pilih Foto / Thumbnail"}</span>
-            </button>
-          )}
-        </div>
-
-        <div className={styles.fieldGroup}>
-          <span className={styles.fieldLabel}>Video (YouTube Video &amp; Shorts)</span>
-          <input
-            ref={videoInputRef}
-            type="file"
-            accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
-            className={styles.hiddenInput}
-            onChange={handleVideoChange}
-          />
-          {videoPath ? (
-            <div className={styles.photoPreviewRow}>
-              <video
-                src={resolveAssetUrl(videoPath)}
-                className={styles.videoThumb}
-                muted
-                playsInline
-                preload="metadata"
-              />
-              <div className={styles.videoMetaCol}>
-                <span className={styles.videoFileLabel}>
-                  <Film size={13} aria-hidden="true" />
-                  <span>{videoPath.split("/").pop()}</span>
-                </span>
+        <div className={styles.mediaUploadGrid}>
+          <div className={styles.fieldGroup}>
+            <span className={styles.fieldLabel}>Foto / Thumbnail</span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className={styles.hiddenInput}
+              onChange={handleFileChange}
+            />
+            {imagePath ? (
+              <div className={styles.photoPreviewRow}>
+                <img
+                  src={resolveAssetUrl(imagePath)}
+                  alt="Preview konten"
+                  className={styles.photoThumb}
+                />
                 <div className={styles.photoActions}>
                   <button
                     type="button"
                     className={styles.smallBtn}
-                    onClick={() => videoInputRef.current?.click()}
-                    disabled={uploadingVideo || saving}
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading || saving}
                   >
                     <Upload size={13} aria-hidden="true" />
                     <span>Ganti</span>
@@ -495,32 +435,92 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
                   <button
                     type="button"
                     className={`${styles.smallBtn} ${styles.dangerText}`}
-                    onClick={handleRemoveVideo}
-                    disabled={uploadingVideo || saving}
+                    onClick={handleRemoveImage}
+                    disabled={uploading || saving}
                   >
                     <Trash2 size={13} aria-hidden="true" />
                     <span>Hapus</span>
                   </button>
                 </div>
               </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className={styles.uploadZone}
-              onClick={() => videoInputRef.current?.click()}
-              disabled={uploadingVideo || saving}
-            >
-              {uploadingVideo ? (
-                <Loader2 size={16} className={styles.spin} aria-hidden="true" />
-              ) : (
-                <Film size={16} aria-hidden="true" />
-              )}
-              <span>
-                {uploadingVideo ? "Mengupload video..." : "Pilih Video (.mp4 / .mov / .webm)"}
-              </span>
-            </button>
-          )}
+            ) : (
+              <button
+                type="button"
+                className={styles.uploadZone}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || saving}
+              >
+                {uploading ? (
+                  <Loader2 size={16} className={styles.spin} aria-hidden="true" />
+                ) : (
+                  <Upload size={16} aria-hidden="true" />
+                )}
+                <span>{uploading ? "Mengupload..." : "Pilih Foto"}</span>
+              </button>
+            )}
+          </div>
+
+          <div className={styles.fieldGroup}>
+            <span className={styles.fieldLabel}>Video (YouTube / Shorts)</span>
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+              className={styles.hiddenInput}
+              onChange={handleVideoChange}
+            />
+            {videoPath ? (
+              <div className={styles.photoPreviewRow}>
+                <video
+                  src={resolveAssetUrl(videoPath)}
+                  className={styles.videoThumb}
+                  muted
+                  playsInline
+                  preload="metadata"
+                />
+                <div className={styles.videoMetaCol}>
+                  <span className={styles.videoFileLabel}>
+                    <Film size={13} aria-hidden="true" />
+                    <span>{videoPath.split("/").pop()}</span>
+                  </span>
+                  <div className={styles.photoActions}>
+                    <button
+                      type="button"
+                      className={styles.smallBtn}
+                      onClick={() => videoInputRef.current?.click()}
+                      disabled={uploadingVideo || saving}
+                    >
+                      <Upload size={13} aria-hidden="true" />
+                      <span>Ganti</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.smallBtn} ${styles.dangerText}`}
+                      onClick={handleRemoveVideo}
+                      disabled={uploadingVideo || saving}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className={styles.uploadZone}
+                onClick={() => videoInputRef.current?.click()}
+                disabled={uploadingVideo || saving}
+              >
+                {uploadingVideo ? (
+                  <Loader2 size={16} className={styles.spin} aria-hidden="true" />
+                ) : (
+                  <Film size={16} aria-hidden="true" />
+                )}
+                <span>{uploadingVideo ? "Mengupload..." : "Pilih Video"}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {(videoPath || hasYouTube) && (

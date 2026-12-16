@@ -163,13 +163,21 @@ export default function YouTubeAccountsSection({ onCountsChange, onOpenApiSettin
   const isApiReady = Boolean(apiStatus?.configured);
 
   return (
-    <section className={styles.section} aria-label="Channel YouTube">
-      <header className={styles.sectionHeader}>
-        <div className={styles.headerMeta}>
-          <span className={styles.headerCount}>
-            {accounts.length === 0
-              ? "Belum ada channel"
-              : `${linkedCount}/${accounts.length} terhubung`}
+    <section
+      className={styles.threadsSection}
+      aria-labelledby="youtube-accounts-title"
+      aria-busy={loading}
+    >
+      <header className={styles.threadsHeader}>
+        <div className={styles.threadsHeading}>
+          <span className={styles.threadsMark} aria-hidden="true">
+            <YouTubeIcon size={17} />
+          </span>
+          <h2 id="youtube-accounts-title" className={styles.title}>
+            YouTube
+          </h2>
+          <span className={styles.count}>
+            {loading ? "..." : `${linkedCount}/${accounts.length} terhubung`}
           </span>
         </div>
         <div className={styles.headerActions}>
