@@ -13,6 +13,7 @@ const PLAYBOOK_CHANNEL_LIMITS = {
   threads: 500,
   instagram: 2200,
   facebook: 2000,
+  youtube: 5000,
 };
 
 let publishLockBusy = false;
@@ -316,7 +317,10 @@ class ContentBankController {
           ? body.channel.trim().toLowerCase()
           : "";
     if (!Object.prototype.hasOwnProperty.call(PLAYBOOK_CHANNEL_LIMITS, channel)) {
-      return badRequest(res, "channel wajib salah satu dari: threads, x, instagram, facebook.");
+      return badRequest(
+        res,
+        "channel wajib salah satu dari: threads, x, instagram, facebook, youtube.",
+      );
     }
     const contextText =
       body.contextText === undefined || body.contextText === null

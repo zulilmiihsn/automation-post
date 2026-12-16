@@ -13,7 +13,7 @@ const MAX_VALUE_LENGTH = 512;
 /**
  * @typedef {{
  *   key: string,
- *   group: "shopee" | "tiktok" | "ai" | "supabase",
+ *   group: "shopee" | "tiktok" | "youtube" | "ai" | "supabase",
  *   label: string,
  *   placeholder: string,
  *   isSecret: boolean,
@@ -121,6 +121,45 @@ const SECRET_SPECS = Object.freeze([
     validate: (val) => assertHttpsHostUrl(val, isAllowedTikTokApiHost, "TIKTOK_SHOP_API_BASE"),
   },
   {
+    key: "YOUTUBE_CLIENT_ID",
+    group: "youtube",
+    label: "Google OAuth Client ID",
+    placeholder: "xxxx.apps.googleusercontent.com",
+    isSecret: false,
+  },
+  {
+    key: "YOUTUBE_CLIENT_SECRET",
+    group: "youtube",
+    label: "Google OAuth Client Secret",
+    placeholder: "GOCSPX-...",
+    isSecret: true,
+  },
+  {
+    key: "YOUTUBE_REDIRECT_URI",
+    group: "youtube",
+    label: "OAuth Redirect URI (opsional)",
+    placeholder: "http://127.0.0.1:3000/api/youtube/oauth/callback",
+    isSecret: false,
+    optional: true,
+    validate: (val) => {
+      if (!val) return;
+      let parsed;
+      try {
+        parsed = new URL(val);
+      } catch {
+        throw createSecretError("YOUTUBE_REDIRECT_URI tidak valid.", "INVALID_ENDPOINT_URL", 400);
+      }
+      const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+      if (!isLoopback || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+        throw createSecretError(
+          "YOUTUBE_REDIRECT_URI wajib localhost/127.0.0.1.",
+          "INVALID_ENDPOINT_URL",
+          400,
+        );
+      }
+    },
+  },
+  {
     key: "AI_PROVIDER",
     group: "ai",
     label: "Penyedia AI Utama",
@@ -196,6 +235,14 @@ const GROUP_META = Object.freeze([
       "TIKTOK_SHOP_ACCESS_TOKEN",
       "TIKTOK_SHOP_CIPHER",
     ],
+  },
+  {
+    id: "youtube",
+    title: "YouTube Data API v3 (Video & Shorts)",
+    description:
+      "Gratis dari Google Cloud Console (OAuth 2.0 Web Client). Upload Video & Shorts tanpa browser, dukung jadwal native YouTube.",
+    docsUrl: "https://console.cloud.google.com/apis/library/youtube.googleapis.com",
+    requiredKeys: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"],
   },
   {
     id: "ai",

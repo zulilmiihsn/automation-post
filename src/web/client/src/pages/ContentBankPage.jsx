@@ -5,6 +5,7 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  Film,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -19,7 +20,13 @@ import {
   XCircle,
 } from "lucide-react";
 import Modal from "../components/ui/Modal";
-import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
+import {
+  FacebookIcon,
+  InstagramIcon,
+  ThreadsIcon,
+  XIcon,
+  YouTubeIcon,
+} from "../components/ui/BrandIcons";
 import AccountTargetPickerModal from "../components/common/AccountTargetPickerModal";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
@@ -39,6 +46,7 @@ const PLATFORM_META = {
   threads: { label: "Threads", short: "Threads", Icon: ThreadsIcon },
   x: { label: "X", short: "X", Icon: XIcon },
   instagram: { label: "Instagram", short: "IG", Icon: InstagramIcon },
+  youtube: { label: "YouTube", short: "YT", Icon: YouTubeIcon },
   facebook: { label: "Facebook", short: "FB", Icon: FacebookIcon },
 };
 
@@ -46,6 +54,7 @@ const PLATFORM_FILTERS = [
   { key: "threads", label: "Threads", Icon: ThreadsIcon },
   { key: "x", label: "X", Icon: XIcon },
   { key: "instagram", label: "IG", Icon: InstagramIcon, color: "#e1306c" },
+  { key: "youtube", label: "YT", Icon: YouTubeIcon, color: "#ff0000" },
   { key: "facebook", label: "FB", Icon: FacebookIcon, color: "#1877f2" },
 ];
 
@@ -127,14 +136,15 @@ function pickEarliestSchedule(targets) {
   return earliest ? earliest.raw : null;
 }
 
-function buildAccountCatalog(threads, x, instagram, facebook) {
+function buildAccountCatalog(threads, x, instagram, facebook, youtube = []) {
   const map = new Map();
   const ingest = (channel, rows) => {
     if (!Array.isArray(rows)) return;
     for (const acc of rows) {
       const username = acc.username ? String(acc.username).trim().replace(/^@/, "") : "";
       const handle = username ? `@${username}` : "";
-      const label = handle || String(acc.fbName || acc.name || acc.id || "").trim();
+      const label =
+        acc.channel_title || handle || String(acc.fbName || acc.name || acc.id || "").trim();
       map.set(accountKey(channel, acc.id), {
         channel,
         accountId: String(acc.id),
@@ -146,6 +156,7 @@ function buildAccountCatalog(threads, x, instagram, facebook) {
   ingest("threads", threads);
   ingest("x", x);
   ingest("instagram", instagram);
+  ingest("youtube", youtube);
   ingest("facebook", facebook);
   return map;
 }
@@ -162,6 +173,7 @@ function canCancelTarget(status) {
 function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
   const toast = useToast();
   const fileInputRef = useRef(null);
+  const videoInputRef = useRef(null);
 
   const initialTargets = useMemo(() => {
     const raw = Array.isArray(editingItem?.targets) ? editingItem.targets : [];
@@ -171,19 +183,28 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
     }));
   }, [editingItem]);
 
+  const initialYtMeta = editingItem?.youtube_meta || {};
   const [title, setTitle] = useState(editingItem?.title || "");
   const [text, setText] = useState(editingItem?.text || "");
   const [imagePath, setImagePath] = useState(editingItem?.image_path || "");
+  const [videoPath, setVideoPath] = useState(editingItem?.video_path || "");
+  const [ytFormat, setYtFormat] = useState(initialYtMeta.format === "video" ? "video" : "shorts");
+  const [ytPrivacy, setYtPrivacy] = useState(initialYtMeta.privacyStatus || "private");
+  const [ytTags, setYtTags] = useState(
+    Array.isArray(initialYtMeta.tags) ? initialYtMeta.tags.join(", ") : "",
+  );
   const [targets, setTargets] = useState(initialTargets);
   const [scheduleAt, setScheduleAt] = useState(() =>
     toDatetimeLocalValue(pickEarliestSchedule(editingItem?.targets)),
   );
   const [uploading, setUploading] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const hasX = targets.some((t) => t.channel === "x");
   const hasThreads = targets.some((t) => t.channel === "threads");
+  const hasYouTube = targets.some((t) => t.channel === "youtube");
   const charCount = text.length;
   const xOverflow = hasX && charCount > 280;
   const threadsOverflow = hasThreads && charCount > 500;
@@ -219,6 +240,37 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
     }
   };
 
+  const handleVideoChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setUploadingVideo(true);
+    try {
+      const formData = new FormData();
+      formData.append("video", file);
+      const data = await api.uploadVideoFile(formData);
+      if (!data?.path) {
+        throw new Error("Gagal upload video");
+      }
+      setVideoPath(data.path);
+      toast?.success("Video berhasil diunggah");
+    } catch (err) {
+      toast?.error(err.message || "Gagal upload video");
+    } finally {
+      setUploadingVideo(false);
+    }
+  };
+
+  const handleRemoveVideo = () => {
+    setVideoPath("");
+    const hadYt = targets.some((t) => t.channel === "youtube");
+    if (hadYt) {
+      setTargets((prev) => prev.filter((t) => t.channel !== "youtube"));
+      toast?.info("Target YouTube dilepas karena video dihapus");
+    }
+  };
+
   const handleRemoveTarget = (channel, accountId) => {
     const key = accountKey(channel, accountId);
     setTargets((prev) => prev.filter((t) => accountKey(t.channel, t.accountId) !== key));
@@ -226,8 +278,12 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
 
   const handleSave = async (withSchedule) => {
     const trimmedText = text.trim();
-    if (!trimmedText && !imagePath) {
-      toast?.error("Tulis teks atau pilih foto dulu ya");
+    if (!trimmedText && !imagePath && !videoPath) {
+      toast?.error("Tulis teks, pilih foto, atau upload video dulu ya");
+      return;
+    }
+    if (hasYouTube && !videoPath) {
+      toast?.error("Target YouTube wajib menyertakan file video (.mp4 / .mov / .webm)");
       return;
     }
     if (withSchedule && !scheduleAt) {
@@ -254,8 +310,20 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
       const payload = {
         space: "growth",
         title: title.trim() || null,
-        text: trimmedText,
+        text: trimmedText || title.trim() || "Video YouTube",
         imagePath: imagePath || null,
+        videoPath: videoPath || null,
+        youtubeMeta:
+          videoPath || hasYouTube
+            ? {
+                format: ytFormat,
+                privacyStatus: ytPrivacy,
+                tags: ytTags
+                  .split(",")
+                  .map((t) => t.trim())
+                  .filter(Boolean),
+              }
+            : null,
         targets: targets.map((t) => ({
           channel: t.channel,
           accountId: t.accountId,
@@ -386,10 +454,121 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
               ) : (
                 <Upload size={16} aria-hidden="true" />
               )}
-              <span>{uploading ? "Mengupload..." : "Pilih Foto"}</span>
+              <span>{uploading ? "Mengupload..." : "Pilih Foto / Thumbnail"}</span>
             </button>
           )}
         </div>
+
+        <div className={styles.fieldGroup}>
+          <span className={styles.fieldLabel}>Video (YouTube Video &amp; Shorts)</span>
+          <input
+            ref={videoInputRef}
+            type="file"
+            accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+            className={styles.hiddenInput}
+            onChange={handleVideoChange}
+          />
+          {videoPath ? (
+            <div className={styles.photoPreviewRow}>
+              <video
+                src={resolveAssetUrl(videoPath)}
+                className={styles.videoThumb}
+                muted
+                playsInline
+                preload="metadata"
+              />
+              <div className={styles.videoMetaCol}>
+                <span className={styles.videoFileLabel}>
+                  <Film size={13} aria-hidden="true" />
+                  <span>{videoPath.split("/").pop()}</span>
+                </span>
+                <div className={styles.photoActions}>
+                  <button
+                    type="button"
+                    className={styles.smallBtn}
+                    onClick={() => videoInputRef.current?.click()}
+                    disabled={uploadingVideo || saving}
+                  >
+                    <Upload size={13} aria-hidden="true" />
+                    <span>Ganti</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.smallBtn} ${styles.dangerText}`}
+                    onClick={handleRemoveVideo}
+                    disabled={uploadingVideo || saving}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={styles.uploadZone}
+              onClick={() => videoInputRef.current?.click()}
+              disabled={uploadingVideo || saving}
+            >
+              {uploadingVideo ? (
+                <Loader2 size={16} className={styles.spin} aria-hidden="true" />
+              ) : (
+                <Film size={16} aria-hidden="true" />
+              )}
+              <span>
+                {uploadingVideo ? "Mengupload video..." : "Pilih Video (.mp4 / .mov / .webm)"}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {(videoPath || hasYouTube) && (
+          <div className={styles.youtubeBox}>
+            <div className={styles.youtubeBoxTitle}>
+              <YouTubeIcon size={14} />
+              <span>Pengaturan YouTube</span>
+            </div>
+            <div className={styles.youtubeRow}>
+              <label className={styles.youtubeSubField}>
+                <span className={styles.fieldLabel}>Format</span>
+                <select
+                  className={styles.input}
+                  value={ytFormat}
+                  onChange={(e) => setYtFormat(e.target.value)}
+                  disabled={saving}
+                >
+                  <option value="shorts">YouTube Shorts (vertikal 9:16)</option>
+                  <option value="video">Video Reguler (horizontal 16:9)</option>
+                </select>
+              </label>
+              <label className={styles.youtubeSubField}>
+                <span className={styles.fieldLabel}>Privasi</span>
+                <select
+                  className={styles.input}
+                  value={ytPrivacy}
+                  onChange={(e) => setYtPrivacy(e.target.value)}
+                  disabled={saving}
+                >
+                  <option value="private">Private (aman / unverified API)</option>
+                  <option value="unlisted">Unlisted (hanya lewat link)</option>
+                  <option value="public">Public (langsung publik)</option>
+                </select>
+              </label>
+            </div>
+            <label className={styles.youtubeSubField}>
+              <span className={styles.fieldLabel}>Tags (opsional, pisah koma)</span>
+              <input
+                type="text"
+                className={styles.input}
+                placeholder="review, rekomendasi, tips"
+                value={ytTags}
+                onChange={(e) => setYtTags(e.target.value)}
+                disabled={saving}
+              />
+            </label>
+          </div>
+        )}
 
         <div className={styles.fieldGroup}>
           <div className={styles.fieldLabelRow}>
@@ -469,7 +648,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
           type="button"
           className={scheduleAt ? styles.secondaryBtn : styles.primaryBtn}
           onClick={() => handleSave(false)}
-          disabled={saving || uploading}
+          disabled={saving || uploading || uploadingVideo}
         >
           {saving && !scheduleAt && (
             <Loader2 size={14} className={styles.spin} aria-hidden="true" />
@@ -481,7 +660,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
             type="button"
             className={styles.primaryBtn}
             onClick={() => handleSave(true)}
-            disabled={saving || uploading}
+            disabled={saving || uploading || uploadingVideo}
           >
             {saving ? (
               <Loader2 size={14} className={styles.spin} aria-hidden="true" />
@@ -498,6 +677,7 @@ function ContentEditorBody({ editingItem, accountCatalog, onSaved, onClose }) {
         onClose={() => setPickerOpen(false)}
         initialTargets={targets}
         hasImage={Boolean(imagePath)}
+        hasVideo={Boolean(videoPath)}
         onApply={(nextTargets) => setTargets(nextTargets)}
       />
     </>
@@ -521,11 +701,12 @@ export default function ContentBankPage() {
 
   const loadData = useCallback(async () => {
     setError("");
-    const [bankRes, threadsRes, xRes, igRes, fbRes] = await Promise.allSettled([
+    const [bankRes, threadsRes, xRes, igRes, ytRes, fbRes] = await Promise.allSettled([
       contentBankApi.getContentBank("growth"),
       api.getThreadsAccounts(),
       api.getXAccounts(),
       api.getInstagramAccounts(),
+      api.getYouTubeAccounts(),
       api.getAccounts(),
     ]);
 
@@ -541,6 +722,7 @@ export default function ContentBankPage() {
         xRes.status === "fulfilled" ? xRes.value : [],
         igRes.status === "fulfilled" ? igRes.value : [],
         fbRes.status === "fulfilled" ? fbRes.value : [],
+        ytRes.status === "fulfilled" ? ytRes.value : [],
       ),
     );
     setLoading(false);
@@ -549,11 +731,12 @@ export default function ContentBankPage() {
   useEffect(() => {
     let active = true;
     async function init() {
-      const [bankRes, threadsRes, xRes, igRes, fbRes] = await Promise.allSettled([
+      const [bankRes, threadsRes, xRes, igRes, ytRes, fbRes] = await Promise.allSettled([
         contentBankApi.getContentBank("growth"),
         api.getThreadsAccounts(),
         api.getXAccounts(),
         api.getInstagramAccounts(),
+        api.getYouTubeAccounts(),
         api.getAccounts(),
       ]);
       if (!active) return;
@@ -570,6 +753,7 @@ export default function ContentBankPage() {
           xRes.status === "fulfilled" ? xRes.value : [],
           igRes.status === "fulfilled" ? igRes.value : [],
           fbRes.status === "fulfilled" ? fbRes.value : [],
+          ytRes.status === "fulfilled" ? ytRes.value : [],
         ),
       );
       setLoading(false);
@@ -802,21 +986,25 @@ export default function ContentBankPage() {
             const itemStatus = deriveItemStatus(item);
             const tone = channelStatusTone(itemStatus);
             const hasImage = Boolean(item.image_path);
+            const hasVideo = Boolean(item.video_path);
+            const ytFormatLabel = item.youtube_meta?.format === "video" ? "Video" : "Shorts";
             const earliestSchedule = pickEarliestSchedule(targets);
             const isDeleting = deletingId === String(item.id);
 
             return (
               <article key={item.id} className={styles.card}>
                 <div
-                  className={`${styles.mediaHeader} ${hasImage ? styles.mediaImageWrap : styles.mediaQuoteWrap}`}
+                  className={`${styles.mediaHeader} ${hasImage || hasVideo ? styles.mediaImageWrap : styles.mediaQuoteWrap}`}
                 >
                   <span className={styles.mediaTagTop}>
-                    {hasImage ? (
+                    {hasVideo ? (
+                      <Film size={11} aria-hidden="true" />
+                    ) : hasImage ? (
                       <ImageIcon size={11} aria-hidden="true" />
                     ) : (
                       <FileText size={11} aria-hidden="true" />
                     )}
-                    <span>{hasImage ? "1 Foto" : "Teks"}</span>
+                    <span>{hasVideo ? ytFormatLabel : hasImage ? "1 Foto" : "Teks"}</span>
                   </span>
 
                   <span
@@ -825,7 +1013,15 @@ export default function ContentBankPage() {
                     {formatStatusLabel(itemStatus)}
                   </span>
 
-                  {hasImage ? (
+                  {hasVideo && !hasImage ? (
+                    <video
+                      src={resolveAssetUrl(item.video_path)}
+                      className={styles.mediaImg}
+                      muted
+                      playsInline
+                      preload="metadata"
+                    />
+                  ) : hasImage ? (
                     <img
                       src={resolveAssetUrl(item.image_path)}
                       alt={item.title || "Media konten"}
@@ -842,7 +1038,7 @@ export default function ContentBankPage() {
                 </div>
 
                 <div className={styles.cardBody}>
-                  {hasImage && (item.title || item.text) && (
+                  {(hasImage || hasVideo) && (item.title || item.text) && (
                     <div className={styles.captionBlock}>
                       {item.title && <h3 className={styles.cardTitle}>{item.title}</h3>}
                       {item.text && <p className={styles.cardExcerpt}>{item.text}</p>}

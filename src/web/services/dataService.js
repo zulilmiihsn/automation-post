@@ -18,6 +18,7 @@ const XScheduleStore = require("./xScheduleStore");
 const XDmStore = require("./xDmStore");
 const WorkspaceDataService = require("./workspaceDataService");
 const ContentBankStore = require("./contentBankStore");
+const YouTubeStore = require("./youtubeStore");
 
 /**
  * Compatibility facade while callers migrate to domain repositories.
@@ -41,7 +42,8 @@ const ContentBankStore = require("./contentBankStore");
  *   typeof XScheduleStore &
  *   typeof XDmStore &
  *   typeof WorkspaceDataService &
- *   typeof ContentBankStore} DataServiceFacade
+ *   typeof ContentBankStore &
+ *   typeof YouTubeStore} DataServiceFacade
  */
 
 /** @type {DataServiceFacade} */
@@ -66,6 +68,7 @@ const DataService = Object.assign(
   XDmStore,
   WorkspaceDataService,
   ContentBankStore,
+  YouTubeStore,
 );
 
 module.exports = DataService;

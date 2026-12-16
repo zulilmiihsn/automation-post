@@ -27,7 +27,13 @@ import {
   XCircle,
 } from "lucide-react";
 import Modal from "../components/ui/Modal";
-import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
+import {
+  FacebookIcon,
+  InstagramIcon,
+  ThreadsIcon,
+  XIcon,
+  YouTubeIcon,
+} from "../components/ui/BrandIcons";
 import AccountTargetPickerModal from "../components/common/AccountTargetPickerModal";
 import MarketplaceDiscoveryModal from "../components/affiliate/MarketplaceDiscoveryModal";
 import { useToast } from "../components/ToastContext";
@@ -77,6 +83,7 @@ const PLATFORM_META = {
   threads: { label: "Threads", Icon: ThreadsIcon },
   x: { label: "X", Icon: XIcon },
   instagram: { label: "Instagram", Icon: InstagramIcon },
+  youtube: { label: "YouTube", Icon: YouTubeIcon },
   facebook: { label: "Facebook", Icon: FacebookIcon },
 };
 

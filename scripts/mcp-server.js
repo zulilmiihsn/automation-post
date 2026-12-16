@@ -12,7 +12,10 @@ require("dotenv").config({ path: path.join(__dirname, "../.env"), quiet: true })
 
 const shopeeAffiliateService = require("../src/services/shopeeAffiliateService");
 const tiktokShopService = require("../src/services/tiktokShopService");
+const youtubeService = require("../src/services/youtubeService");
+const youtubeStore = require("../src/web/services/youtubeStore");
 const contentBankStore = require("../src/web/services/contentBankStore");
+const { resolveAssetPath } = require("../src/utils/assetFiles");
 const { normalizeUrlKey } = require("../src/utils/affiliateHelpers");
 
 const SERVER_INFO = {
@@ -143,11 +146,51 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "youtube_status",
+    description: "Cek status konfigurasi gratis YouTube Data API v3 (OAuth2) di LarisPosting.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "youtube_accounts_list",
+    description: "Daftar channel YouTube yang tersimpan di LarisPosting (tanpa token rahasia).",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "youtube_upload_video",
+    description:
+      "Upload video YouTube reguler atau YouTube Shorts lewat YouTube Data API v3 (tanpa browser). Dukung jadwal native publishAt.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        accountId: { type: "string", description: "ID channel YouTube (mis. yt_1)." },
+        videoPath: {
+          type: "string",
+          description: "Path video lokal di assets/ (mis. /assets/vid.mp4).",
+        },
+        title: { type: "string", description: "Judul video (1-100 karakter)." },
+        description: { type: "string", description: "Deskripsi video (maks 5000 karakter)." },
+        format: {
+          type: "string",
+          enum: ["shorts", "video"],
+          description: "Format Shorts atau Video reguler.",
+        },
+        privacyStatus: { type: "string", enum: ["private", "unlisted", "public"] },
+        publishAt: { type: "string", description: "Jadwal tayang ISO-8601 UTC (opsional)." },
+        tags: { type: "array", items: { type: "string" }, maxItems: 20 },
+        thumbnailPath: { type: "string", description: "Path thumbnail opsional di assets/." },
+      },
+      required: ["accountId", "videoPath", "title"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 async function executeToolCall(name, args = {}, deps = {}) {
   const shopee = deps.shopeeAffiliateService || shopeeAffiliateService;
   const tiktok = deps.tiktokShopService || tiktokShopService;
+  const ytService = deps.youtubeService || youtubeService;
+  const ytStore = deps.youtubeStore || youtubeStore;
   const store = deps.contentBankStore || contentBankStore;
 
   if (name === "affiliate_integrations_status") {
@@ -209,6 +252,61 @@ async function executeToolCall(name, args = {}, deps = {}) {
       status: "active",
     });
     return { imported: true, item: created };
+  }
+  if (name === "youtube_status") {
+    return ytService.getStatus();
+  }
+  if (name === "youtube_accounts_list") {
+    return ytStore.listYouTubeAccounts();
+  }
+  if (name === "youtube_upload_video") {
+    const resolvedVideo = resolveAssetPath(args.videoPath, { mustExist: true, videoOnly: true });
+    if (!resolvedVideo) {
+      throw new Error(
+        "videoPath wajib file video valid (.mp4/.mov/.webm) di dalam folder assets/.",
+      );
+    }
+    const resolvedThumb = args.thumbnailPath
+      ? resolveAssetPath(args.thumbnailPath, { mustExist: true, imageOnly: true })
+      : null;
+    const accessToken = await ytService.ensureFreshAccessToken(args.accountId);
+    const uploadRow = ytStore.recordYouTubeUpload({
+      accountId: args.accountId,
+      title: args.title,
+      description: args.description || "",
+      format: args.format || "shorts",
+      privacyStatus: args.privacyStatus || "private",
+      publishAt: args.publishAt || null,
+      videoPath: args.videoPath,
+      thumbnailPath: args.thumbnailPath || null,
+      status: "uploading",
+    });
+    try {
+      const uploaded = await ytService.uploadVideo({
+        accessToken,
+        videoFilePath: resolvedVideo,
+        title: args.title,
+        description: args.description || "",
+        tags: args.tags || [],
+        privacyStatus: args.privacyStatus || "private",
+        publishAt: args.publishAt || null,
+        format: args.format || "shorts",
+        thumbnailFilePath: resolvedThumb,
+      });
+      ytStore.finishYouTubeUpload(uploadRow.id, {
+        status: uploaded.publishAt ? "scheduled" : "published",
+        videoId: uploaded.videoId,
+        videoUrl: uploaded.videoUrl,
+        error: uploaded.thumbnailWarning || null,
+      });
+      return { ok: true, ...uploaded };
+    } catch (err) {
+      ytStore.finishYouTubeUpload(uploadRow.id, {
+        status: "failed",
+        error: err?.message || "Upload YouTube gagal.",
+      });
+      throw err;
+    }
   }
   throw new Error(`Tool tidak dikenal: ${name}`);
 }

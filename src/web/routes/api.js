@@ -7,6 +7,7 @@ const crypto = require("node:crypto");
 const fsPromises = require("node:fs/promises");
 const fs = require("fs-extra");
 const { IMAGE_MIME_EXTENSIONS, isValidImageBuffer } = require("../../utils/imageTypes");
+const { VIDEO_MIME_EXTENSIONS, isValidVideoBuffer } = require("../../utils/videoTypes");
 
 const AccountController = require("../controllers/AccountController");
 const ListingController = require("../controllers/ListingController");
@@ -26,6 +27,7 @@ const XController = require("../controllers/XController");
 const XDmController = require("../controllers/XDmController");
 const ContentBankController = require("../controllers/ContentBankController");
 const AffiliateMarketplaceController = require("../controllers/AffiliateMarketplaceController");
+const YouTubeController = require("../controllers/YouTubeController");
 const CatalogController = require("../controllers/CatalogController");
 
 const ASSETS_DIR = path.join(__dirname, "../../../assets");
@@ -84,6 +86,61 @@ async function validateImageSignatures(req, res, next) {
   }
 }
 
+const videoStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, ASSETS_DIR),
+  filename: (_req, file, cb) => {
+    const ext = VIDEO_MIME_EXTENSIONS[file.mimetype] || ".mp4";
+    cb(null, `vid-${crypto.randomUUID()}${ext}`);
+  },
+});
+
+const uploadVideo = multer({
+  storage: videoStorage,
+  limits: { fileSize: 256 * 1024 * 1024, files: 1, fields: 5, fieldSize: 32 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (VIDEO_MIME_EXTENSIONS[file.mimetype]) {
+      cb(null, true);
+    } else {
+      cb(new Error("Format video wajib MP4, MOV, atau WebM."));
+    }
+  },
+});
+
+function receiveVideo(req, res, next) {
+  uploadVideo.single("video")(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: "Ukuran video maksimal 256 MB." });
+    }
+    return res.status(400).json({ error: err.message || "Gagal memproses upload video." });
+  });
+}
+
+async function validateVideoSignature(req, res, next) {
+  const file = req.file;
+  if (!file) return res.status(400).json({ error: "File video belum dipilih." });
+  try {
+    const handle = await fsPromises.open(file.path, "r");
+    let buffer = Buffer.alloc(32);
+    try {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      buffer = buffer.subarray(0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+    if (!isValidVideoBuffer(buffer, file.mimetype)) {
+      await fsPromises.unlink(file.path).catch(() => {});
+      return res
+        .status(400)
+        .json({ error: "Isi file tidak cocok dengan format video (MP4/MOV/WebM)." });
+    }
+    return next();
+  } catch (_err) {
+    await fsPromises.unlink(file.path).catch(() => {});
+    return res.status(400).json({ error: "Gagal memvalidasi file video." });
+  }
+}
+
 const logStreamLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -126,6 +183,14 @@ router.get("/settings/secrets", SettingsController.getSecrets);
 router.put("/settings/secrets", SettingsController.updateSecrets);
 router.delete("/settings/secrets/:key", SettingsController.deleteSecret);
 router.post("/upload", receiveImages, validateImageSignatures, ListingController.uploadImages);
+router.post("/upload-video", receiveVideo, validateVideoSignature, (req, res) => {
+  return res.json({
+    file: req.file.filename,
+    path: `/assets/${req.file.filename}`,
+    size: req.file.size,
+    mime: req.file.mimetype,
+  });
+});
 
 router.post("/run-automation", AutomationController.runAutomation);
 router.post("/stop-automation", AutomationController.stopAutomation);
@@ -289,6 +354,18 @@ router.get("/affiliate/shopee/search", AffiliateMarketplaceController.searchShop
 router.post("/affiliate/shopee/shortlink", AffiliateMarketplaceController.createShopeeShortLink);
 router.get("/affiliate/tiktok/search", AffiliateMarketplaceController.searchTikTok);
 router.post("/affiliate/marketplace/import", AffiliateMarketplaceController.importMarketplaceItem);
+
+// YouTube Data API v3 (Video & Shorts, OAuth2, Zero Playwright)
+router.get("/youtube/status", YouTubeController.getStatus);
+router.get("/youtube/accounts", YouTubeController.listAccounts);
+router.post("/youtube/accounts", YouTubeController.createAccount);
+router.post("/youtube/accounts/:id/toggle", YouTubeController.toggleAccount);
+router.post("/youtube/accounts/:id/logout", YouTubeController.logoutAccount);
+router.delete("/youtube/accounts/:id", YouTubeController.deleteAccount);
+router.post("/youtube/accounts/:id/oauth/start", YouTubeController.startOAuth);
+router.get("/youtube/oauth/callback", YouTubeController.oauthCallback);
+router.get("/youtube/uploads", YouTubeController.listUploads);
+router.post("/youtube/upload", YouTubeController.uploadDirect);
 
 // Chat inbox
 router.get("/chat/threads", ChatController.listThreads);

@@ -85,6 +85,16 @@ const TOPIC_HELP = {
     "  send-dm x --account=<id> --thread=<url> --text=...    Kirim DM X",
     "  followup-dm x [--account=<id>]                        Jalankan follow-up DM X",
   ],
+  youtube: [
+    "LarisPosting CLI — Channel YouTube (Video & Shorts, YouTube Data API v3 gratis)",
+    "",
+    "  youtube status                                        Cek status OAuth YouTube API",
+    "  youtube accounts                                      Daftar channel YouTube",
+    "  youtube add-account <nama>                            Tambah slot channel YouTube",
+    "  youtube auth-url <accountId>                          Ambil URL OAuth2 Google untuk login channel",
+    "  youtube uploads [--account=<id>] [--limit=20]         Riwayat upload YouTube",
+    "  youtube upload --account=<id> --video=/assets/... --title=... [--format=shorts|video] [--privacy=private|unlisted|public] [--publish-at=<iso>]",
+  ],
   affiliate: [
     "LarisPosting CLI — Mode Affiliate Agentic",
     "",
@@ -130,7 +140,8 @@ function printHelp(topic = "") {
   const key = String(topic || "")
     .trim()
     .toLowerCase();
-  const alias = key === "fb" ? "facebook" : key === "ig" ? "instagram" : key;
+  const alias =
+    key === "fb" ? "facebook" : key === "ig" ? "instagram" : key === "yt" ? "youtube" : key;
   if (alias && TOPIC_HELP[alias]) {
     process.stdout.write(`${TOPIC_HELP[alias].join("\n")}\n`);
     return;

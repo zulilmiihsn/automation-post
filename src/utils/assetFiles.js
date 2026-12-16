@@ -4,6 +4,7 @@ const path = require("node:path");
 const PROJECT_ROOT = path.resolve(__dirname, "../..");
 const ASSETS_ROOT = path.resolve(PROJECT_ROOT, "assets");
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp"]);
+const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
 
 function isWithin(root, target) {
   const relative = path.relative(root, target);
@@ -15,13 +16,15 @@ function isWithin(root, target) {
   );
 }
 
-function resolveAssetPath(value, { mustExist = false, imageOnly = true } = {}) {
+function resolveAssetPath(value, { mustExist = false, imageOnly = true, videoOnly = false } = {}) {
   if (typeof value !== "string" || !value.trim()) return null;
 
   const normalized = value.trim().replace(/^[/\\]+/, "");
   const candidate = path.resolve(PROJECT_ROOT, normalized);
   if (!isWithin(ASSETS_ROOT, candidate)) return null;
-  if (imageOnly && !IMAGE_EXTENSIONS.has(path.extname(candidate).toLowerCase())) return null;
+  const ext = path.extname(candidate).toLowerCase();
+  if (videoOnly && !VIDEO_EXTENSIONS.has(ext)) return null;
+  if (!videoOnly && imageOnly && !IMAGE_EXTENSIONS.has(ext)) return null;
 
   if (!fs.existsSync(candidate)) return mustExist ? null : candidate;
 
@@ -36,4 +39,4 @@ function resolveAssetPath(value, { mustExist = false, imageOnly = true } = {}) {
   }
 }
 
-module.exports = { ASSETS_ROOT, IMAGE_EXTENSIONS, resolveAssetPath };
+module.exports = { ASSETS_ROOT, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, resolveAssetPath };

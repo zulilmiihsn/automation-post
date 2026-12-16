@@ -164,6 +164,10 @@ function App() {
             config={config}
             onRefresh={fetchData}
             automation={automation}
+            onOpenApiSettings={() => {
+              setSettingsTab("integrations");
+              setActiveTab("settings");
+            }}
           />
         );
       case "workspace":

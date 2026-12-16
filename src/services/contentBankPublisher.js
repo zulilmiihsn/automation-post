@@ -6,6 +6,7 @@ const threadsBrowser = require("./threadsBrowser");
 const threadsReplies = require("./threadsReplies");
 const instagramBrowser = require("./instagramBrowser");
 const xBrowser = require("./xBrowser");
+const youtubeService = require("./youtubeService");
 
 const defaultLogger = new Logger("CONTENT-BANK-PUB");
 
@@ -13,6 +14,7 @@ const CHANNEL_LIMITS = {
   x: 280,
   threads: 500,
   instagram: 2200,
+  youtube: 5000,
 };
 
 /**
@@ -30,14 +32,16 @@ function createPublisherError(code, message, statusCode = 400) {
 
 /**
  * Validates target payload strictly against channel constraints before claiming or opening a browser.
- * @param {{ channel?: string, text?: string, imagePath?: string | null }} input
+ * @param {{ channel?: string, text?: string, imagePath?: string | null, videoPath?: string | null, title?: string }} input
  */
-function validateTargetForChannel({ channel, text, imagePath } = {}) {
+function validateTargetForChannel({ channel, text, imagePath, videoPath, title } = {}) {
   const ch = String(channel || "")
     .trim()
     .toLowerCase();
   const cleanText = String(text || "").trim();
   const cleanImage = String(imagePath || "").trim();
+  const cleanVideo = String(videoPath || "").trim();
+  const cleanTitle = String(title || "").trim();
 
   if (ch === "facebook") {
     return {
@@ -69,6 +73,7 @@ function validateTargetForChannel({ channel, text, imagePath } = {}) {
       x: "X_TEXT_TOO_LONG",
       threads: "THREADS_TEXT_TOO_LONG",
       instagram: "INSTAGRAM_TEXT_TOO_LONG",
+      youtube: "YOUTUBE_DESCRIPTION_TOO_LONG",
     };
     return {
       ok: false,
@@ -78,7 +83,35 @@ function validateTargetForChannel({ channel, text, imagePath } = {}) {
   }
 
   let resolvedImagePath = null;
-  if (ch === "instagram") {
+  let resolvedVideoPath = null;
+  if (ch === "youtube") {
+    if (!cleanVideo) {
+      return {
+        ok: false,
+        code: "YOUTUBE_VIDEO_REQUIRED",
+        error: "YouTube wajib menyertakan file video (.mp4, .mov, atau .webm) di folder assets/.",
+      };
+    }
+    resolvedVideoPath = resolveAssetPath(cleanVideo, { mustExist: true, videoOnly: true });
+    if (!resolvedVideoPath) {
+      return {
+        ok: false,
+        code: "YOUTUBE_VIDEO_INVALID",
+        error: "File video YouTube tidak ditemukan atau di luar folder assets/.",
+      };
+    }
+    if (cleanImage) {
+      resolvedImagePath = resolveAssetPath(cleanImage, { mustExist: true, imageOnly: true });
+    }
+    const effectiveTitle = (cleanTitle || cleanText.split(/\r?\n/)[0] || "").trim().slice(0, 100);
+    if (!effectiveTitle) {
+      return {
+        ok: false,
+        code: "YOUTUBE_TITLE_REQUIRED",
+        error: "Judul video YouTube wajib diisi.",
+      };
+    }
+  } else if (ch === "instagram") {
     if (!cleanImage) {
       return {
         ok: false,
@@ -110,6 +143,7 @@ function validateTargetForChannel({ channel, text, imagePath } = {}) {
     channel: ch,
     text: cleanText,
     resolvedImagePath,
+    resolvedVideoPath,
   };
 }
 
@@ -150,6 +184,7 @@ function resolveChannelAccount(channel, accountId) {
   if (channel === "threads") account = DataService.getThreadsAccount(cleanId);
   else if (channel === "x") account = DataService.getXAccount(cleanId);
   else if (channel === "instagram") account = DataService.getInstagramAccount(cleanId);
+  else if (channel === "youtube") account = DataService.getYouTubeAccount(cleanId);
   else throw createPublisherError("CHANNEL_UNSUPPORTED", `Channel ${channel} tidak didukung.`, 400);
 
   if (!account) {
@@ -173,6 +208,9 @@ function resolveChannelAccount(channel, accountId) {
       400,
     );
   }
+  if (channel === "youtube") {
+    return account;
+  }
   if (!account.profile) {
     throw createPublisherError(
       "ACCOUNT_PROFILE_MISSING",
@@ -194,14 +232,81 @@ function resolveChannelAccount(channel, accountId) {
 async function runSingleChannelPublish({
   channel,
   account,
+  title = "",
   text,
   resolvedImagePath,
+  resolvedVideoPath = null,
+  youtubeMeta = null,
+  scheduledAt = null,
+  contentItemId = null,
   beforeReserve = null,
   log,
 }) {
   let session = null;
   let reserved = false;
   try {
+    if (channel === "youtube") {
+      const accessToken = await youtubeService.ensureFreshAccessToken(account.id);
+      const effectiveTitle = (
+        String(title || "").trim() ||
+        text.split(/\r?\n/)[0] ||
+        "Video"
+      ).slice(0, 100);
+      const meta = youtubeMeta && typeof youtubeMeta === "object" ? youtubeMeta : {};
+      if (typeof beforeReserve === "function") {
+        beforeReserve();
+        reserved = true;
+      }
+      const uploadRow = DataService.recordYouTubeUpload({
+        accountId: account.id,
+        contentItemId,
+        title: effectiveTitle,
+        description: text,
+        format: meta.format || "shorts",
+        privacyStatus: meta.privacyStatus || "private",
+        publishAt: scheduledAt || null,
+        videoPath: resolvedVideoPath,
+        thumbnailPath: resolvedImagePath,
+        status: "uploading",
+      });
+      try {
+        const uploaded = await youtubeService.uploadVideo({
+          accessToken,
+          videoFilePath: resolvedVideoPath,
+          title: effectiveTitle,
+          description: text,
+          tags: meta.tags || [],
+          categoryId: meta.categoryId || "22",
+          privacyStatus: meta.privacyStatus || "private",
+          publishAt: scheduledAt || null,
+          madeForKids: Boolean(meta.madeForKids),
+          format: meta.format || "shorts",
+          thumbnailFilePath: resolvedImagePath,
+        });
+        DataService.finishYouTubeUpload(uploadRow.id, {
+          status: uploaded.publishAt ? "scheduled" : "published",
+          videoId: uploaded.videoId,
+          videoUrl: uploaded.videoUrl,
+          error: uploaded.thumbnailWarning || null,
+        });
+        return {
+          status: "published",
+          postUrl: uploaded.videoUrl,
+          error: uploaded.thumbnailWarning || null,
+        };
+      } catch (ytErr) {
+        DataService.finishYouTubeUpload(uploadRow.id, {
+          status: "failed",
+          error: ytErr?.message || "Upload YouTube gagal.",
+        });
+        return {
+          status: "failed",
+          postUrl: null,
+          error: ytErr?.message || "Upload YouTube gagal.",
+        };
+      }
+    }
+
     if (channel === "threads") {
       session = await threadsBrowser.openThreadsSession({
         profileDir: account.profile,
@@ -378,7 +483,7 @@ async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) 
     );
   }
 
-  const actualHash = computeContentBankHash(target.text, target.image_path);
+  const actualHash = computeContentBankHash(target.text, target.image_path, target.video_path);
   if (!target.expected_hash || actualHash !== target.expected_hash) {
     throw createPublisherError(
       "CONTENT_BANK_HASH_MISMATCH",
@@ -391,6 +496,8 @@ async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) 
     channel: target.channel,
     text: target.text,
     imagePath: target.image_path,
+    videoPath: target.video_path,
+    title: target.title,
   });
   if (!validation.ok) {
     throw createPublisherError(validation.code, validation.error, 400);
@@ -406,11 +513,25 @@ async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) 
     );
   }
 
+  let youtubeMeta = null;
+  if (target.youtube_meta_json) {
+    try {
+      youtubeMeta = JSON.parse(target.youtube_meta_json);
+    } catch {
+      youtubeMeta = null;
+    }
+  }
+
   const outcome = await runSingleChannelPublish({
     channel: validation.channel,
     account,
+    title: target.title,
     text: validation.text,
     resolvedImagePath: validation.resolvedImagePath,
+    resolvedVideoPath: validation.resolvedVideoPath,
+    youtubeMeta,
+    scheduledAt: target.scheduled_at || null,
+    contentItemId: target.item_id,
     beforeReserve: () => {
       const claimed = DataService.claimContentBankTarget(numericId);
       if (!claimed) {

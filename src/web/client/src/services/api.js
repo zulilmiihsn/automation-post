@@ -8,6 +8,7 @@ import { listingsApi } from "./api/listings";
 import { systemApi } from "./api/system";
 import { threadsApi } from "./api/threads";
 import { xApi } from "./api/x";
+import { youtubeApi } from "./api/youtube";
 
 export {
   accountsApi,
@@ -20,6 +21,7 @@ export {
   systemApi,
   threadsApi,
   xApi,
+  youtubeApi,
 };
 
 export const api = {
@@ -33,4 +35,5 @@ export const api = {
   ...threadsApi,
   ...instagramApi,
   ...xApi,
+  ...youtubeApi,
 };

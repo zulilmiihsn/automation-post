@@ -130,6 +130,12 @@ describe("envSecretsService & SettingsController secrets endpoints", () => {
     await SettingsController.getSecrets({}, res);
     expect(res.statusCode).toBe(200);
     expect(Array.isArray(res.body.groups)).toBe(true);
-    expect(res.body.groups.map((g) => g.id)).toEqual(["shopee", "tiktok", "ai", "supabase"]);
+    expect(res.body.groups.map((g) => g.id)).toEqual([
+      "shopee",
+      "tiktok",
+      "youtube",
+      "ai",
+      "supabase",
+    ]);
   });
 });

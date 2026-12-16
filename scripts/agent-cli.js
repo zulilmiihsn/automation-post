@@ -38,6 +38,7 @@ const {
   handleSyncInbox,
 } = require("./cli/inbox");
 const { handleFb, handleIg, handleThreads, handleX } = require("./cli/channels");
+const { handleYouTube } = require("./cli/youtube");
 const {
   extractXSearchResults,
   handleAffiliate,
@@ -81,6 +82,7 @@ async function main() {
   else if (cmd === "x") result = await handleX(sub, rest, flags);
   else if (cmd === "ig") result = await handleIg(sub, rest, flags);
   else if (cmd === "fb") result = await handleFb(sub, rest, flags);
+  else if (cmd === "youtube" || cmd === "yt") result = await handleYouTube(sub, rest, flags);
   else {
     throw new Error(`Perintah tidak dikenal: ${cmd}. Jalankan "node scripts/agent-cli.js help".`);
   }

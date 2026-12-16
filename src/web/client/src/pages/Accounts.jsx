@@ -1,11 +1,18 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { Plus, X, Star, Loader2, AlertCircle, RefreshCw, Search } from "lucide-react";
 import { api } from "../services/api";
-import { FacebookIcon, ThreadsIcon, InstagramIcon, XIcon } from "../components/ui/BrandIcons";
+import {
+  FacebookIcon,
+  ThreadsIcon,
+  InstagramIcon,
+  XIcon,
+  YouTubeIcon,
+} from "../components/ui/BrandIcons";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
 import ChannelAccountsSection from "../components/accounts/ChannelAccountsSection";
+import YouTubeAccountsSection from "../components/accounts/YouTubeAccountsSection";
 import AccountItemCard from "../components/accounts/AccountItemCard";
 import Modal from "../components/ui/Modal";
 import { formatLoginError, formatStoredLoginError } from "../utils/loginError";
@@ -16,6 +23,7 @@ const PLATFORM_TABS = [
   { id: "threads", label: "Threads", Icon: ThreadsIcon },
   { id: "instagram", label: "Instagram", Icon: InstagramIcon },
   { id: "x", label: "X", Icon: XIcon },
+  { id: "youtube", label: "YouTube", Icon: YouTubeIcon },
 ];
 
 // Sub-component: one account card with auto-save toggle
@@ -186,11 +194,16 @@ export default function Accounts({
   config,
   onRefresh,
   automation = null,
+  onOpenApiSettings = null,
 }) {
   const [activePlatform, setActivePlatform] = useState("facebook");
   const [fbSearch, setFbSearch] = useState("");
   const [threadsSearch, setThreadsSearch] = useState("");
-  const [channelCounts, setChannelCounts] = useState({ instagram: null, x: null });
+  const [channelCounts, setChannelCounts] = useState({
+    instagram: null,
+    x: null,
+    youtube: null,
+  });
   const [showGroupOnly, setShowGroupOnly] = useState(true);
   const toast = useToast();
   const confirm = useConfirm();
@@ -211,14 +224,26 @@ export default function Accounts({
     setChannelCounts((prev) => {
       const instagram = nextCounts.instagram ?? prev.instagram;
       const x = nextCounts.x ?? prev.x;
-      if (prev.instagram === instagram && prev.x === x) return prev;
-      return { instagram, x };
+      const youtube = nextCounts.youtube ?? prev.youtube;
+      if (prev.instagram === instagram && prev.x === x && prev.youtube === youtube) return prev;
+      return { instagram, x, youtube };
     });
+  }, []);
+
+  const handleYouTubeCountsChange = useCallback((_platform, counts) => {
+    if (!counts) return;
+    setChannelCounts((prev) =>
+      prev.youtube === counts.total ? prev : { ...prev, youtube: counts.total },
+    );
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([api.getInstagramAccounts(), api.getXAccounts()]).then(([igRes, xRes]) => {
+    Promise.allSettled([
+      api.getInstagramAccounts(),
+      api.getXAccounts(),
+      api.getYouTubeAccounts(),
+    ]).then(([igRes, xRes, ytRes]) => {
       if (cancelled) return;
       setChannelCounts((prev) => ({
         instagram:
@@ -226,6 +251,10 @@ export default function Accounts({
             ? igRes.value.length
             : prev.instagram,
         x: xRes.status === "fulfilled" && Array.isArray(xRes.value) ? xRes.value.length : prev.x,
+        youtube:
+          ytRes.status === "fulfilled" && Array.isArray(ytRes.value)
+            ? ytRes.value.length
+            : prev.youtube,
       }));
     });
     return () => {
@@ -338,6 +367,7 @@ export default function Accounts({
     threads: threadsLoading ? null : threadsAccounts.length,
     instagram: channelCounts.instagram,
     x: channelCounts.x,
+    youtube: channelCounts.youtube,
   };
 
   const handleSelectPlatform = (id) => {
@@ -877,6 +907,21 @@ export default function Accounts({
             platform={activePlatform}
             onCountsChange={handleChannelCountsChange}
             automation={automation}
+          />
+        </div>
+      ) : null}
+
+      {/* Active Tab Panel: YouTube */}
+      {activePlatform === "youtube" ? (
+        <div
+          id="platform-panel-youtube"
+          role="tabpanel"
+          aria-labelledby="platform-tab-youtube"
+          className={styles.tabPanel}
+        >
+          <YouTubeAccountsSection
+            onCountsChange={handleYouTubeCountsChange}
+            onOpenApiSettings={onOpenApiSettings}
           />
         </div>
       ) : null}

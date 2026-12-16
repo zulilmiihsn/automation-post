@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bookmark, Check, ImageOff, Loader2, Plus, Search, Trash2, X } from "lucide-react";
+import { Bookmark, Check, Film, ImageOff, Loader2, Plus, Search, Trash2, X } from "lucide-react";
 import Modal from "../ui/Modal";
-import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../ui/BrandIcons";
+import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon, YouTubeIcon } from "../ui/BrandIcons";
 import { api } from "../../services/api";
 import { contentBankApi } from "../../services/api/contentBank";
 import { useToast } from "../ToastContext";
@@ -11,6 +11,7 @@ const PLATFORMS = [
   { key: "threads", label: "Threads", Icon: ThreadsIcon },
   { key: "x", label: "X", Icon: XIcon },
   { key: "instagram", label: "Instagram", Icon: InstagramIcon },
+  { key: "youtube", label: "YouTube", Icon: YouTubeIcon },
   { key: "facebook", label: "Facebook", Icon: FacebookIcon },
 ];
 
@@ -51,7 +52,7 @@ function normalizeAccountList(channel, rows) {
   });
 }
 
-function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose }) {
+function AccountTargetPickerBody({ initialTargets, hasImage, hasVideo, onApply, onClose }) {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState("threads");
   const [search, setSearch] = useState("");
@@ -60,6 +61,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
     threads: [],
     x: [],
     instagram: [],
+    youtube: [],
     facebook: [],
   });
   const [presets, setPresets] = useState([]);
@@ -72,10 +74,11 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
   useEffect(() => {
     let active = true;
     async function loadAll() {
-      const [threadsRes, xRes, igRes, fbRes, presetRes] = await Promise.allSettled([
+      const [threadsRes, xRes, igRes, ytRes, fbRes, presetRes] = await Promise.allSettled([
         api.getThreadsAccounts(),
         api.getXAccounts(),
         api.getInstagramAccounts(),
+        api.getYouTubeAccounts(),
         api.getAccounts(),
         contentBankApi.getAccountPresets(),
       ]);
@@ -91,6 +94,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
           "instagram",
           igRes.status === "fulfilled" ? igRes.value : [],
         ),
+        youtube: normalizeAccountList("youtube", ytRes.status === "fulfilled" ? ytRes.value : []),
         facebook: normalizeAccountList("facebook", fbRes.status === "fulfilled" ? fbRes.value : []),
       });
 
@@ -112,7 +116,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
   );
 
   const countByPlatform = useMemo(() => {
-    const counts = { threads: 0, x: 0, instagram: 0, facebook: 0 };
+    const counts = { threads: 0, x: 0, instagram: 0, youtube: 0, facebook: 0 };
     for (const item of selected) {
       if (counts[item.channel] !== undefined) {
         counts[item.channel] += 1;
@@ -141,6 +145,9 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
       if (!exists && acc.channel === "instagram" && !hasImage) {
         return;
       }
+      if (!exists && acc.channel === "youtube" && !hasVideo) {
+        return;
+      }
       setSelected((prev) => {
         if (prev.some((item) => targetKey(item.channel, item.accountId) === key)) {
           return prev.filter((item) => targetKey(item.channel, item.accountId) !== key);
@@ -148,19 +155,24 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
         return [...prev, { channel: acc.channel, accountId: acc.accountId }];
       });
     },
-    [hasImage, selectedKeys],
+    [hasImage, hasVideo, selectedKeys],
   );
 
   const applyPreset = useCallback(
     (preset) => {
       const normalized = normalizeTargets(preset?.targets);
       let skippedIg = 0;
+      let skippedYt = 0;
       let skippedUnlinked = 0;
       const eligible = [];
 
       for (const item of normalized) {
         if (item.channel === "instagram" && !hasImage) {
           skippedIg += 1;
+          continue;
+        }
+        if (item.channel === "youtube" && !hasVideo) {
+          skippedYt += 1;
           continue;
         }
         const key = targetKey(item.channel, item.accountId);
@@ -174,11 +186,13 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
       setSelected(eligible);
       if (skippedIg > 0) {
         toast?.info("Target Instagram dilewati karena konten belum punya foto");
+      } else if (skippedYt > 0) {
+        toast?.info("Target YouTube dilewati karena konten belum punya video");
       } else if (skippedUnlinked > 0) {
         toast?.info(`${skippedUnlinked} akun belum terhubung dilewati`);
       }
     },
-    [hasImage, linkedAccountKeys, loading, toast],
+    [hasImage, hasVideo, linkedAccountKeys, loading, toast],
   );
 
   const handleSavePreset = async (event) => {
@@ -224,7 +238,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
 
   const isPresetActive = (preset) => {
     const normalized = normalizeTargets(preset?.targets).filter(
-      (t) => !(t.channel === "instagram" && !hasImage),
+      (t) => !(t.channel === "instagram" && !hasImage) && !(t.channel === "youtube" && !hasVideo),
     );
     if (normalized.length === 0 || normalized.length !== selected.length) return false;
     return normalized.every((t) => selectedKeys.has(targetKey(t.channel, t.accountId)));
@@ -240,7 +254,10 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
   }, [accountsByPlatform, activeTab, search]);
 
   const handleApply = () => {
-    const valid = hasImage ? selected : selected.filter((item) => item.channel !== "instagram");
+    const valid = selected.filter(
+      (item) =>
+        (hasImage || item.channel !== "instagram") && (hasVideo || item.channel !== "youtube"),
+    );
     onApply?.(valid);
     onClose?.();
   };
@@ -365,6 +382,9 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
                   <span>{platform.label}</span>
                   {count > 0 && <span className={styles.tabBadge}>{count}</span>}
                   {needsPhoto && <span className={styles.photoReqChip}>Perlu foto</span>}
+                  {platform.key === "youtube" && !hasVideo && (
+                    <span className={styles.photoReqChip}>Perlu video</span>
+                  )}
                 </button>
               );
             })}
@@ -400,6 +420,13 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
           </div>
         )}
 
+        {activeTab === "youtube" && !hasVideo && (
+          <div className={styles.photoNotice}>
+            <Film size={14} aria-hidden="true" />
+            <span>YouTube perlu video (.mp4 / .mov / .webm) untuk diupload</span>
+          </div>
+        )}
+
         <div className={styles.accountGrid} aria-busy={loading}>
           {loading ? (
             <>
@@ -421,7 +448,8 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
               const key = targetKey(acc.channel, acc.accountId);
               const checked = selectedKeys.has(key);
               const blockedByPhoto = acc.channel === "instagram" && !hasImage && !checked;
-              const disabled = !acc.linked || !acc.isActive || blockedByPhoto;
+              const blockedByVideo = acc.channel === "youtube" && !hasVideo && !checked;
+              const disabled = !acc.linked || !acc.isActive || blockedByPhoto || blockedByVideo;
               const primaryLabel = acc.handle || acc.name;
               const secondaryLabel = acc.handle && acc.name !== acc.handle ? acc.name : "";
 
@@ -490,6 +518,7 @@ export default function AccountTargetPickerModal({
   onClose,
   initialTargets = [],
   hasImage = false,
+  hasVideo = false,
   onApply,
   title = "Pilih Tujuan Akun",
 }) {
@@ -499,6 +528,7 @@ export default function AccountTargetPickerModal({
         <AccountTargetPickerBody
           initialTargets={initialTargets}
           hasImage={hasImage}
+          hasVideo={hasVideo}
           onApply={onApply}
           onClose={onClose}
         />

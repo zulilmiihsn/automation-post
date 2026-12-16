@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const { db } = require("./database");
 
 const ALLOWED_SPACES = new Set(["growth", "affiliate"]);
-const ALLOWED_CHANNELS = new Set(["facebook", "threads", "instagram", "x"]);
+const ALLOWED_CHANNELS = new Set(["facebook", "threads", "instagram", "x", "youtube"]);
 const ALLOWED_PROGRAMS = new Set(["shopee", "tiktok", "tokopedia", "lazada", "other"]);
 const ALLOWED_AFFILIATE_STATUSES = new Set(["active", "paused", "archived"]);
 const ALLOWED_ITEM_STATUSES = new Set(["draft", "scheduled", "published", "archived"]);
@@ -65,7 +65,7 @@ function assertValidChannel(channel) {
   const normalized = channel.trim().toLowerCase();
   if (!ALLOWED_CHANNELS.has(normalized)) {
     throw createStoreError(
-      "Channel wajib salah satu dari: facebook, threads, instagram, x.",
+      "Channel wajib salah satu dari: facebook, threads, instagram, x, youtube.",
       "INVALID_CHANNEL",
       400,
     );
@@ -130,9 +130,69 @@ function normalizeScheduledAt(value) {
   return new Date(time).toISOString().replace("T", " ").slice(0, 19);
 }
 
-function computeContentBankHash(text, imagePath) {
-  const payload = `${String(text || "").trim()}\0${String(imagePath || "").trim()}`;
+function computeContentBankHash(text, imagePath, videoPath = "") {
+  const cleanVideo = String(videoPath || "").trim();
+  const payload = cleanVideo
+    ? `${String(text || "").trim()}\0${String(imagePath || "").trim()}\0${cleanVideo}`
+    : `${String(text || "").trim()}\0${String(imagePath || "").trim()}`;
   return crypto.createHash("sha256").update(payload, "utf8").digest("hex");
+}
+
+function normalizeYouTubeMeta(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  let obj = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      throw createStoreError("Metadata YouTube tidak valid.", "INVALID_YOUTUBE_META", 400);
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    throw createStoreError("Metadata YouTube harus berupa objek.", "INVALID_YOUTUBE_META", 400);
+  }
+  const format =
+    String(obj.format || "shorts")
+      .trim()
+      .toLowerCase() === "video"
+      ? "video"
+      : "shorts";
+  const rawPrivacy = String(obj.privacyStatus || "private")
+    .trim()
+    .toLowerCase();
+  const privacyStatus = ["private", "unlisted", "public"].includes(rawPrivacy)
+    ? rawPrivacy
+    : "private";
+  const rawTags = Array.isArray(obj.tags)
+    ? obj.tags
+    : typeof obj.tags === "string"
+      ? obj.tags.split(",")
+      : [];
+  const tags = rawTags
+    .map((t) =>
+      String(t || "")
+        .trim()
+        .replace(/^#/, "")
+        .slice(0, 40),
+    )
+    .filter(Boolean)
+    .slice(0, 20);
+  const categoryId =
+    String(obj.categoryId || "22")
+      .trim()
+      .slice(0, 10) || "22";
+  const madeForKids = Boolean(obj.madeForKids);
+  return { format, privacyStatus, tags, categoryId, madeForKids };
+}
+
+function parseYouTubeMetaRow(jsonText) {
+  if (!jsonText) return null;
+  try {
+    const parsed = JSON.parse(jsonText);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function normalizePresetName(name) {
@@ -448,6 +508,31 @@ function updateAffiliateItem(id, patch = {}) {
       ? null
       : String(rawImagePath).trim().slice(0, 1000)
     : existing.image_path;
+
+  const hasVideoPatch = patch.videoPath !== undefined || patch.video_path !== undefined;
+  const rawVideoPath = patch.videoPath !== undefined ? patch.videoPath : patch.video_path;
+  const videoPath = hasVideoPatch
+    ? rawVideoPath === null || String(rawVideoPath ?? "").trim() === ""
+      ? null
+      : String(rawVideoPath).trim().slice(0, 1000)
+    : existing.video_path || null;
+
+  const hasYoutubeMetaPatch =
+    patch.youtubeMeta !== undefined ||
+    patch.youtube_meta !== undefined ||
+    patch.youtube_meta_json !== undefined;
+  const rawYoutubeMeta =
+    patch.youtubeMeta !== undefined
+      ? patch.youtubeMeta
+      : patch.youtube_meta !== undefined
+        ? patch.youtube_meta
+        : patch.youtube_meta_json;
+  const youtubeMetaJson = hasYoutubeMetaPatch
+    ? (() => {
+        const normalized = normalizeYouTubeMeta(rawYoutubeMeta);
+        return normalized ? JSON.stringify(normalized) : null;
+      })()
+    : existing.youtube_meta_json || null;
   const score =
     patch.score !== undefined
       ? normalizeAffiliateScore(patch.score, { defaultValue: existing.score })
@@ -536,6 +621,7 @@ function attachTargetsToItems(items) {
   }
   return items.map((item) => ({
     ...item,
+    youtube_meta: parseYouTubeMetaRow(item.youtube_meta_json),
     targets: byItem.get(item.id) || [],
   }));
 }
@@ -585,21 +671,45 @@ function getContentBankItem(id) {
   const targets = db
     .prepare("SELECT * FROM content_bank_targets WHERE item_id = ? ORDER BY id ASC")
     .all(numericId);
-  return { ...item, targets };
+  return {
+    ...item,
+    youtube_meta: parseYouTubeMetaRow(item.youtube_meta_json),
+    targets,
+  };
 }
 
 const createContentBankItemTransaction = db.transaction((payload) => {
-  const { space, title, text, imagePath, affiliateItemId, pillar, targets } = payload;
-  const expectedHash = computeContentBankHash(text, imagePath);
+  const {
+    space,
+    title,
+    text,
+    imagePath,
+    videoPath,
+    youtubeMetaJson,
+    affiliateItemId,
+    pillar,
+    targets,
+  } = payload;
+  const expectedHash = computeContentBankHash(text, imagePath, videoPath);
   const initialStatus = targets.some((t) => Boolean(t.scheduledAt)) ? "scheduled" : "draft";
 
   const itemResult = db
     .prepare(
       `INSERT INTO content_bank_items
-       (space, title, text, image_path, affiliate_item_id, pillar, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       (space, title, text, image_path, video_path, youtube_meta_json, affiliate_item_id, pillar, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(space, title, text, imagePath, affiliateItemId, pillar, initialStatus);
+    .run(
+      space,
+      title,
+      text,
+      imagePath,
+      videoPath,
+      youtubeMetaJson,
+      affiliateItemId,
+      pillar,
+      initialStatus,
+    );
   const itemId = Number(itemResult.lastInsertRowid);
 
   const insertTarget = db.prepare(
@@ -643,6 +753,19 @@ function createContentBankItem(data = {}) {
     rawImagePath === undefined || rawImagePath === null || String(rawImagePath).trim() === ""
       ? null
       : String(rawImagePath).trim().slice(0, 1000);
+  const rawVideoPath = data.videoPath !== undefined ? data.videoPath : data.video_path;
+  const videoPath =
+    rawVideoPath === undefined || rawVideoPath === null || String(rawVideoPath).trim() === ""
+      ? null
+      : String(rawVideoPath).trim().slice(0, 1000);
+  const rawYoutubeMeta =
+    data.youtubeMeta !== undefined
+      ? data.youtubeMeta
+      : data.youtube_meta !== undefined
+        ? data.youtube_meta
+        : data.youtube_meta_json;
+  const normalizedYoutubeMeta = normalizeYouTubeMeta(rawYoutubeMeta);
+  const youtubeMetaJson = normalizedYoutubeMeta ? JSON.stringify(normalizedYoutubeMeta) : null;
   const rawAffiliateId =
     data.affiliateItemId !== undefined ? data.affiliateItemId : data.affiliate_item_id;
   const affiliateItemId =
@@ -659,6 +782,8 @@ function createContentBankItem(data = {}) {
     title,
     text,
     imagePath,
+    videoPath,
+    youtubeMetaJson,
     affiliateItemId,
     pillar,
     targets,
@@ -696,6 +821,31 @@ const updateContentBankItemTransaction = db.transaction((numericId, patch) => {
       : String(rawImagePath).trim().slice(0, 1000)
     : existing.image_path;
 
+  const hasVideoPatch = patch.videoPath !== undefined || patch.video_path !== undefined;
+  const rawVideoPath = patch.videoPath !== undefined ? patch.videoPath : patch.video_path;
+  const videoPath = hasVideoPatch
+    ? rawVideoPath === null || String(rawVideoPath ?? "").trim() === ""
+      ? null
+      : String(rawVideoPath).trim().slice(0, 1000)
+    : existing.video_path || null;
+
+  const hasYoutubeMetaPatch =
+    patch.youtubeMeta !== undefined ||
+    patch.youtube_meta !== undefined ||
+    patch.youtube_meta_json !== undefined;
+  const rawYoutubeMeta =
+    patch.youtubeMeta !== undefined
+      ? patch.youtubeMeta
+      : patch.youtube_meta !== undefined
+        ? patch.youtube_meta
+        : patch.youtube_meta_json;
+  const youtubeMetaJson = hasYoutubeMetaPatch
+    ? (() => {
+        const normalized = normalizeYouTubeMeta(rawYoutubeMeta);
+        return normalized ? JSON.stringify(normalized) : null;
+      })()
+    : existing.youtube_meta_json || null;
+
   const hasAffiliatePatch =
     patch.affiliateItemId !== undefined || patch.affiliate_item_id !== undefined;
   const rawAffiliateId =
@@ -722,15 +872,26 @@ const updateContentBankItemTransaction = db.transaction((numericId, patch) => {
     status = normalizedStatus;
   }
 
-  const expectedHash = computeContentBankHash(text, imagePath);
+  const expectedHash = computeContentBankHash(text, imagePath, videoPath);
 
   db.prepare(
     `UPDATE content_bank_items
-     SET space = ?, title = ?, text = ?, image_path = ?,
+     SET space = ?, title = ?, text = ?, image_path = ?, video_path = ?, youtube_meta_json = ?,
          affiliate_item_id = ?, pillar = ?, status = ?,
          updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
-  ).run(space, title, text, imagePath, affiliateItemId, pillar, status, numericId);
+  ).run(
+    space,
+    title,
+    text,
+    imagePath,
+    videoPath,
+    youtubeMetaJson,
+    affiliateItemId,
+    pillar,
+    status,
+    numericId,
+  );
 
   // Recompute expected_hash only on editable targets; never touch published/unverified/running.
   db.prepare(
@@ -802,7 +963,7 @@ function getContentBankTarget(targetId) {
   return (
     db
       .prepare(
-        `SELECT t.*, i.text, i.image_path, i.space, i.title, i.affiliate_item_id, i.pillar
+        `SELECT t.*, i.text, i.image_path, i.video_path, i.youtube_meta_json, i.space, i.title, i.affiliate_item_id, i.pillar
          FROM content_bank_targets t
          JOIN content_bank_items i ON i.id = t.item_id
          WHERE t.id = ?`,
@@ -903,7 +1064,7 @@ function cancelContentBankTarget(targetId) {
 function getDueContentBankTargets() {
   return db
     .prepare(
-      `SELECT t.*, i.text, i.image_path, i.space, i.title
+      `SELECT t.*, i.text, i.image_path, i.video_path, i.youtube_meta_json, i.space, i.title
        FROM content_bank_targets t
        JOIN content_bank_items i ON i.id = t.item_id
        WHERE t.status = 'scheduled'

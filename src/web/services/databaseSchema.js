@@ -408,6 +408,8 @@ function ensureSchema(db) {
 			title TEXT NOT NULL DEFAULT '',
 			text TEXT NOT NULL,
 			image_path TEXT,
+			video_path TEXT,
+			youtube_meta_json TEXT,
 			affiliate_item_id INTEGER,
 			pillar TEXT DEFAULT '',
 			status TEXT NOT NULL DEFAULT 'draft',
@@ -417,7 +419,7 @@ function ensureSchema(db) {
 		CREATE TABLE IF NOT EXISTS content_bank_targets (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			item_id INTEGER NOT NULL,
-			channel TEXT NOT NULL CHECK (channel IN ('threads','x','instagram','facebook')),
+			channel TEXT NOT NULL CHECK (channel IN ('threads','x','instagram','facebook','youtube')),
 			account_id TEXT NOT NULL,
 			scheduled_at TEXT,
 			status TEXT NOT NULL DEFAULT 'draft',
@@ -429,6 +431,41 @@ function ensureSchema(db) {
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY(item_id) REFERENCES content_bank_items(id) ON DELETE CASCADE
 		);
+		CREATE TABLE IF NOT EXISTS youtube_accounts (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			channel_id TEXT,
+			channel_title TEXT,
+			handle TEXT,
+			avatar_url TEXT,
+			refresh_token TEXT,
+			access_token TEXT,
+			token_expires_at INTEGER,
+			linked INTEGER DEFAULT 0,
+			is_active INTEGER DEFAULT 1,
+			last_login_at DATETIME,
+			last_error TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS youtube_uploads (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			account_id TEXT NOT NULL,
+			content_item_id INTEGER,
+			video_id TEXT,
+			video_url TEXT,
+			title TEXT NOT NULL,
+			description TEXT DEFAULT '',
+			format TEXT NOT NULL DEFAULT 'video',
+			privacy_status TEXT NOT NULL DEFAULT 'private',
+			publish_at TEXT,
+			video_path TEXT,
+			thumbnail_path TEXT,
+			status TEXT NOT NULL DEFAULT 'uploading',
+			error TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			posted_at DATETIME
+		);
+		CREATE INDEX IF NOT EXISTS idx_youtube_uploads_account ON youtube_uploads(account_id, id DESC);
 		CREATE INDEX IF NOT EXISTS idx_content_bank_items_space ON content_bank_items(space, updated_at);
 		CREATE INDEX IF NOT EXISTS idx_content_bank_targets_item ON content_bank_targets(item_id);
 		CREATE INDEX IF NOT EXISTS idx_content_bank_targets_due ON content_bank_targets(status, scheduled_at);
@@ -536,6 +573,64 @@ function ensureSchema(db) {
       db.exec("ALTER TABLE threads_dm_threads ADD COLUMN followup_skip_at DATETIME");
     db.exec("UPDATE threads_dm_threads SET last_direction = 'out' WHERE last_direction = 'bot'");
     db.exec("UPDATE threads_dm_threads SET last_direction = 'in' WHERE last_direction = 'human'");
+  } catch (_e) {}
+
+  try {
+    const cbItemCols = db
+      .prepare("PRAGMA table_info(content_bank_items)")
+      .all()
+      .map((c) => c.name);
+    if (!cbItemCols.includes("video_path")) {
+      db.exec("ALTER TABLE content_bank_items ADD COLUMN video_path TEXT");
+    }
+    if (!cbItemCols.includes("youtube_meta_json")) {
+      db.exec("ALTER TABLE content_bank_items ADD COLUMN youtube_meta_json TEXT");
+    }
+
+    const targetsSchema = db
+      .prepare(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'content_bank_targets'",
+      )
+      .get();
+    if (targetsSchema?.sql && !String(targetsSchema.sql).includes("'youtube'")) {
+      db.pragma("foreign_keys = OFF");
+      try {
+        db.exec(`
+          BEGIN IMMEDIATE;
+          CREATE TABLE content_bank_targets_v2 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_id INTEGER NOT NULL,
+            channel TEXT NOT NULL CHECK (channel IN ('threads','x','instagram','facebook','youtube')),
+            account_id TEXT NOT NULL,
+            scheduled_at TEXT,
+            status TEXT NOT NULL DEFAULT 'draft',
+            post_url TEXT,
+            error TEXT,
+            expected_hash TEXT NOT NULL,
+            attempted_at DATETIME,
+            posted_at DATETIME,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(item_id) REFERENCES content_bank_items(id) ON DELETE CASCADE
+          );
+          INSERT INTO content_bank_targets_v2
+            (id, item_id, channel, account_id, scheduled_at, status, post_url, error, expected_hash, attempted_at, posted_at, updated_at)
+          SELECT id, item_id, channel, account_id, scheduled_at, status, post_url, error, expected_hash, attempted_at, posted_at, updated_at
+          FROM content_bank_targets;
+          DROP TABLE content_bank_targets;
+          ALTER TABLE content_bank_targets_v2 RENAME TO content_bank_targets;
+          CREATE INDEX IF NOT EXISTS idx_content_bank_targets_item ON content_bank_targets(item_id);
+          CREATE INDEX IF NOT EXISTS idx_content_bank_targets_due ON content_bank_targets(status, scheduled_at);
+          COMMIT;
+        `);
+      } catch (migErr) {
+        try {
+          db.exec("ROLLBACK;");
+        } catch (_r) {}
+        throw migErr;
+      } finally {
+        db.pragma("foreign_keys = ON");
+      }
+    }
   } catch (_e) {}
 }
 
