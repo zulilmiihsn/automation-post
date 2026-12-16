@@ -25,6 +25,7 @@ const InstagramController = require("../controllers/InstagramController");
 const XController = require("../controllers/XController");
 const XDmController = require("../controllers/XDmController");
 const ContentBankController = require("../controllers/ContentBankController");
+const AffiliateMarketplaceController = require("../controllers/AffiliateMarketplaceController");
 const CatalogController = require("../controllers/CatalogController");
 
 const ASSETS_DIR = path.join(__dirname, "../../../assets");
@@ -278,6 +279,13 @@ router.post("/affiliate/items", ContentBankController.createAffiliateItem);
 router.put("/affiliate/items/:id", ContentBankController.updateAffiliateItem);
 router.delete("/affiliate/items/:id", ContentBankController.deleteAffiliateItem);
 router.post("/affiliate/draft", ContentBankController.draftAffiliatePlaybook);
+
+// Affiliate Free Marketplace Open API Integrations (Shopee Affiliate & TikTok Shop)
+router.get("/affiliate/integrations/status", AffiliateMarketplaceController.getIntegrationsStatus);
+router.get("/affiliate/shopee/search", AffiliateMarketplaceController.searchShopee);
+router.post("/affiliate/shopee/shortlink", AffiliateMarketplaceController.createShopeeShortLink);
+router.get("/affiliate/tiktok/search", AffiliateMarketplaceController.searchTikTok);
+router.post("/affiliate/marketplace/import", AffiliateMarketplaceController.importMarketplaceItem);
 
 // Chat inbox
 router.get("/chat/threads", ChatController.listThreads);

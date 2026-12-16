@@ -16,6 +16,7 @@ import {
   Plus,
   Quote,
   RefreshCw,
+  Search,
   Send,
   Sparkles,
   Tag,
@@ -28,6 +29,7 @@ import {
 import Modal from "../components/ui/Modal";
 import { FacebookIcon, InstagramIcon, ThreadsIcon, XIcon } from "../components/ui/BrandIcons";
 import AccountTargetPickerModal from "../components/common/AccountTargetPickerModal";
+import MarketplaceDiscoveryModal from "../components/affiliate/MarketplaceDiscoveryModal";
 import { useToast } from "../components/ToastContext";
 import { useConfirm } from "../components/ConfirmContext";
 import { api } from "../services/api";
@@ -842,6 +844,7 @@ export default function AffiliatePage() {
 
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [discoveryModalOpen, setDiscoveryModalOpen] = useState(false);
 
   const [playbookModal, setPlaybookModal] = useState({
     open: false,
@@ -1042,6 +1045,14 @@ export default function AffiliatePage() {
             title="Muat ulang"
           >
             <RefreshCw size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setDiscoveryModalOpen(true)}
+          >
+            <Search size={15} aria-hidden="true" />
+            <span>Cari Produk</span>
           </button>
           <button type="button" className={styles.primaryBtn} onClick={openAddModal}>
             <Plus size={15} aria-hidden="true" />
@@ -1407,6 +1418,13 @@ export default function AffiliatePage() {
           />
         )}
       </Modal>
+
+      <MarketplaceDiscoveryModal
+        open={discoveryModalOpen}
+        onClose={() => setDiscoveryModalOpen(false)}
+        onImported={loadAll}
+        existingUrls={vaultItems.map((item) => item.url)}
+      />
     </section>
   );
 }

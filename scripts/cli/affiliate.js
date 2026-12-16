@@ -682,6 +682,74 @@ async function handleAffiliate(sub, rest, flags) {
   if (sub === "research") return handleAffiliateResearch(rest, flags);
   if (sub === "today") return handleAffiliateToday(flags);
   if (sub === "hunt") return handleAffiliateHunt(rest, flags);
+  if (sub === "integrations") return apiRequest("GET", "/api/affiliate/integrations/status");
+  if (sub === "shopee-search") {
+    const keyword = rest.join(" ").trim() || String(flags.q || "").trim();
+    if (!keyword) {
+      throw new Error(
+        "Isi kata kunci: affiliate shopee-search <keyword> [--sort=commission] [--limit=10]",
+      );
+    }
+    const qs = new URLSearchParams({
+      q: keyword,
+      sort: String(flags.sort || "commission"),
+      limit: String(flags.limit || 10),
+      page: String(flags.page || 1),
+    });
+    const res = await apiRequest("GET", `/api/affiliate/shopee/search?${qs.toString()}`);
+    if (flags.import && Array.isArray(res?.items) && res.items.length > 0) {
+      const top = res.items[0];
+      const imported = await apiRequest("POST", "/api/affiliate/marketplace/import", {
+        provider: "shopee",
+        name: top.name,
+        url: top.offerUrl || top.productUrl,
+        commission: top.commissionText,
+        keywords: top.suggestedKeywords,
+        talkingPoints: top.talkingPoints,
+        score: top.suggestedScore,
+        imageUrl: top.imageUrl,
+        force: Boolean(flags.force),
+      });
+      return { ...res, importedTop: imported };
+    }
+    return res;
+  }
+  if (sub === "shopee-link") {
+    const originUrl = rest[0] || String(flags.url || "").trim();
+    if (!originUrl) {
+      throw new Error("Isi URL produk Shopee: affiliate shopee-link <url> [--sub-ids=a,b]");
+    }
+    const subIds = flags["sub-ids"] ? String(flags["sub-ids"]).split(",") : [];
+    return apiRequest("POST", "/api/affiliate/shopee/shortlink", { originUrl, subIds });
+  }
+  if (sub === "tiktok-search") {
+    const keyword = rest.join(" ").trim() || String(flags.q || "").trim();
+    if (!keyword) {
+      throw new Error("Isi kata kunci: affiliate tiktok-search <keyword> [--limit=10]");
+    }
+    const qs = new URLSearchParams({
+      q: keyword,
+      limit: String(flags.limit || 10),
+    });
+    if (flags["page-token"]) qs.set("pageToken", String(flags["page-token"]));
+    const res = await apiRequest("GET", `/api/affiliate/tiktok/search?${qs.toString()}`);
+    if (flags.import && Array.isArray(res?.items) && res.items.length > 0) {
+      const top = res.items[0];
+      const imported = await apiRequest("POST", "/api/affiliate/marketplace/import", {
+        provider: "tiktok",
+        name: top.name,
+        url: top.offerUrl || top.productUrl,
+        commission: top.commissionText,
+        keywords: top.suggestedKeywords,
+        talkingPoints: top.talkingPoints,
+        score: top.suggestedScore,
+        imageUrl: top.imageUrl,
+        force: Boolean(flags.force),
+      });
+      return { ...res, importedTop: imported };
+    }
+    return res;
+  }
   if (sub === "draft") {
     const itemId = rest[0];
     if (!itemId) throw new Error("Isi itemId: affiliate draft <itemId>");

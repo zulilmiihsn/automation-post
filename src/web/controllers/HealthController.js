@@ -48,6 +48,7 @@ class HealthController {
           threads: "docs/channels/THREADS.md",
           instagram: "docs/channels/INSTAGRAM.md",
           x: "docs/channels/X.md",
+          affiliate: "docs/channels/AFFILIATE.md",
         },
       },
       cli: {
@@ -55,6 +56,11 @@ class HealthController {
         modulesDir: "scripts/cli",
         helpCommand: "node scripts/agent-cli.js help <topic>",
         helpTopics: ["facebook", "threads", "instagram", "x", "affiliate", "posts", "inbox"],
+      },
+      mcp: {
+        entry: "scripts/mcp-server.js",
+        transport: "stdio",
+        freeLocalOnly: true,
       },
       invariants: {
         noFailOpenFallback: true,
@@ -106,6 +112,11 @@ class HealthController {
           "GET /api/affiliate/items",
           "POST /api/affiliate/items",
           "POST /api/affiliate/draft",
+          "GET /api/affiliate/integrations/status",
+          "GET /api/affiliate/shopee/search?q=&sort=&limit=",
+          "POST /api/affiliate/shopee/shortlink",
+          "GET /api/affiliate/tiktok/search?q=&limit=",
+          "POST /api/affiliate/marketplace/import",
           "GET /api/content-bank?space=affiliate",
         ],
         facebook: [

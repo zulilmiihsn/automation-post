@@ -79,6 +79,50 @@ export const contentBankApi = {
 
   draftAffiliatePlaybook: (data) =>
     requestJson("/api/affiliate/draft", { method: "POST", body: data }, "Gagal membuat draft AI"),
+
+  getAffiliateIntegrationsStatus: () =>
+    requestJson("/api/affiliate/integrations/status", {}, "Gagal memuat status integrasi"),
+
+  searchShopeeAffiliate: ({ q, sort = "commission", limit = 12, page = 1 }) => {
+    const params = new URLSearchParams({
+      q: String(q || ""),
+      sort: String(sort || "commission"),
+      limit: String(limit),
+      page: String(page),
+    });
+    return requestJson(
+      `/api/affiliate/shopee/search?${params.toString()}`,
+      {},
+      "Gagal mencari produk Shopee Affiliate",
+    );
+  },
+
+  createShopeeShortLink: ({ originUrl, subIds = [] }) =>
+    requestJson(
+      "/api/affiliate/shopee/shortlink",
+      { method: "POST", body: { originUrl, subIds } },
+      "Gagal membuat shortlink Shopee",
+    ),
+
+  searchTikTokShop: ({ q, limit = 12, pageToken = "" }) => {
+    const params = new URLSearchParams({
+      q: String(q || ""),
+      limit: String(limit),
+    });
+    if (pageToken) params.set("pageToken", String(pageToken));
+    return requestJson(
+      `/api/affiliate/tiktok/search?${params.toString()}`,
+      {},
+      "Gagal mencari produk TikTok Shop",
+    );
+  },
+
+  importMarketplaceItem: (data) =>
+    requestJson(
+      "/api/affiliate/marketplace/import",
+      { method: "POST", body: data },
+      "Gagal menyimpan produk ke Daftar Link",
+    ),
 };
 
 export function resolveAssetUrl(imagePath) {

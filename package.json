@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node --max-old-space-size=256 src/web/server.js",
     "cli": "node scripts/agent-cli.js",
+    "mcp": "node scripts/mcp-server.js",
     "test": "jest --forceExit",
     "test:worker": "node --test workers/threads-publisher/tests/publish.cjs",
     "format": "prettier --write \"*.js\" \"src/**/*.{js,jsx,css,html}\" \"tests/**/*.js\" \"scripts/**/*.js\" \"workers/**/src/**/*.js\"",
