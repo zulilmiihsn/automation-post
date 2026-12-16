@@ -304,7 +304,7 @@ class ChatService {
                   options.accountId,
                   threadUrl,
                   incomingHash,
-                  verified ? "submitted" : "unverified",
+                  verified ? "confirmed" : "unverified",
                 ),
             });
             const deliveryVerified = Boolean(sendOutcome?.deliveryVerified);
@@ -470,7 +470,7 @@ class ChatService {
               account.id,
               threadUrl,
               hash,
-              verified ? "submitted" : "unverified",
+              verified ? "confirmed" : "unverified",
             ),
         });
         const deliveryVerified = Boolean(sendOutcome?.deliveryVerified);

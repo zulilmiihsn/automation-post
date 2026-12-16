@@ -698,7 +698,7 @@ describe("Threads DM DOM scripts", () => {
       {
         messageId: expect.stringMatching(/^[a-f0-9]{32}$/),
         text: "Pesan arah tidak jelas",
-        isOutgoing: false,
+        isOutgoing: null,
         directionVerified: false,
       },
     ]);
@@ -863,7 +863,7 @@ describe("Threads DM DOM scripts", () => {
     const mapped = await readThreadsDmMessages(makeDomPage(root), { username: "buyer123" });
     expect(mapped[mapped.length - 1]).toMatchObject({
       text: "Voice note",
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
   });
@@ -1686,6 +1686,57 @@ describe("Threads DM DOM scripts", () => {
     expect(evalInDom(realUnknownMessage, THREADS_DM_MESSAGES_JS)).toEqual([
       { text: "Budi Santoso", justify: "unknown" },
       { text: "Halo min mau tanya harga", justify: "unknown" },
+    ]);
+
+    // Header card (profile link + username + bio) above the first bubble is
+    // stripped even without followers/Threads meta rows.
+    const headerCardThread = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          attrs: { role: "grid" },
+          rect: { top: 80, left: 420, width: 760, height: 640 },
+          children: [
+            makeNode({
+              rect: { top: 100, left: 560, width: 420, height: 120 },
+              children: [
+                makeNode({
+                  tag: "a",
+                  attrs: { href: "/@buyer123" },
+                  rect: { top: 110, left: 680, width: 64, height: 64 },
+                  children: [
+                    makeNode({
+                      tag: "img",
+                      rect: { top: 110, left: 680, width: 64, height: 64 },
+                    }),
+                  ],
+                }),
+                makeNode({
+                  text: "buyer123",
+                  rect: { top: 180, left: 660, width: 200, height: 22 },
+                }),
+                makeNode({
+                  text: "Buyer | Jualan motor Berau",
+                  rect: { top: 206, left: 610, width: 300, height: 20 },
+                }),
+              ],
+            }),
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              rect: { top: 260, left: 440, width: 700, height: 40 },
+              children: [
+                makeNode({
+                  text: "Halo kak masih ada?",
+                  rect: { top: 264, left: 450, width: 260, height: 24 },
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(headerCardThread, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Halo kak masih ada?", justify: "flex-start" },
     ]);
   });
 

@@ -33,13 +33,19 @@ function normalizeThreadsDmThreadUrl(value) {
   }
 }
 
+const SYSTEM_NOTICE_RE = /accepted your message request\.?$/i;
+
 /**
- * @param {{justify?: string}} row
+ * @param {{justify?: string, text?: string}} row
  */
 function classifyThreadsDmMessage(row) {
+  const text = String(row?.text || "").trim();
+  if (SYSTEM_NOTICE_RE.test(text)) {
+    return { isOutgoing: null, directionVerified: false, sys: true };
+  }
   if (row?.justify === "flex-end") return { isOutgoing: true, directionVerified: true };
   if (row?.justify === "flex-start") return { isOutgoing: false, directionVerified: true };
-  return { isOutgoing: false, directionVerified: false };
+  return { isOutgoing: null, directionVerified: false };
 }
 
 function buildMessageId(threadUrl, row, occurrence, direction) {
@@ -53,20 +59,23 @@ function buildMessageId(threadUrl, row, occurrence, direction) {
 function mapMessageRows(rows, effectiveUrl) {
   const occurrences = new Map();
   let verified = 0;
-  const messages = (rows || []).map((row) => {
-    const { isOutgoing, directionVerified } = classifyThreadsDmMessage(row);
-    if (directionVerified) verified += 1;
-    const direction = directionVerified ? (isOutgoing ? "out" : "in") : "unknown";
-    const base = `${direction}\0${row.text}`;
-    const occurrence = occurrences.get(base) || 0;
-    occurrences.set(base, occurrence + 1);
-    return {
-      messageId: buildMessageId(effectiveUrl, row, occurrence, direction),
-      text: row.text,
-      isOutgoing,
-      directionVerified,
-    };
-  });
+  const messages = (rows || [])
+    .map((row) => {
+      const { isOutgoing, directionVerified, sys } = classifyThreadsDmMessage(row);
+      if (sys) return null;
+      if (directionVerified) verified += 1;
+      const direction = directionVerified ? (isOutgoing ? "out" : "in") : "unknown";
+      const base = `${direction}\0${row.text}`;
+      const occurrence = occurrences.get(base) || 0;
+      occurrences.set(base, occurrence + 1);
+      return {
+        messageId: buildMessageId(effectiveUrl, row, occurrence, direction),
+        text: row.text,
+        isOutgoing,
+        directionVerified,
+      };
+    })
+    .filter((item) => item !== null);
   return { messages, verified };
 }
 

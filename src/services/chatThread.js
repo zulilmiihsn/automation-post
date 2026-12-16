@@ -500,18 +500,27 @@ async function sendTextToThread(page, engine, text, options = {}) {
       }
       const rawAfter = await page.evaluate(BUBBLES_JS, { buyerFirst }).catch(() => null);
       if (Array.isArray(rawAfter)) {
-        const match = rawAfter.find(
-          (row) =>
-            row &&
-            !row.sys &&
-            row.directionVerified === true &&
-            row.out === true &&
-            row.messageId &&
-            !beforeIds.has(row.messageId) &&
-            String(row.text || "")
-              .replace(/\r\n/g, "\n")
-              .trim() === expectedText,
-        );
+        const match = rawAfter.find((row) => {
+          if (
+            !row ||
+            row.sys ||
+            row.directionVerified !== true ||
+            row.out !== true ||
+            !row.messageId ||
+            beforeIds.has(row.messageId)
+          )
+            return false;
+          // FB bubble innerText wraps the body with observed chrome lines
+          // ("Anda mengirim" / "Terkirim"); the remaining body must match
+          // the sent text exactly.
+          const bodyText = String(row.text || "")
+            .replace(/\r\n/g, "\n")
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line && !/^(Anda mengirim|You sent|Terkirim|Sent)$/i.test(line))
+            .join("\n");
+          return bodyText === expectedText;
+        });
         if (match) {
           if (normalizeThreadUrl(page.url()) === target) {
             verifiedMessageId = match.messageId;

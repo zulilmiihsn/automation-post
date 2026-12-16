@@ -67,7 +67,7 @@ async function withAccountLock(accountId, fn) {
 }
 
 async function openThread(bot, thread) {
-  return openThreadByBuyer(bot.page, null, thread);
+  return openThreadByBuyer(bot.page, null, thread, 30000);
 }
 
 class ChatController {
@@ -204,7 +204,7 @@ class ChatController {
                   account.id,
                   target,
                   hash,
-                  deliveryVerified ? "submitted" : "unverified",
+                  deliveryVerified ? "confirmed" : "unverified",
                 ),
             });
           } finally {

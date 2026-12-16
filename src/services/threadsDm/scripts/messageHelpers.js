@@ -356,7 +356,20 @@ function stripProfileIntroRows(rows, grid, gridRect, carriers) {
     }
     return false;
   };
-  const isInsideProfileCardAncestor = (el, maxRowIndex) => {
+  const hasStrongProfileSignal = (container) => {
+    if (!container || typeof container.querySelectorAll !== "function") return false;
+    for (const a of container.querySelectorAll("a[href]")) {
+      if (isProfileHref(a.getAttribute("href"))) return true;
+    }
+    for (const el of container.querySelectorAll('button, [role="button"], a, span, div')) {
+      const txt = String(el.innerText || "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (/^view\s+profile$/i.test(txt)) return true;
+    }
+    return false;
+  };
+  const isInsideProfileCardAncestor = (el, maxRowIndex, signalFn = hasProfileIntroSignal) => {
     if (!el) return false;
     let cur = el.parentElement;
     while (cur && cur !== grid) {
@@ -364,7 +377,7 @@ function stripProfileIntroRows(rows, grid, gridRect, carriers) {
       if (rows.some((r, idx) => idx > maxRowIndex && r._el && cur.contains(r._el))) {
         return false;
       }
-      if (hasProfileIntroSignal(cur)) return true;
+      if (signalFn(cur)) return true;
       cur = cur.parentElement;
     }
     return false;
@@ -388,6 +401,13 @@ function stripProfileIntroRows(rows, grid, gridRect, carriers) {
     const row = rows[i];
     if (row.justify !== "unknown") continue;
     const text = String(row.text || "");
+    // Header-card rows (username/bio) inside a container that also holds a
+    // profile link or "View profile" action, before the first bubble, are
+    // conversation chrome — not messages — even without followers/meta text.
+    if (isInsideProfileCardAncestor(row._el, i, hasStrongProfileSignal)) {
+      dropIndices.add(i);
+      continue;
+    }
     const hasFollowers = INTRO_FOLLOWERS_RE.test(text);
     const hasThreadsMeta = INTRO_THREADS_META_RE.test(text);
     if (hasFollowers && hasThreadsMeta) {

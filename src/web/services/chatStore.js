@@ -40,7 +40,7 @@ module.exports = {
   },
 
   updateChatReplyAttempt(accountId, threadUrl, incomingHash, status) {
-    if (!["unverified", "submitted"].includes(status)) return false;
+    if (!["unverified", "submitted", "confirmed"].includes(status)) return false;
     return Boolean(
       db
         .prepare(

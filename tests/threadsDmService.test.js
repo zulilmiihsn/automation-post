@@ -37,16 +37,26 @@ describe("Threads DM service guards", () => {
       directionVerified: true,
     });
     expect(classifyThreadsDmMessage({ justify: "unknown" })).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
     expect(classifyThreadsDmMessage({ justify: "normal" })).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
     });
     expect(classifyThreadsDmMessage({})).toEqual({
-      isOutgoing: false,
+      isOutgoing: null,
       directionVerified: false,
+    });
+    expect(
+      classifyThreadsDmMessage({
+        justify: "unknown",
+        text: "kaltimberandai accepted your message request.",
+      }),
+    ).toEqual({
+      isOutgoing: null,
+      directionVerified: false,
+      sys: true,
     });
   });
 

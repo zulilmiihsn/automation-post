@@ -87,7 +87,7 @@ function sendFixture({ appendOutgoing = true } = {}) {
       value = "";
       if (appendOutgoing && sent) {
         bubbles.push({
-          text: sent,
+          text: `Anda mengirim\n${sent}\nTerkirim`,
           messageId: `mid.after-${bubbles.length}`,
           out: true,
           sys: false,
