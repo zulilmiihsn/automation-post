@@ -427,7 +427,7 @@ class InstagramController {
                 account.id,
                 threadUrl,
                 incomingHash,
-                deliveryVerified ? "submitted" : "unverified",
+                deliveryVerified ? "confirmed" : "unverified",
               ),
             log: logger,
           });
@@ -553,7 +553,7 @@ class InstagramController {
               account.id,
               threadUrl,
               previousHash,
-              deliveryVerified ? "submitted" : "unverified",
+              deliveryVerified ? "confirmed" : "unverified",
             ),
           log: logger,
         });

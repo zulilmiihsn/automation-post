@@ -269,13 +269,13 @@ function reserveInstagramDm(accountId, threadUrl, incomingHash) {
 }
 
 function updateInstagramDmAttempt(accountId, threadUrl, incomingHash, status) {
-  if (!["unverified", "submitted"].includes(status)) return false;
+  if (!["unverified", "submitted", "confirmed"].includes(status)) return false;
   return Boolean(
     db
       .prepare(
         `UPDATE instagram_dm_attempts SET status = ?
          WHERE account_id = ? AND thread_url = ? AND incoming_hash = ?
-           AND status = 'unverified'`,
+           AND status IN ('unverified', 'submitted')`,
       )
       .run(status, accountId, threadUrl, incomingHash).changes,
   );

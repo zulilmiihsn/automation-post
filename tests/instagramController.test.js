@@ -294,7 +294,7 @@ describe("Instagram controller", () => {
       "instagram_1",
       "https://www.instagram.com/direct/t/42/",
       expect.any(String),
-      "submitted",
+      "confirmed",
     );
     expect(data.bumpInstagramFollowup).toHaveBeenCalledWith("ig_k1");
     expect(res.json).toHaveBeenCalledWith({ success: true, handled: 1, uncertain: false });

@@ -37,6 +37,27 @@ const THREAD_MESSAGES_JS = `
       }
       return senders.size === 1 ? [...senders][0] : '';
     };
+    // Bubble alignment from the nearest horizontal flex ancestor, mapped to
+    // its visual side (row-reverse flips justify). Reel/clip share rows
+    // render no sender labels at all, so alignment is their only evidence.
+    const justifyOf = (node) => {
+      let cur = node;
+      for (let d = 0; d < 5 && cur; d += 1) {
+        const cs = getComputedStyle(cur);
+        const isFlex = cs.display === 'flex' || cs.display === 'inline-flex';
+        const isRow = cs.flexDirection === 'row' || cs.flexDirection === 'row-reverse';
+        const isJustified =
+          cs.justifyContent === 'flex-start' || cs.justifyContent === 'flex-end';
+        if (isFlex && isRow && isJustified) {
+          if (cs.flexDirection === 'row-reverse') {
+            return cs.justifyContent === 'flex-start' ? 'flex-end' : 'flex-start';
+          }
+          return cs.justifyContent;
+        }
+        cur = cur.parentElement;
+      }
+      return 'unknown';
+    };
     // Never drop non-text rows: a media-only latest message must stay as an
     // unverified row so sends block instead of replying to an older text.
     return nodes.map((node) => ({
@@ -44,6 +65,7 @@ const THREAD_MESSAGES_JS = `
         (node.innerText || '').trim().slice(0, 2000) ||
         '[Pesan nonteks: isi tidak dapat diverifikasi]',
       sender: senderOf(node),
+      justify: justifyOf(node),
     }));
   })()
 `;
@@ -63,10 +85,12 @@ function normalizeInstagramUsername(value) {
 const NON_TEXT_PLACEHOLDER = "[Pesan nonteks: isi tidak dapat diverifikasi]";
 
 /**
- * Direction comes strictly from the per-message action labels ("React to message from
- * <username>"). Without an exact sender label, or for media-only/non-text placeholder rows,
- * direction stays unverified (no geometry fallback).
- * @param {{sender?: string, text?: string}} row
+ * Direction evidence, in order: (1) exact per-message action label ("React
+ * to message from <username>"); (2) bubble alignment from the nearest
+ * horizontal flex ancestor (visual side), which covers reel/clip share rows
+ * that render no sender labels at all. Media-only/non-text placeholder rows
+ * always stay unverified.
+ * @param {{sender?: string, text?: string, justify?: string}} row
  * @param {string} username
  */
 function classifyInstagramMessage(row, username) {
@@ -79,6 +103,8 @@ function classifyInstagramMessage(row, username) {
   const expected = normalizeInstagramUsername(username);
   const sender = normalizeInstagramUsername(row?.sender);
   if (sender && expected) return { isOutgoing: sender === expected, directionVerified: true };
+  if (row?.justify === "flex-end") return { isOutgoing: true, directionVerified: true };
+  if (row?.justify === "flex-start") return { isOutgoing: false, directionVerified: true };
   return { isOutgoing: null, directionVerified: false };
 }
 
@@ -289,9 +315,19 @@ async function sendInstagramText(
       Array.isArray(beforeMessages) &&
       typeof page.evaluate === "function"
     ) {
+      // IG bubble innerText wraps long lines and drops emoji spans, so match
+      // on whitespace/emoji-normalized text (new messageId still required).
+      const normalizeBubble = (value) =>
+        String(value || "")
+          .replace(/\s+/g, "")
+          .replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, "");
+      const wanted = normalizeBubble(message);
       const beforeIds = new Set(beforeMessages.map((item) => item.messageId));
       const beforeOutgoingCount = beforeMessages.filter(
-        (item) => item.text === message && item.isOutgoing === true && item.directionVerified,
+        (item) =>
+          normalizeBubble(item.text) === wanted &&
+          item.isOutgoing === true &&
+          item.directionVerified,
       ).length;
       for (let attempt = 0; attempt < 6; attempt += 1) {
         if (normalizeInstagramThreadUrl(page.url()) !== normalized) {
@@ -306,7 +342,10 @@ async function sendInstagramText(
           waitForLabelsMs: 1500,
         }).catch(() => []);
         const afterOutgoing = afterMessages.filter(
-          (item) => item.text === message && item.isOutgoing === true && item.directionVerified,
+          (item) =>
+            normalizeBubble(item.text) === wanted &&
+            item.isOutgoing === true &&
+            item.directionVerified,
         );
         const newBubbles = afterOutgoing.filter((item) => !beforeIds.has(item.messageId));
         if (afterOutgoing.length > beforeOutgoingCount && newBubbles.length > 0) {

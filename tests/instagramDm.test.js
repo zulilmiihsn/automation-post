@@ -99,6 +99,32 @@ describe("Instagram DM guarded submit", () => {
       isOutgoing: null,
       directionVerified: false,
     });
+    // No sender label (reel/clip share rows): bubble alignment decides.
+    expect(classifyInstagramMessage({ justify: "flex-end", text: "some.clip" }, "shop")).toEqual({
+      isOutgoing: true,
+      directionVerified: true,
+    });
+    expect(classifyInstagramMessage({ justify: "flex-start", text: "some.clip" }, "shop")).toEqual({
+      isOutgoing: false,
+      directionVerified: true,
+    });
+    // Label evidence wins over alignment when both exist.
+    expect(
+      classifyInstagramMessage({ sender: "shop", justify: "flex-start", text: "halo" }, "shop"),
+    ).toEqual({
+      isOutgoing: true,
+      directionVerified: true,
+    });
+    // Placeholder rows stay unverified even with alignment.
+    expect(
+      classifyInstagramMessage(
+        { justify: "flex-end", text: "[Pesan nonteks: isi tidak dapat diverifikasi]" },
+        "shop",
+      ),
+    ).toEqual({
+      isOutgoing: null,
+      directionVerified: false,
+    });
   });
 
   test("parses a thread row from inbox preview text", () => {
