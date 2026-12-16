@@ -17,7 +17,7 @@ describe("database schema and versioned migrations", () => {
       runMigrations(db, fs, legacyFiles);
 
       const versions = db.prepare("SELECT version FROM schema_migrations ORDER BY version").all();
-      expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
       expect(
         db.prepare("SELECT name FROM sqlite_master WHERE name = ?").get("automation_events"),
       ).toBeDefined();

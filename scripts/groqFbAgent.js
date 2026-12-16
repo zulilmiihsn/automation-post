@@ -15,7 +15,10 @@ const HISTORY_FILE = path.join(__dirname, "../data/groq_agent_history.json");
 const REPLY_HISTORY_FILE = path.join(__dirname, "../data/groq_reply_history.json");
 
 const buildIdentityKey = (author, fullText) => {
-  const digest = crypto.createHash("sha256").update(String(fullText || ""), "utf8").digest("hex");
+  const digest = crypto
+    .createHash("sha256")
+    .update(String(fullText || ""), "utf8")
+    .digest("hex");
   return `${String(author || "").trim()}_${digest}`;
 };
 
@@ -342,7 +345,9 @@ async function run() {
 
   let accountsToProcess = [];
   if (ACCOUNT_ID) {
-    const account = db.prepare("SELECT * FROM accounts WHERE id = ?").get(ACCOUNT_ID);
+    const account = db
+      .prepare("SELECT * FROM accounts WHERE id = ? AND isActive = 1 AND linked = 1")
+      .get(ACCOUNT_ID);
     if (account) accountsToProcess.push(account);
   } else {
     accountsToProcess = db
@@ -353,7 +358,7 @@ async function run() {
   if (accountsToProcess.length === 0) {
     logger.error(
       ACCOUNT_ID
-        ? `Akun dengan ID "${ACCOUNT_ID}" tidak ditemukan di database.`
+        ? `Akun dengan ID "${ACCOUNT_ID}" tidak ditemukan, tidak aktif, atau belum tertaut di database.`
         : "Tidak ada akun aktif yang terhubung di database.",
     );
     db.close();

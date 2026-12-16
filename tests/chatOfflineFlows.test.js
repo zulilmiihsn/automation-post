@@ -22,16 +22,27 @@ const incoming = {
   directionVerified: true,
 };
 
-function fixture() {
+function fixture({ appendOutgoing = true } = {}) {
   let currentUrl = url,
     draft = "",
     pending = false;
+  const bubbles = [{ ...incoming }];
   const box = {
     innerText: jest.fn(async () => draft),
     click: jest.fn(),
     elementHandle: jest.fn(async () => ({})),
     press: jest.fn(async () => {
+      const sent = draft;
       draft = "";
+      if (appendOutgoing && sent) {
+        bubbles.push({
+          text: sent,
+          messageId: `mid.out-${bubbles.length}`,
+          out: true,
+          sys: false,
+          directionVerified: true,
+        });
+      }
     }),
   };
   const boxes = {
@@ -47,7 +58,10 @@ function fixture() {
     reload: jest.fn(),
     locator: jest.fn(() => boxes),
     waitForFunction: jest.fn(),
-    evaluate: jest.fn(async (fn) => (fn === Thread.BUBBLES_JS ? [incoming] : null)),
+    waitForTimeout: jest.fn(),
+    evaluate: jest.fn(async (fn) =>
+      fn === Thread.BUBBLES_JS ? bubbles.map((b) => ({ ...b })) : null,
+    ),
     keyboard: {
       insertText: jest.fn(async (text) => {
         draft = text;
@@ -85,6 +99,9 @@ function fixture() {
     getDraft: () => draft,
     setUrl: (value) => {
       currentUrl = value;
+    },
+    resetBubblesToStale: () => {
+      bubbles.splice(0, bubbles.length, { ...incoming });
     },
   };
 }
@@ -131,10 +148,13 @@ test.each([undefined, "Nama Facebook"])(
 test("automatic reply sends once, reserves before typing, then blocks a duplicate even with stale incoming history", async () => {
   const f = fixture();
   const first = await f.service.replyToInbox(options);
-  expect(first.threads).toEqual([expect.objectContaining({ status: "submitted" })]);
+  expect(first.threads).toEqual([
+    expect.objectContaining({ status: "submitted", deliveryVerified: true }),
+  ]);
   expect(Data.reserveChatReply.mock.invocationCallOrder[0]).toBeLessThan(
     f.page.keyboard.insertText.mock.invocationCallOrder[0],
   );
+  f.resetBubblesToStale();
   const second = await f.service.replyToInbox(options);
   expect(second.uncertain).toBe(true);
   expect(f.box.press).toHaveBeenCalledTimes(1);

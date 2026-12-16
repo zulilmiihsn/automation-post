@@ -17,20 +17,16 @@ async function getPooledBot(ctx, pool, account) {
   for (const [otherKey, otherBot] of Array.from(pool.entries())) {
     if (otherKey === key) continue;
     try {
-      await otherBot.close();
+      await Promise.resolve(otherBot.close?.()).catch(() => {});
     } catch (_e) {}
-    ctx.activeBots.delete(otherBot);
+    ctx?.activeBots?.delete(otherBot);
     pool.delete(otherKey);
   }
 
   let bot = pool.get(key);
   if (bot && bot.page && !bot.page.isClosed?.()) return bot;
   if (bot) {
-    try {
-      await bot.close();
-    } catch (_e) {}
-    ctx.activeBots.delete(bot);
-    pool.delete(key);
+    await evictPooledBot(ctx, pool, key);
   }
   const displayName = account.fbName || account.name;
   bot = new FacebookBot({
@@ -44,11 +40,32 @@ async function getPooledBot(ctx, pool, account) {
     await bot.init();
   } catch (err) {
     ctx.activeBots.delete(bot);
-    await bot.close().catch(() => {});
+    pool.delete(key);
+    await Promise.resolve(bot.close?.()).catch(() => {});
     throw err;
   }
   pool.set(key, bot);
   return bot;
+}
+
+/**
+ * Close and remove a single bot from the pool and active tracking.
+ *
+ * @param {import("../orchestrator") | null | undefined} ctx
+ * @param {Map<string, any>} pool
+ * @param {string | number} accountId
+ * @returns {Promise<void>}
+ */
+async function evictPooledBot(ctx, pool, accountId) {
+  const key = String(accountId);
+  const bot = pool.get(key);
+  if (bot) {
+    try {
+      await Promise.resolve(bot.close?.()).catch(() => {});
+    } catch (_e) {}
+    ctx?.activeBots?.delete(bot);
+  }
+  pool.delete(key);
 }
 
 /**
@@ -61,11 +78,11 @@ async function getPooledBot(ctx, pool, account) {
 async function closePool(ctx, pool) {
   for (const bot of pool.values()) {
     try {
-      ctx.activeBots.delete(bot);
-      await bot.close();
+      await Promise.resolve(bot.close?.()).catch(() => {});
     } catch (_e) {}
+    ctx?.activeBots?.delete(bot);
   }
   pool.clear();
 }
 
-module.exports = { getPooledBot, closePool };
+module.exports = { getPooledBot, evictPooledBot, closePool };

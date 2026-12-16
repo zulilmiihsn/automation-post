@@ -25,22 +25,19 @@ function parseArgs() {
 }
 
 async function getTargetAccount(cli) {
+  if (!cli.accountId) {
+    throw new Error("Akun wajib dipilih secara eksplisit dengan --account=<id>.");
+  }
   const allAccounts = await DataService.getAccounts();
-  const accounts = (Array.isArray(allAccounts) ? allAccounts : []).filter((a) =>
-    Boolean(a.isActive),
-  );
-  if (accounts.length === 0) {
-    throw new Error("Tidak ada akun aktif di database.");
+  const accounts = Array.isArray(allAccounts) ? allAccounts : [];
+  const match = accounts.find((a) => String(a.id) === String(cli.accountId));
+  if (!match) {
+    throw new Error(`Akun "${cli.accountId}" tidak ditemukan di database.`);
   }
-
-  if (cli.accountId) {
-    const match = accounts.find((a) => String(a.id) === String(cli.accountId));
-    if (match) return match;
+  if (!match.isActive || !match.linked) {
+    throw new Error(`Akun "${cli.accountId}" tidak aktif atau belum tertaut.`);
   }
-
-  // Cari akun_4 atau akun_5 atau akun pertama
-  const preferred = accounts.find((a) => /akun_4|akun_5/i.test(a.profile)) || accounts[0];
-  return preferred;
+  return match;
 }
 
 async function main() {

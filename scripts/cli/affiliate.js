@@ -419,8 +419,11 @@ async function handleAffiliateToday(flags) {
     if (picked.length >= limit) break;
     if (!picked.includes(entry)) picked.push(entry);
   }
-  const explicitAccount = typeof flags.account === "string" && flags.account ? flags.account : "";
-  const account = await resolveChannelAccount(channel, explicitAccount);
+  const explicitAccount = typeof flags.account === "string" ? flags.account.trim() : "";
+  const needsAccount = Boolean(
+    explicitAccount || (flags.queue && playbook === "post" && channel !== "facebook"),
+  );
+  const account = needsAccount ? await resolveChannelAccount(channel, explicitAccount) : null;
   const picks = [];
   for (const [index, entry] of picked.entries()) {
     const pick = {
@@ -521,7 +524,7 @@ async function handleAffiliateHunt(rest, flags) {
   }
   if (!queries.length)
     throw new Error("Item tidak punya kata kunci dan nama terlalu pendek untuk dicari.");
-  const explicitAccount = typeof flags.account === "string" && flags.account ? flags.account : "";
+  const explicitAccount = typeof flags.account === "string" ? flags.account.trim() : "";
   const account = await resolveChannelAccount(channel, explicitAccount);
   if (!account?.id || !(account.linked === true || account.linked === 1)) {
     throw new Error(`Belum ada akun ${channel} yang login.`);

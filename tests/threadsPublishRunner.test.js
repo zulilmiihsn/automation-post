@@ -120,11 +120,11 @@ test("each verified listing gets a reply only AFTER the parent is durably publis
     post: data.getThreadsPost(101),
     expectedUsername: "operator",
   });
-  expect(data.bindThreadsAccountSession).toHaveBeenCalledWith("threads_1", "operator");
+  expect(data.bindThreadsAccountSession).not.toHaveBeenCalled();
   expect(data.markThreadsPostFailed).not.toHaveBeenCalled();
   expect(session.browser.close).toHaveBeenCalledTimes(1);
 });
-test("an unverified parent stops the batch without any promotional reply", async () => {
+test("an unverified parent stops the batch without any promotional reply and exits non-zero", async () => {
   publishThread.mockReset().mockResolvedValue({ status: "unverified", reason: "No proof" });
   await main();
   expect(replyToThreadsListing).not.toHaveBeenCalled();
@@ -133,6 +133,7 @@ test("an unverified parent stops the batch without any promotional reply", async
     101,
     expect.objectContaining({ status: "unverified" }),
   );
+  expect(process.exitCode).toBe(1);
 });
 test("failed parents never receive a reply", async () => {
   publishThread.mockReset().mockResolvedValue({ status: "failed", reason: "Composer unavailable" });
@@ -161,15 +162,50 @@ test("reply errors leave the parent published, stop safely, and close the sessio
   expect(session.browser.close).toHaveBeenCalledTimes(1);
   expect(process.exitCode).toBe(1);
 });
-test("account identity mismatch prevents both publication and reply", async () => {
-  data.bindThreadsAccountSession.mockImplementation(() => {
-    throw new Error("Identity mismatch");
-  });
-  await expect(main()).rejects.toThrow("Identity mismatch");
+test("account identity mismatch prevents both publication and reply without silent bind", async () => {
+  getThreadsReplyAccountUsername.mockResolvedValue("akun_salah");
+  await expect(main()).rejects.toThrow(/berbeda dari akun tersimpan/i);
+  expect(data.bindThreadsAccountSession).not.toHaveBeenCalled();
   expect(data.claimThreadsAttempt).not.toHaveBeenCalled();
   expect(publishThread).not.toHaveBeenCalled();
   expect(replyToThreadsListing).not.toHaveBeenCalled();
   expect(session.browser.close).toHaveBeenCalledTimes(1);
+});
+
+test("publish requires explicit account, active+linked state, and verified stored username", async () => {
+  process.argv = ["node", "threads.js", "--listing-ids=1", "--limit=1", "--no-image"];
+  await expect(main()).rejects.toThrow(/wajib dipilih secara eksplisit/i);
+  expect(openThreadsSession).not.toHaveBeenCalled();
+
+  process.argv = [
+    "node",
+    "threads.js",
+    "--account-id=threads_1",
+    "--listing-ids=1",
+    "--limit=1",
+    "--no-image",
+  ];
+  data.getThreadsAccount.mockResolvedValueOnce({
+    id: "threads_1",
+    name: "Operator",
+    profile: "profiles/threads_accounts/threads_1",
+    linked: true,
+    is_active: false,
+    username: "operator",
+  });
+  await expect(main()).rejects.toThrow(/tidak aktif/i);
+  expect(openThreadsSession).not.toHaveBeenCalled();
+
+  data.getThreadsAccount.mockResolvedValueOnce({
+    id: "threads_1",
+    name: "Operator",
+    profile: "profiles/threads_accounts/threads_1",
+    linked: true,
+    is_active: true,
+    username: "",
+  });
+  await expect(main()).rejects.toThrow(/Username akun Threads belum terverifikasi/i);
+  expect(openThreadsSession).not.toHaveBeenCalled();
 });
 test("dry run includes the promotional copy but launches no browser or actions", async () => {
   process.argv.push("--dry-run");

@@ -77,10 +77,17 @@ function parseCliArgs(argv = process.argv.slice(2)) {
   return args;
 }
 
-function assertMatchingStoredXUsername(storedUsername, liveUsername) {
+function assertMatchingStoredXUsername(
+  storedUsername,
+  liveUsername,
+  { requireStored = false } = {},
+) {
   const actual = normalizeXUsername(liveUsername);
   if (!isValidXUsername(actual)) throw new Error("Username X tidak valid.");
   const expected = normalizeXUsername(storedUsername);
+  if (requireStored && !expected) {
+    throw new Error("Username akun X belum terverifikasi. Login ulang akun X secara manual.");
+  }
   if (expected && expected !== actual) {
     throw new Error(
       `Identitas sesi X (@${actual}) berbeda dari akun tersimpan (@${expected}). Login ulang secara manual.`,
@@ -101,15 +108,21 @@ async function main() {
     return;
   }
 
-  const accounts = DataService.listXAccounts();
-  const account = args.accountId
-    ? DataService.getXAccount(args.accountId)
-    : accounts.find((item) => item.linked);
-  if (args.accountId && !account) throw new Error(`Akun X ${args.accountId} tidak ditemukan.`);
-  if (!account) throw new Error("Belum ada akun X. Tambah akun di dashboard X.");
-  const profileDir = resolveProfileDir(account.profile);
+  const resolvedAccountId = args.accountId || String(process.env.X_ACCOUNT_ID || "").trim();
+  if (!resolvedAccountId && !args.dryRun) {
+    throw new Error("Akun X wajib dipilih secara eksplisit (--account-id=<id> atau X_ACCOUNT_ID).");
+  }
+  const account = resolvedAccountId ? DataService.getXAccount(resolvedAccountId) : null;
+  if (resolvedAccountId && !account)
+    throw new Error(`Akun X ${resolvedAccountId} tidak ditemukan.`);
+  const profileDir = account ? resolveProfileDir(account.profile) : "";
 
   if (args.login) {
+    if (!account) {
+      throw new Error(
+        "Akun X wajib dipilih secara eksplisit (--account-id=<id> atau X_ACCOUNT_ID).",
+      );
+    }
     try {
       const result = await loginX({ profileDir, accountId: account.id, log: logger });
       const verifiedUsername = assertMatchingStoredXUsername(account.username, result.username);
@@ -125,8 +138,13 @@ async function main() {
     return;
   }
 
-  if (!args.dryRun && !account.linked)
-    throw new Error(`Akun ${account.name} belum login. Login dulu.`);
+  if (!args.dryRun) {
+    if (!account || !account.linked || !account.is_active)
+      throw new Error(`Akun ${account?.name || resolvedAccountId} tidak aktif atau belum login.`);
+    if (!isValidXUsername(normalizeXUsername(account.username))) {
+      throw new Error("Username akun X belum terverifikasi. Login ulang akun X secara manual.");
+    }
+  }
 
   const listings = await DataService.getListings();
   const selected = selectListingsForX(listings, {
@@ -150,6 +168,7 @@ async function main() {
     if (
       !schedule ||
       schedule.status !== "running" ||
+      !account ||
       schedule.account_id !== account.id ||
       prepared.length !== 1 ||
       schedule.listing_id !== Number(prepared[0].listing.id) ||
@@ -185,8 +204,8 @@ async function main() {
     const username = assertMatchingStoredXUsername(
       account.username,
       await getXUsername(session.page, logger),
+      { requireStored: true },
     );
-    DataService.markXAccountLogin(account.id, { username });
 
     for (const item of prepared) {
       const attemptId = DataService.claimXAttempt(

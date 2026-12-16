@@ -126,11 +126,17 @@ class BotOrchestrator {
         await this._runViralMode(activeListings, linkedAccounts);
       } else {
         for (const account of linkedAccounts) {
+          if (this.stopped) break;
           await this._processAccount(account, activeListings);
         }
       }
 
-      this.logger.success("Semua antrean otomasi selesai.");
+      if (this.stopped) {
+        runStatus = "stopped";
+        this.logger.warn(`Otomasi ${this.runMode} dihentikan sebelum selesai.`);
+      } else {
+        this.logger.success("Semua antrean otomasi selesai.");
+      }
     } catch (err) {
       runStatus = "failed";
       runError = err.message || String(err);

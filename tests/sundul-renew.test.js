@@ -12,6 +12,7 @@ jest.mock("../src/utils/logger", () =>
 );
 
 jest.mock("../src/web/services/dataService", () => ({
+  getAccounts: jest.fn(async () => []),
   getRecentMarketplaceRenewals: jest.fn(() => []),
   getListings: jest.fn(async () => []),
   getPendingMarketplaceRenewals: jest.fn(() => []),
@@ -21,8 +22,11 @@ jest.mock("../src/web/services/dataService", () => ({
 
 jest.mock("../src/core/browserManager", () => jest.fn());
 
+const DataService = require("../src/web/services/dataService");
+const BrowserManager = require("../src/core/browserManager");
 const {
   discoverListings,
+  processSundul,
   renewListing,
   selectTargets,
   summarizeSundul,
@@ -363,4 +367,79 @@ describe("selectTargets dedupe", () => {
       expect(select(listing, [{ title: "Yamaha Nmax 2024", price: "18500000" }])).toHaveLength(0);
     },
   );
+});
+
+describe("processSundul batch halt on unverified pending attempt", () => {
+  test("halts remaining targets and remaining accounts when a clicked renewal remains unverified", async () => {
+    jest.clearAllMocks();
+    DataService.getAccounts.mockResolvedValue([
+      { id: "acc_1", name: "Acc 1", linked: true, isActive: true, profile: "profiles/acc_1" },
+      { id: "acc_2", name: "Acc 2", linked: true, isActive: true, profile: "profiles/acc_2" },
+    ]);
+    DataService.getListings.mockResolvedValue([
+      { id: 1, title: "Honda Beat 2024", price: "18500000", isActive: true, postMarketplace: true },
+      {
+        id: 2,
+        title: "Yamaha Nmax 2024",
+        price: "28000000",
+        isActive: true,
+        postMarketplace: true,
+      },
+    ]);
+    DataService.getRecentMarketplaceRenewals.mockReturnValue([]);
+    DataService.getPendingMarketplaceRenewals.mockReturnValue([]);
+
+    const discoveredCards = [
+      {
+        title: "Honda Beat 2024",
+        listingId: "111",
+        priceText: "Rp18.500.000",
+        active: true,
+        warning: null,
+        ageText: "Ditawarkan 10 hari lalu",
+      },
+      {
+        title: "Yamaha Nmax 2024",
+        listingId: "222",
+        priceText: "Rp28.000.000",
+        active: true,
+        warning: null,
+        ageText: "Ditawarkan 10 hari lalu",
+      },
+    ];
+    const { page } = createMenuPage({ successSignal: false, postReloadRenewEnabled: true });
+    const origWaitForFunction = page.waitForFunction;
+    let firstReadyWait = true;
+    page.waitForFunction = jest.fn(async (fn, arg, opts) => {
+      if (firstReadyWait && Array.isArray(arg)) {
+        firstReadyWait = false;
+        return { dispose: async () => {} };
+      }
+      return origWaitForFunction(fn, arg, opts);
+    });
+    page.evaluate.mockImplementation(async (_fn, arg) => {
+      if (Array.isArray(arg)) return null; // detectRestriction
+      if (typeof arg === "string") return discoveredCards; // discoverListings
+      return true;
+    });
+    const close = jest.fn(async () => {});
+    BrowserManager.mockImplementation(() => ({
+      init: jest.fn(async () => page),
+      close,
+    }));
+
+    const result = await processSundul(["--auto", "--max=5"]);
+
+    expect(result).toMatchObject({
+      status: "unverified",
+      success: false,
+      attemptedCount: 1,
+      unverifiedCount: 1,
+      successCount: 0,
+    });
+    expect(DataService.startMarketplaceRenewal).toHaveBeenCalledTimes(1);
+    expect(DataService.completeMarketplaceRenewal).not.toHaveBeenCalled();
+    expect(BrowserManager).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 });

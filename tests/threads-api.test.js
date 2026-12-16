@@ -1,16 +1,16 @@
 jest.mock("../src/web/services/queueService", () => {
   const startThreads = jest.fn();
-  const startThreadsLogin = jest.fn();
   return {
     _startThreads: startThreads,
-    _startThreadsLogin: startThreadsLogin,
-    getQueue: jest.fn(() => ({ startThreads, startThreadsLogin })),
+    getQueue: jest.fn(() => ({ startThreads })),
     getRunningModes: jest.fn(() => []),
     isAnyRunning: jest.fn(() => false),
   };
 });
 
 jest.mock("../src/web/services/dataService", () => ({
+  getAccounts: jest.fn(),
+  getAppConfig: jest.fn(),
   getThreadsAccounts: jest.fn(),
   updateThreadsAccount: jest.fn(),
 }));
@@ -21,7 +21,6 @@ const ApiController = require("../src/web/controllers/AutomationController");
 const QueueService = require("../src/web/services/queueService");
 const DataService = require("../src/web/services/dataService");
 const startThreads = QueueService._startThreads;
-const startThreadsLogin = QueueService._startThreadsLogin;
 
 function createResponse() {
   return {
@@ -43,7 +42,6 @@ describe("Threads API", () => {
     jest.clearAllMocks();
     QueueService.isAnyRunning.mockReturnValue(false);
     startThreads.mockReturnValue(true);
-    startThreadsLogin.mockReturnValue(true);
     DataService.getThreadsAccounts.mockResolvedValue([
       {
         id: "threads_1",
@@ -85,14 +83,10 @@ describe("Threads API", () => {
     });
   });
 
-  test("rejects missing, invalid, inactive, or unlinked accountId on runThreads and loginThreads", async () => {
+  test("rejects missing, invalid, inactive, or unlinked accountId on runThreads", async () => {
     const missingRun = createResponse();
     await ApiController.runThreads({ body: {} }, missingRun);
     expect(missingRun.statusCode).toBe(400);
-
-    const missingLogin = createResponse();
-    await ApiController.loginThreads({ body: {} }, missingLogin);
-    expect(missingLogin.statusCode).toBe(400);
 
     DataService.getThreadsAccounts.mockResolvedValueOnce([
       { id: "threads_1", name: "Inactive", profile: "p1", linked: true, is_active: false },
@@ -101,7 +95,6 @@ describe("Threads API", () => {
     await ApiController.runThreads({ body: { accountId: "threads_1" } }, inactiveRun);
     expect(inactiveRun.statusCode).toBe(400);
     expect(startThreads).not.toHaveBeenCalled();
-    expect(startThreadsLogin).not.toHaveBeenCalled();
   });
 
   test("rejects invalid topics before starting the queue", async () => {
@@ -121,17 +114,19 @@ describe("Threads API", () => {
     expect(startThreads).not.toHaveBeenCalled();
   });
 
-  test("opens the manual Threads login flow with explicit accountId", async () => {
-    const res = createResponse();
+  test("removes duplicate loginThreads endpoint from AutomationController and gates runScraper on active+linked account", async () => {
+    expect(ApiController.loginThreads).toBeUndefined();
 
-    await ApiController.loginThreads({ body: { accountId: "threads_1" } }, res);
-
-    expect(res.statusCode).toBe(200);
-    expect(startThreadsLogin).toHaveBeenCalledWith({
-      accountId: "threads_1",
-      profileDir: "profiles/threads_accounts/threads_1",
-      accountName: "Threads Utama",
-    });
+    DataService.getAppConfig.mockReturnValueOnce({ scraper_account_id: "fb1" });
+    DataService.getAccounts.mockResolvedValueOnce([
+      { id: "fb1", name: "Inactive FB", profile: "p1", linked: true, isActive: false },
+    ]);
+    const inactiveRes = createResponse();
+    await ApiController.runScraper(
+      { body: { accountId: "fb1", targetUrl: "https://www.facebook.com/marketplace/item/123" } },
+      inactiveRes,
+    );
+    expect(inactiveRes.statusCode).toBe(400);
   });
 
   test.each([undefined, "", false, null, 0, "invalid"])(

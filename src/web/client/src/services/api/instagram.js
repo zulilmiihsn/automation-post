@@ -64,9 +64,17 @@ export const instagramApi = {
 
   getInstagramMessages: (key) => instagramRequest(`/threads/${encodeURIComponent(key)}/messages`),
 
-  syncInstagramThreads: () => instagramRequest("/threads/sync", { method: "POST" }),
+  syncInstagramThreads: (accountId = "") =>
+    instagramRequest("/threads/sync", {
+      method: "POST",
+      body: accountId ? { accountId } : {},
+    }),
 
   sendInstagramMessage: (data) => instagramRequest("/send", { method: "POST", body: data }),
 
-  runInstagramFollowup: () => instagramRequest("/followup", { method: "POST" }),
+  runInstagramFollowup: (accountId = "") =>
+    instagramRequest("/followup", {
+      method: "POST",
+      body: accountId ? { accountId } : {},
+    }),
 };

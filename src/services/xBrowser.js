@@ -1,10 +1,5 @@
 const { publishXPost, replyToXPost, searchXBuyerPosts } = require("./x/actions");
-const {
-  SELECTORS,
-  X_EXTRACT_TOAST_POST_URL_JS,
-  X_PAGE_STATE_JS,
-  X_SEARCH_TWEETS_JS,
-} = require("./x/domScripts");
+const { SELECTORS, X_PAGE_STATE_JS, X_SEARCH_TWEETS_JS } = require("./x/domScripts");
 const {
   assertXPageReady,
   getXUsername,
@@ -38,7 +33,6 @@ module.exports = {
   RESERVED_X_PATHS,
   SELECTORS,
   X_COMPOSE_URL,
-  X_EXTRACT_TOAST_POST_URL_JS,
   X_HOME_URL,
   X_LOGIN_URL,
   X_PAGE_STATE_JS,

@@ -210,7 +210,11 @@ async function scrollXDmToBottom(page) {
       moved: false,
       scrollRange: 0,
     };
-  } catch (_error) {
+  } catch (error) {
+    const message = String(error?.message || error || "");
+    if (message.includes("X_DM_VIEWPORT_AMBIGUOUS")) {
+      throw createCodedError("X_DM_VIEWPORT_AMBIGUOUS");
+    }
     return {
       ok: false,
       scrollable: true,
@@ -220,6 +224,19 @@ async function scrollXDmToBottom(page) {
       scrollRange: 0,
     };
   }
+}
+
+async function hasVisibleXDmComposer(page) {
+  if (typeof page?.locator !== "function") return false;
+  const composer = page.locator(DM_COMPOSER_SELECTOR);
+  if (!composer || typeof composer.count !== "function") return false;
+  const count = await composer.count();
+  if (count !== 1) return false;
+  const first = typeof composer.first === "function" ? composer.first() : null;
+  if (first && typeof first.isVisible === "function") {
+    return Boolean(await first.isVisible().catch(() => false));
+  }
+  return true;
 }
 
 /**
@@ -266,11 +283,31 @@ async function readXDmMessages(
       await page.waitForTimeout(round < 4 ? 400 : 1000);
     }
     rows = (await page.evaluate(X_DM_MESSAGES_JS)) || [];
-    if (!rows.length) continue;
-
     const postMountScroll = await scrollXDmToBottom(page);
     scrollState = postMountScroll;
     if (!postMountScroll.ok) continue;
+    if (!rows.length) {
+      if (round < 2) continue;
+      if (postMountScroll.scrollable || !postMountScroll.atBottom) continue;
+      if (requireBottom && !(await hasVisibleXDmComposer(page))) continue;
+      if (typeof page.waitForTimeout === "function") await page.waitForTimeout(250);
+      const confirmedRows = (await page.evaluate(X_DM_MESSAGES_JS)) || [];
+      const confirmScroll = await scrollXDmToBottom(page);
+      scrollState = confirmScroll;
+      if (
+        confirmScroll.ok &&
+        !confirmScroll.scrollable &&
+        confirmScroll.atBottom &&
+        confirmedRows.length === 0 &&
+        (!requireBottom || (await hasVisibleXDmComposer(page)))
+      ) {
+        rows = [];
+        settled = true;
+        break;
+      }
+      rows = confirmedRows;
+      continue;
+    }
     if (!postMountScroll.scrollable && !requireBottom) {
       settled = true;
       break;
@@ -328,7 +365,7 @@ async function composerText(composer) {
  * reserve-before-type discipline, single submit (no retry), and post-send bubble verification.
  * @param {any} page
  * @param {string} text
- * @param {{threadUrl?: string | null, username?: string, beforeSubmit?: any, onSubmitted?: any, allowAccept?: boolean, log?: any}} [options]
+ * @param {{threadUrl?: string | null, username?: string, beforeSubmit?: any, onSubmitted?: any, allowAccept?: boolean, preflightMessages?: any[] | null, log?: any}} [options]
  */
 async function sendXDmText(
   page,
@@ -339,6 +376,7 @@ async function sendXDmText(
     beforeSubmit,
     onSubmitted,
     allowAccept = false,
+    preflightMessages: suppliedPreflightMessages = null,
     log = null,
   } = {},
 ) {
@@ -370,12 +408,14 @@ async function sendXDmText(
   if ((await composerText(preflightComposer)).trim()) {
     throw createCodedError("X_DM_COMPOSER_NOT_EMPTY");
   }
-  const preflightMessages = await readXDmMessages(page, {
-    threadUrl: normalizedThread,
-    username: expected,
-    requireBottom: true,
-    log,
-  });
+  const preflightMessages = Array.isArray(suppliedPreflightMessages)
+    ? suppliedPreflightMessages
+    : await readXDmMessages(page, {
+        threadUrl: normalizedThread,
+        username: expected,
+        requireBottom: true,
+        log,
+      });
   if (preflightMessages.some((item) => !item.directionVerified)) {
     throw createCodedError(
       "X_DM_DIRECTION_UNVERIFIED",

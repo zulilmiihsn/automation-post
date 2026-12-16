@@ -1,6 +1,5 @@
 const {
   SELECTORS,
-  X_EXTRACT_TOAST_POST_URL_JS,
   X_PAGE_STATE_JS,
   X_SEARCH_TWEETS_JS,
   getXUsername,
@@ -137,11 +136,6 @@ function makeAuthenticatedPage({
       const code = String(script);
       if (code.includes("/*X_PAGE_STATE*/")) {
         return { challengeRequired: challengeDom, loginRequired: false };
-      }
-      if (code.includes("/*X_EXTRACT_TOAST_POST_URL*/")) {
-        return state.toastVisible
-          ? { hasToast: true, href: toastHref, text: "Your post was sent." }
-          : { hasToast: false, href: null, text: "" };
       }
       if (code.includes("/*X_SEARCH_TWEETS*/")) {
         return state.tweetRows;
@@ -475,17 +469,6 @@ describe("X browser helpers", () => {
             }),
           ],
         }),
-        makeNode({
-          tag: "div",
-          attrs: { "data-testid": "toast" },
-          children: [
-            makeNode({
-              tag: "a",
-              attrs: { href: "/toko/status/123123123" },
-              text: "View",
-            }),
-          ],
-        }),
       ],
     });
 
@@ -497,9 +480,6 @@ describe("X browser helpers", () => {
         text: "WTB Honda Scoopy bekas area Berau",
       },
     ]);
-
-    const toast = evalInDom(root, X_EXTRACT_TOAST_POST_URL_JS);
-    expect(toast).toMatchObject({ hasToast: true, href: "/toko/status/123123123" });
 
     const challengeRoot = makeNode({
       children: [
@@ -520,9 +500,7 @@ describe("X browser helpers", () => {
     const page = makeAuthenticatedPage({
       url: targetUrl,
       toastHref: "https://x.com/tokomotor/status/555666999",
-      tweetRows: [
-        { href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" },
-      ],
+      tweetRows: [{ href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" }],
       replyRowsAfterClick: [
         { href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" },
         { href: "/tokomotor/status/555666999", author: "tokomotor", text: replyText },
@@ -586,9 +564,7 @@ describe("X browser helpers", () => {
     const toastOnlyPage = makeAuthenticatedPage({
       url: targetUrl,
       toastHref: "https://x.com/tokomotor/status/555666999",
-      tweetRows: [
-        { href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" },
-      ],
+      tweetRows: [{ href: "/buyer1/status/555666777", author: "buyer1", text: "Cari motor bekas" }],
     });
     const flags = [];
     const res = await replyToXPost(toastOnlyPage, {

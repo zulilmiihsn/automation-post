@@ -182,7 +182,9 @@ class RateLimiter {
       }
       DataService.setAppConfig("rate_backoff_v1", JSON.stringify(obj));
       DataService.setAppConfig("rate_global_pause_until", String(this._globalPauseUntil || 0));
-    } catch (_e) {}
+    } catch (err) {
+      this.logger.warn(`Gagal menyimpan status rate limit: ${err?.message || err}`);
+    }
   }
 
   _restore() {
@@ -203,7 +205,9 @@ class RateLimiter {
         }
       }
       this._globalPauseUntil = Number(cfg.rate_global_pause_until || 0);
-    } catch (_e) {}
+    } catch (err) {
+      this.logger.warn(`Gagal memulihkan status rate limit: ${err?.message || err}`);
+    }
   }
 
   /**

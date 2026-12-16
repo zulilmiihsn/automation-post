@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../services/api";
 import { useConfirm } from "./ConfirmContext";
@@ -44,6 +44,7 @@ export default function ThreadsModal({
   onClose = null,
   busy = false,
   inline = false,
+  automation = null,
 }) {
   const confirm = useConfirm();
   const active = listings.filter((listing) => listing.isActive !== false);
@@ -60,6 +61,9 @@ export default function ThreadsModal({
   const [historyError, setHistoryError] = useState("");
   const [starting, setStarting] = useState(false);
   const [runPending, setRunPending] = useState(false);
+  const prevAutomationStatusRef = useRef(automation?.status);
+  const effectiveBusy =
+    busy || (automation ? !automation.ready || Boolean(automation.status?.isAnyRunning) : false);
   const [resolveId, setResolveId] = useState(null);
   const [repliesPostId, setRepliesPostId] = useState(null);
   const [postUrl, setPostUrl] = useState("");
@@ -148,20 +152,27 @@ export default function ThreadsModal({
     Promise.resolve().then(refreshSchedules);
     const timer = setInterval(async () => {
       await Promise.all([refreshHistory(), refreshSchedules()]);
-      if (runPending) {
-        try {
-          const response = await fetch("/api/automation-status");
-          if (response.ok && !(await response.json()).isRunningThreads) setRunPending(false);
-        } catch {
-          /* Keep the action disabled until status can be checked. */
-        }
-      }
     }, 3000);
     return () => clearInterval(timer);
-  }, [refreshHistory, refreshSchedules, runPending]);
+  }, [refreshHistory, refreshSchedules]);
+
+  useEffect(() => {
+    const prevStatus = prevAutomationStatusRef.current;
+    prevAutomationStatusRef.current = automation?.status;
+    if (!runPending) return undefined;
+    if (
+      automation?.ready &&
+      automation.status !== prevStatus &&
+      !automation.status?.isRunningThreads
+    ) {
+      Promise.resolve().then(() => setRunPending(false));
+    }
+    return undefined;
+  }, [runPending, automation?.ready, automation?.status]);
 
   const submit = async () => {
-    if (!preview || !preview.imageUrl || !accountId || starting || runPending || busy) return;
+    if (!preview || !preview.imageUrl || !accountId || starting || runPending || effectiveBusy)
+      return;
     if (
       !(await confirm(
         `Publikasikan "${preview.title}" ke akun yang dipilih${topic.trim() ? ` dengan topik ${topic.trim()}` : " tanpa topik"}, beserta balasan promosi otomatis?`,
@@ -179,6 +190,7 @@ export default function ThreadsModal({
         topic: topic.trim(),
       });
       setRunPending(true);
+      automation?.refresh?.();
       setNotice(result.message || "Posting dimulai. Hasil akan muncul di riwayat.");
       window.dispatchEvent(new Event("autopost:open-console"));
       await refreshHistory();
@@ -360,7 +372,8 @@ export default function ThreadsModal({
                 title={
                   listings.find((item) => Number(item.id) === Number(row.listing_id))?.title || ""
                 }
-                busy={busy || runPending}
+                busy={effectiveBusy || runPending}
+                automation={automation}
               />
             )}
             {row.status === "unverified" && (
@@ -392,14 +405,14 @@ export default function ThreadsModal({
                     <div className={styles.resolveActions}>
                       <button
                         type="button"
-                        disabled={resolving || busy || runPending}
+                        disabled={resolving || effectiveBusy || runPending}
                         onClick={() => resolve(row, "published")}
                       >
                         Sudah Tayang
                       </button>
                       <button
                         type="button"
-                        disabled={resolving || busy || runPending}
+                        disabled={resolving || effectiveBusy || runPending}
                         onClick={() => resolve(row, "failed")}
                       >
                         Tidak Tayang
@@ -533,11 +546,15 @@ export default function ThreadsModal({
                   previewLoading ||
                   starting ||
                   runPending ||
-                  busy
+                  effectiveBusy
                 }
                 onClick={submit}
               >
-                {starting ? "Memulai…" : runPending || busy ? "Lagi diproses…" : "Posting Sekarang"}
+                {starting
+                  ? "Memulai…"
+                  : runPending || effectiveBusy
+                    ? "Lagi diproses…"
+                    : "Posting Sekarang"}
               </button>
               {previewSection}
               <div className={styles.inlineScheduleRow}>
@@ -665,11 +682,15 @@ export default function ThreadsModal({
               previewLoading ||
               starting ||
               runPending ||
-              busy
+              effectiveBusy
             }
             onClick={submit}
           >
-            {starting ? "Memulai…" : runPending || busy ? "Lagi diproses…" : "Posting ke Threads"}
+            {starting
+              ? "Memulai…"
+              : runPending || effectiveBusy
+                ? "Lagi diproses…"
+                : "Posting ke Threads"}
           </button>
           <label>
             Jadwalkan posting (WITA)

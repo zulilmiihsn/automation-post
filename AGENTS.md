@@ -41,8 +41,8 @@ node scripts/agent-cli.js affiliate queue
 
 # 4b. Affiliate Agentic (agent yang cari tahu & memilih sendiri; user cukup beri link)
 node scripts/agent-cli.js affiliate research "https://s.shopee.co.id/..." --create   # link -> nama produk, program, kata kunci, poin jual otomatis
-node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --queue          # rekomendasi link terbaik hari ini + draft AI (+ antrean bila --queue)
-node scripts/agent-cli.js affiliate hunt <itemId> --channel=threads --playbook=comment # cari postingan target, skor niat beli, buatkan komentar/quote
+node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --queue --account=<id> # rekomendasi link terbaik hari ini + draft AI (+ antrean bila --queue)
+node scripts/agent-cli.js affiliate hunt <itemId> --channel=threads --account=<id> --playbook=comment # cari postingan target, skor niat beli, buatkan komentar/quote
 # Urutan kerja agent: research -> today -> hunt -> review draft dari output JSON -> queue untuk approval user. Jangan publish/komentar massal tanpa persetujuan eksplisit.
 
 # 5. Riset / Cari Pembeli & Inbox DM (4 Kanal)

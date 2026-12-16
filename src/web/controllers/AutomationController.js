@@ -105,6 +105,11 @@ class AutomationController {
         error: `Akun scraper '${scraperAccountId}' tidak ditemukan. Pilih ulang Akun Scraper di Bot Settings.`,
       });
     }
+    if (!account.linked || !account.isActive) {
+      return res.status(400).json({
+        error: `Akun scraper '${scraperAccountId}' tidak aktif atau belum tertaut.`,
+      });
+    }
 
     const profileDir = path.join(__dirname, "../../../", account.profile);
     const queue = QueueService.getQueue("scraper");
@@ -240,50 +245,11 @@ class AutomationController {
     });
   }
 
-  static async loginThreads(req, res) {
-    if (QueueService.isAnyRunning()) {
-      return res.status(400).json({ error: queueBusyMessage("threads") });
-    }
-    const accountId = typeof req.body?.accountId === "string" ? req.body.accountId.trim() : "";
-    if (!accountId) {
-      return res.status(400).json({ error: "accountId Threads wajib diisi." });
-    }
-    let accounts;
-    try {
-      accounts = await DataService.getThreadsAccounts();
-    } catch (error) {
-      return res.status(500).json({ error: `Gagal memuat akun Threads: ${error.message}` });
-    }
-    const account = accounts.find((item) => item.id === accountId);
-    if (!account) {
-      return res
-        .status(400)
-        .json({ error: `Akun Threads '${accountId}' tidak ditemukan.` });
-    }
-    await DataService.updateThreadsAccount(account.id, (item) => {
-      item.linked = false;
-      item.username = null;
-      item.last_error = null;
-    });
-    const queue = QueueService.getQueue("threads");
-    const started = queue.startThreadsLogin({
-      accountId: account.id,
-      profileDir: account.profile,
-      accountName: account.name,
-    });
-    if (!started) return res.status(400).json({ error: queueBusyMessage("threads") });
-    return res.json({
-      success: true,
-      message: `Browser login ${account.name} dibuka. Login manual, lalu tunggu sampai halaman Threads terbuka.`,
-    });
-  }
-
   static async runInstagram(req, res) {
     if (QueueService.isAnyRunning())
       return res.status(400).json({ error: queueBusyMessage("instagram") });
     const accountId = typeof req.body?.accountId === "string" ? req.body.accountId.trim() : "";
-    if (!accountId)
-      return res.status(400).json({ error: "accountId Instagram wajib diisi." });
+    if (!accountId) return res.status(400).json({ error: "accountId Instagram wajib diisi." });
     const accounts = DataService.listInstagramAccounts();
     const account = accounts.find((item) => item.id === accountId);
     if (!account)
@@ -320,8 +286,7 @@ class AutomationController {
     if (QueueService.isAnyRunning())
       return res.status(400).json({ error: queueBusyMessage("instagram") });
     const accountId = typeof req.body?.accountId === "string" ? req.body.accountId.trim() : "";
-    if (!accountId)
-      return res.status(400).json({ error: "accountId Instagram wajib diisi." });
+    if (!accountId) return res.status(400).json({ error: "accountId Instagram wajib diisi." });
     const account = DataService.getInstagramAccount(accountId);
     if (!account)
       return res.status(400).json({ error: `Akun Instagram '${accountId}' tidak ditemukan.` });
@@ -354,7 +319,9 @@ class AutomationController {
         error: `Akun X '${accountId}' tidak ditemukan.`,
       });
     if (!account.linked || !account.is_active)
-      return res.status(400).json({ error: `Akun X ${account.name} tidak aktif atau belum login.` });
+      return res
+        .status(400)
+        .json({ error: `Akun X ${account.name} tidak aktif atau belum login.` });
     const rawLimit = Number(req.body?.limit);
     const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 10) : 1;
     const listingIds = (Array.isArray(req.body?.listingIds) ? req.body.listingIds : [])

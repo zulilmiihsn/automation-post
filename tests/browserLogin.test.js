@@ -111,4 +111,59 @@ describe("Facebook login verification", () => {
       global.document = originalDocument;
     }
   });
+
+  test("AccountController.loginAccount refuses to link when profileInfo is null or generic fallback name", async () => {
+    for (const badProfile of [null, { name: "" }, { name: "User" }, { name: "Facebook" }]) {
+      let AccountController;
+      let updateCalls;
+      const close = jest.fn().mockResolvedValue(undefined);
+      jest.isolateModules(() => {
+        updateCalls = [];
+        jest.doMock("../src/web/services/dataService", () => ({
+          getAccounts: jest
+            .fn()
+            .mockResolvedValue([
+              { id: "acc1", name: "Acc 1", profile: "profiles/acc1", linked: false },
+            ]),
+          updateAccount: jest.fn(async (id, updater) => {
+            const acc = { id, linked: true };
+            updater(acc);
+            updateCalls.push(acc);
+          }),
+        }));
+        jest.doMock("../src/web/services/queueService", () => ({
+          isAnyRunning: jest.fn(() => false),
+          setExternalBusy: jest.fn(),
+        }));
+        jest.doMock("../src/core/browserManager", () =>
+          jest.fn().mockImplementation(() => ({
+            page: { goto: jest.fn().mockResolvedValue(undefined) },
+            init: jest.fn().mockResolvedValue(undefined),
+            waitForLogin: jest.fn().mockResolvedValue({ success: true }),
+            getProfileInfo: jest.fn().mockResolvedValue(badProfile),
+            close,
+          })),
+        );
+        AccountController = require("../src/web/controllers/AccountController");
+      });
+
+      const res = {
+        headersSent: false,
+        statusCode: 200,
+        body: null,
+        status(code) {
+          this.statusCode = code;
+          return this;
+        },
+        json(payload) {
+          this.body = payload;
+          return this;
+        },
+      };
+      await AccountController.loginAccount({ params: { id: "acc1" } }, res);
+      expect(res.statusCode).toBe(409);
+      expect(updateCalls).toEqual([{ id: "acc1", linked: false }]);
+      expect(close).toHaveBeenCalledTimes(1);
+    }
+  }, 15000);
 });

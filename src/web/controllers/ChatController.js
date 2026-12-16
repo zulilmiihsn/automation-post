@@ -106,10 +106,12 @@ class ChatController {
     try {
       const accounts = await DataService.getAccounts();
       const targets = accountId
-        ? accounts.filter((a) => String(a.id) === String(accountId))
+        ? accounts.filter((a) => String(a.id) === String(accountId) && a.linked && a.isActive)
         : accounts.filter((a) => a.linked && a.isActive);
       if (targets.length === 0)
-        return res.status(400).json({ error: "Akun tidak ditemukan / tak aktif." });
+        return res
+          .status(400)
+          .json({ error: "Akun tidak ditemukan, belum tertaut, atau tak aktif." });
       let total = 0;
       const skipped = [];
       for (const account of targets) {
@@ -161,12 +163,15 @@ class ChatController {
       const accounts = await DataService.getAccounts();
       const account = accounts.find((a) => String(a.id) === String(accountId));
       if (!account) return res.status(400).json({ error: "Akun tak ditemukan." });
+      if (!account.linked || !account.isActive)
+        return res.status(400).json({ error: "Akun belum tertaut atau tidak aktif." });
       const thread = DataService.listThreads({ accountId: account.id, limit: 200 }).find(
         (t) => t.key === threadKey,
       );
       if (!thread) return res.status(400).json({ error: "Thread tak ditemukan." });
+      let outcome;
       try {
-        await withAccountLock(account.id, async () => {
+        outcome = await withAccountLock(account.id, async () => {
           const bot = new FacebookBot({
             accountName: account.fbName || account.name,
             userDataDir: accountProfileDir(account),
@@ -178,20 +183,29 @@ class ChatController {
             const target = normalizeThreadUrl(thread.href);
             if (!target) throw new Error("URL thread tidak tersedia atau tidak valid.");
             const hash = createHash("sha256").update(`manual\0${clean}`).digest("hex");
-            await sendTextToThread(bot.page, null, clean, {
+            return await sendTextToThread(bot.page, null, clean, {
               threadUrl: target,
+              buyerFirst: thread.buyer || "",
               beforeSubmit: async () => {
                 const current = await readChatBubbles(
                   bot.page,
                   { buyerFirst: thread.buyer || "" },
                   target,
                 );
-                if (!current.length || current.some((b) => !b.sys && !b.directionVerified))
+                if (
+                  !current.length ||
+                  current.some((b) => !b.sys && (!b.directionVerified || b.duplicateText))
+                )
                   return false;
                 return DataService.reserveChatReply(account.id, target, hash);
               },
-              onSubmitted: () =>
-                DataService.updateChatReplyAttempt(account.id, target, hash, "submitted"),
+              onSubmitted: (deliveryVerified) =>
+                DataService.updateChatReplyAttempt(
+                  account.id,
+                  target,
+                  hash,
+                  deliveryVerified ? "submitted" : "unverified",
+                ),
             });
           } finally {
             await bot.close().catch(() => {});
@@ -211,10 +225,15 @@ class ChatController {
         }
         throw e;
       }
+      const deliveryVerified = Boolean(outcome?.deliveryVerified);
       res.json({
         success: true,
-        status: "submitted",
-        message: "Submit diamati; pengiriman belum terverifikasi.",
+        status: outcome?.status || (deliveryVerified ? "submitted" : "unverified"),
+        deliveryVerified,
+        messageId: outcome?.messageId || null,
+        message: deliveryVerified
+          ? "Terkirim dan terverifikasi di layar."
+          : "Submit diamati; pengiriman belum terverifikasi.",
       });
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -279,12 +298,17 @@ class ChatController {
     try {
       const accounts = await DataService.getAccounts();
       const targets = accountId
-        ? accounts.filter((a) => String(a.id) === String(accountId))
+        ? accounts.filter((a) => String(a.id) === String(accountId) && a.linked && a.isActive)
         : accounts.filter((a) => a.linked && a.isActive);
       if (targets.length === 0)
-        return res.status(400).json({ error: "Akun tidak ditemukan / tak aktif." });
+        return res
+          .status(400)
+          .json({ error: "Akun tidak ditemukan, belum tertaut, atau tak aktif." });
       const all = [];
       const skippedFu = [];
+      const isResultUnverified = (result) =>
+        result.status === "unverified" ||
+        (result.status === "submitted" && result.deliveryVerified !== true);
       for (const account of targets) {
         const cands = DataService.getFollowupCandidates(account.id, 2, 3);
         if (cands.length === 0) continue;
@@ -298,7 +322,7 @@ class ChatController {
               await bot.init();
               const results = await bot.followUpThreads(account, cands, { pin: account.e2ee_pin });
               for (const r of results) {
-                if (r.status === "submitted" && r.key) {
+                if (r.status === "submitted" && r.deliveryVerified === true && r.key) {
                   try {
                     DataService.bumpFollowup(r.key);
                   } catch (bumpErr) {
@@ -313,7 +337,7 @@ class ChatController {
               await bot.close().catch(() => {});
             }
           });
-          if (all.some((result) => result.status === "unverified")) break;
+          if (all.some(isResultUnverified)) break;
         } catch (e) {
           if (e.code === "ACCOUNT_BUSY") {
             skippedFu.push(account.id);
@@ -322,8 +346,17 @@ class ChatController {
           throw e;
         }
       }
-      const uncertain = all.some((result) => result.status === "unverified");
-      res.json({ success: !uncertain, uncertain, results: all, skipped: skippedFu });
+      const uncertain = all.some(isResultUnverified);
+      if (uncertain) {
+        return res.status(409).json({
+          success: false,
+          error: "Follow-up chat dihentikan karena ada pengiriman yang belum terverifikasi.",
+          uncertain: true,
+          results: all,
+          skipped: skippedFu,
+        });
+      }
+      res.json({ success: true, uncertain: false, results: all, skipped: skippedFu });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }

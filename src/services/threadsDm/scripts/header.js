@@ -1,5 +1,10 @@
 /* global document, window */
-const { ACTIVE_GRID_DEPS, hasVisibleBox, selectActiveGrid } = require("./activeGrid");
+const {
+  ACTIVE_GRID_DEPS,
+  hasVisibleBox,
+  isGridEligible,
+  selectActiveGrid,
+} = require("./activeGrid");
 const { serializeBrowserScript } = require("./serialize");
 
 // Shared browser helpers for conversation top-header identity discovery.
@@ -224,10 +229,138 @@ function verifyRecipientDom(wanted) {
   return readHeaderUsername(pane) === wanted;
 }
 
+function findRecipientSearchInputDom() {
+  const allInputs = /** @type {any[]} */ ([
+    ...document.querySelectorAll('input[placeholder="Search"]'),
+  ]);
+  const isExcluded = (el) =>
+    Boolean(
+      typeof el.closest === "function" &&
+      (el.closest("nav") ||
+        el.closest("aside") ||
+        el.closest('[role="dialog"]') ||
+        el.closest('[role="alertdialog"]') ||
+        el.closest('[aria-modal="true"]') ||
+        el.closest('a[href*="/messages/t/"]')),
+    );
+  const isEligibleInput = (input) =>
+    Boolean(
+      isVisibleInViewport(input) &&
+      !isExcluded(input) &&
+      !(typeof input.closest === "function" && input.closest('[role="grid"]')),
+    );
+  const isToLabelText = (value) =>
+    /^(?:to|kepada)\s*:?$/i.test(
+      String(value || "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    );
+  const isInboxHeadingText = (value) =>
+    /^(?:messages|pesan|requests|permintaan)$/i.test(
+      String(value || "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    );
+  const hasInboxSidebarMarker = (container) => {
+    if (!container || typeof container.querySelectorAll !== "function") return false;
+    for (const node of container.querySelectorAll("nav, aside")) {
+      if (hasVisibleBox(node)) return true;
+    }
+    for (const grid of container.querySelectorAll('[role="grid"]')) {
+      if (isGridEligible(grid)) return true;
+    }
+    for (const anchor of container.querySelectorAll('a[href*="/messages/t/"]')) {
+      if (
+        isVisibleInViewport(anchor) &&
+        !(typeof anchor.closest === "function" && anchor.closest("nav"))
+      ) {
+        return true;
+      }
+    }
+    for (const el of container.querySelectorAll("*")) {
+      if (!isVisibleInViewport(el) || isExcluded(el) || el.children.length > 0) continue;
+      if (isInboxHeadingText(el.innerText || el.textContent)) return true;
+    }
+    return false;
+  };
+  const hasDirectToText = (el) => {
+    for (const node of el.childNodes || []) {
+      if (node && node.nodeType === 3 && isToLabelText(node.textContent)) return true;
+    }
+    return false;
+  };
+
+  const matchedIndexes = new Set();
+  for (let idx = 0; idx < allInputs.length; idx += 1) {
+    const input = allInputs[idx];
+    if (!isEligibleInput(input)) continue;
+    const aria = String(input.getAttribute("aria-label") || "").trim();
+    if (/^(?:to|kepada)\b/i.test(aria)) {
+      matchedIndexes.add(idx);
+      continue;
+    }
+    const id = String(input.getAttribute("id") || "").trim();
+    if (id) {
+      for (const lblNode of document.querySelectorAll("label[for]")) {
+        const lbl = /** @type {any} */ (lblNode);
+        if (
+          lbl.getAttribute("for") === id &&
+          isVisibleInViewport(lbl) &&
+          !isExcluded(lbl) &&
+          isToLabelText(lbl.innerText || lbl.textContent)
+        ) {
+          matchedIndexes.add(idx);
+          break;
+        }
+      }
+    }
+  }
+
+  for (const elNode of document.querySelectorAll("*")) {
+    const el = /** @type {any} */ (elNode);
+    if (!isVisibleInViewport(el) || isExcluded(el)) continue;
+    if (typeof el.closest === "function" && el.closest('[role="grid"]')) continue;
+    const isLabel =
+      (el.children.length === 0 && isToLabelText(el.innerText || el.textContent)) ||
+      hasDirectToText(el) ||
+      isToLabelText(el.getAttribute("aria-label"));
+    if (!isLabel) continue;
+    let cur = el;
+    let depth = 0;
+    while (cur && cur !== document.body && cur !== document.documentElement && depth <= 10) {
+      if (isExcluded(cur) || hasInboxSidebarMarker(cur)) break;
+      const scopedIndexes = [];
+      for (let idx = 0; idx < allInputs.length; idx += 1) {
+        const input = allInputs[idx];
+        if (isEligibleInput(input) && typeof cur.contains === "function" && cur.contains(input)) {
+          scopedIndexes.push(idx);
+        }
+      }
+      if (scopedIndexes.length > 0) {
+        for (const idx of scopedIndexes) matchedIndexes.add(idx);
+        break;
+      }
+      cur = cur.parentElement;
+      depth += 1;
+    }
+  }
+
+  if (matchedIndexes.size === 1) {
+    return { count: 1, index: [...matchedIndexes][0] };
+  }
+  return { count: matchedIndexes.size, index: -1 };
+}
+
 const THREADS_DM_HEADER_JS = serializeBrowserScript(
   "THREADS_DM_HEADER",
   readHeaderDom,
   HEADER_FINDER_DEPS,
+);
+
+const THREADS_DM_FIND_TO_SEARCH_INPUT_JS = serializeBrowserScript(
+  "THREADS_DM_FIND_TO_SEARCH_INPUT",
+  findRecipientSearchInputDom,
+  [...ACTIVE_GRID_DEPS, isVisibleInViewport],
 );
 
 const THREADS_DM_FIND_ACCEPT_JS = serializeBrowserScript(
@@ -251,6 +384,7 @@ function buildRecipientVerifierScript(expected) {
 module.exports = {
   THREADS_DM_CLICK_ACCEPT_JS,
   THREADS_DM_FIND_ACCEPT_JS,
+  THREADS_DM_FIND_TO_SEARCH_INPUT_JS,
   THREADS_DM_HEADER_JS,
   buildRecipientVerifierScript,
 };

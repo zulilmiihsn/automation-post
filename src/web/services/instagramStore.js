@@ -379,7 +379,27 @@ function getInstagramMessages(key, limit = 50) {
     .reverse();
 }
 
-function getInstagramFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 } = {}) {
+function getInstagramFollowupCandidates({
+  maxFollowups = 2,
+  days = 2,
+  limit = 3,
+  accountId = null,
+} = {}) {
+  const safeMax = clamp(maxFollowups, 2, 1, 10);
+  const safeWindow = `-${clamp(days, 2, 1, 30)} days`;
+  const safeLimit = clamp(limit, 3, 1, 20);
+  if (accountId) {
+    return db
+      .prepare(
+        `SELECT * FROM instagram_threads
+         WHERE account_id = ?
+           AND status = 'open'
+           AND followup_count < ?
+           AND COALESCE(followup_at, updated_at) <= datetime('now', ?)
+         ORDER BY updated_at ASC LIMIT ?`,
+      )
+      .all(String(accountId), safeMax, safeWindow, safeLimit);
+  }
   return db
     .prepare(
       `SELECT * FROM instagram_threads
@@ -388,7 +408,7 @@ function getInstagramFollowupCandidates({ maxFollowups = 2, days = 2, limit = 3 
          AND COALESCE(followup_at, updated_at) <= datetime('now', ?)
        ORDER BY updated_at ASC LIMIT ?`,
     )
-    .all(clamp(maxFollowups, 2, 1, 10), `-${clamp(days, 2, 1, 30)} days`, clamp(limit, 3, 1, 20));
+    .all(safeMax, safeWindow, safeLimit);
 }
 
 function bumpInstagramFollowup(key) {

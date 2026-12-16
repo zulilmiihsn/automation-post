@@ -234,6 +234,36 @@ function runMigrations(db, fs, files) {
     addColumn(db, "instagram_accounts", "avatar_url", "TEXT");
     addColumn(db, "x_accounts", "avatar_url", "TEXT");
   });
+
+  apply(8, "allow-submitted-unverified-automation-events", () => {
+    const row = db
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'automation_events'")
+      .get();
+    const sql = String(row?.sql || "");
+    if (!row || (sql.includes("'unverified'") && sql.includes("'submitted'"))) return;
+    db.exec(`
+			CREATE TABLE automation_events_v8 (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				action_type TEXT NOT NULL,
+				run_id TEXT,
+				mode TEXT NOT NULL DEFAULT 'all',
+				account_id TEXT,
+				listing_id INTEGER,
+				result TEXT NOT NULL CHECK (result IN ('success', 'failed', 'submitted', 'unverified')),
+				message TEXT,
+				metadata TEXT NOT NULL DEFAULT '{}',
+				occurred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			);
+			INSERT INTO automation_events_v8 (id, action_type, run_id, mode, account_id, listing_id, result, message, metadata, occurred_at)
+			SELECT id, action_type, run_id, mode, account_id, listing_id, result, message, metadata, occurred_at FROM automation_events;
+			DROP TABLE automation_events;
+			ALTER TABLE automation_events_v8 RENAME TO automation_events;
+			CREATE INDEX IF NOT EXISTS idx_automation_events_time ON automation_events(occurred_at);
+			CREATE INDEX IF NOT EXISTS idx_automation_events_action_time ON automation_events(action_type, occurred_at);
+			CREATE INDEX IF NOT EXISTS idx_automation_events_account_time ON automation_events(account_id, occurred_at);
+			CREATE INDEX IF NOT EXISTS idx_automation_events_run ON automation_events(run_id);
+		`);
+  });
 }
 
 module.exports = { runMigrations };

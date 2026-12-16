@@ -105,6 +105,20 @@ class AccountController {
       if (result.success) {
         await new Promise((r) => setTimeout(r, 2000));
         const profileInfo = await browser.getProfileInfo();
+        const verifiedName = String(profileInfo?.name || "").trim();
+        if (
+          !verifiedName ||
+          verifiedName.length < 2 ||
+          /^(?:user|pengguna|facebook)$/i.test(verifiedName)
+        ) {
+          await DataService.updateAccount(accountId, (acc) => {
+            acc.linked = false;
+          });
+          return res.status(409).json({
+            error:
+              "Nama profil Facebook tidak dapat diverifikasi setelah login. Akun belum ditautkan; periksa sesi lalu coba login ulang.",
+          });
+        }
         let localPicUrl = "";
 
         if (profileInfo && profileInfo.pic) {
@@ -133,14 +147,12 @@ class AccountController {
 
         await DataService.updateAccount(accountId, (acc) => {
           acc.linked = true;
-          if (profileInfo) {
-            acc.fbName = profileInfo.name;
-            acc.fbPic = localPicUrl;
-          }
+          acc.fbName = verifiedName;
+          acc.fbPic = localPicUrl;
         });
         res.json({
           success: true,
-          accountName: profileInfo?.name || result.name,
+          accountName: verifiedName,
         });
       } else {
         throw new Error(result.error);

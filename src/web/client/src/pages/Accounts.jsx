@@ -184,6 +184,7 @@ export default function Accounts({
   selectedGroupId = null,
   config,
   onRefresh,
+  automation = null,
 }) {
   const [activePlatform, setActivePlatform] = useState("facebook");
   const [fbSearch, setFbSearch] = useState("");
@@ -866,6 +867,7 @@ export default function Accounts({
           <ChannelAccountsSection
             platform={activePlatform}
             onCountsChange={handleChannelCountsChange}
+            automation={automation}
           />
         </div>
       ) : null}

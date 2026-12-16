@@ -36,6 +36,9 @@ export default function InstagramPublishPanel({
   const activePreview = preview && String(preview.listingId) === listingId ? preview : null;
   const captionLength = activePreview?.caption ? activePreview.caption.length : 0;
   const hasPhoto = Boolean(activePreview?.imagePath) && Boolean(selectedListing?.photos?.length);
+  const accountReady = Boolean(
+    activeAccount && activeAccount.linked && activeAccount.is_active !== false,
+  );
 
   async function loadPreview(id = listingId) {
     if (!id) return;
@@ -55,10 +58,12 @@ export default function InstagramPublishPanel({
         <div className={styles.cardHeader}>
           <h3>Posting Produk</h3>
           {activeAccount && (
-            <span className={styles.statusPill} data-tone={activeAccount.linked ? "ok" : "warn"}>
-              {activeAccount.linked
-                ? `@${activeAccount.username || activeAccount.name}`
-                : "Belum login"}
+            <span className={styles.statusPill} data-tone={accountReady ? "ok" : "warn"}>
+              {!activeAccount.linked
+                ? "Belum login"
+                : activeAccount.is_active === false
+                  ? "Nonaktif"
+                  : `@${activeAccount.username || activeAccount.name}`}
             </span>
           )}
         </div>
@@ -94,7 +99,12 @@ export default function InstagramPublishPanel({
             type="button"
             className={styles.primary}
             disabled={
-              busy || unavailable || !accountId || !listingId || !activePreview?.fingerprint
+              busy ||
+              unavailable ||
+              !accountId ||
+              !accountReady ||
+              !listingId ||
+              !activePreview?.fingerprint
             }
             onClick={() =>
               run(
@@ -151,7 +161,12 @@ export default function InstagramPublishPanel({
           <button
             type="button"
             disabled={
-              busy || !accountId || !listingId || !scheduledAt || !activePreview?.fingerprint
+              busy ||
+              !accountId ||
+              !accountReady ||
+              !listingId ||
+              !scheduledAt ||
+              !activePreview?.fingerprint
             }
             onClick={async () => {
               const ok = await run(

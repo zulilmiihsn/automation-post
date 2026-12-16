@@ -128,8 +128,8 @@ function isExplicitPreSubmitError(error) {
 }
 
 async function openLinkedXSession(account) {
-  if (!account || !account.linked) {
-    throw new Error("Akun X belum login.");
+  if (!account || !account.linked || !account.is_active) {
+    throw new Error("Akun X tidak aktif atau belum login.");
   }
   return openXSession({
     profileDir: account.profile,
@@ -271,8 +271,8 @@ class XController {
     }
     try {
       const account = await DataService.getXAccount(trimmedAccountId);
-      if (!account || !account.linked) {
-        return badRequest(res, "Akun X tidak valid atau belum login.");
+      if (!account || !account.linked || !account.is_active) {
+        return badRequest(res, "Akun X tidak valid, tidak aktif, atau belum login.");
       }
       const numericListingId = Number(listingId);
       if (!Number.isSafeInteger(numericListingId) || numericListingId <= 0) {
@@ -365,8 +365,8 @@ class XController {
     }
 
     const account = await DataService.getXAccount(rawAccountId);
-    if (!account || !account.linked) {
-      return badRequest(res, "Akun X tidak valid atau belum login.");
+    if (!account || !account.linked || !account.is_active) {
+      return badRequest(res, "Akun X tidak valid, tidak aktif, atau belum login.");
     }
 
     if (QueueService.isAnyRunning() || !tryAcquireXOperation()) {

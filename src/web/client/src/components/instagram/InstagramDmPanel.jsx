@@ -51,7 +51,7 @@ export default function InstagramDmPanel({
 
   async function handleSync() {
     const ok = await run(
-      () => api.syncInstagramThreads(),
+      () => api.syncInstagramThreads(accountId),
       (result) => `Chat diperbarui: ${result.threads} percakapan, ${result.messages} pesan.`,
     );
     if (ok && activeThread) {
@@ -61,7 +61,7 @@ export default function InstagramDmPanel({
 
   async function handleFollowup() {
     const ok = await run(
-      () => api.runInstagramFollowup(),
+      () => api.runInstagramFollowup(accountId),
       (result) => `Follow-up selesai: ${result.handled} percakapan.`,
     );
     if (ok && activeThread) {
@@ -106,10 +106,15 @@ export default function InstagramDmPanel({
                 disabled={busy}
                 onChange={(event) => onSelectAccount(event.target.value)}
               >
+                {!accountId && <option value="">Pilih akun aktif</option>}
                 {accounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.username ? `@${account.username}` : account.name}
-                    {account.linked ? "" : " (Belum login)"}
+                    {!account.linked
+                      ? " (Belum login)"
+                      : account.is_active === false
+                        ? " (Nonaktif)"
+                        : ""}
                   </option>
                 ))}
               </select>

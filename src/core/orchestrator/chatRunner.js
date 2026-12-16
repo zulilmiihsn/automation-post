@@ -1,6 +1,7 @@
 // @ts-check
 const DataService = require("../../web/services/dataService");
 const { normalizeThreadUrl, collectResolvedInboxRows } = require("../../services/chatThread");
+const { evictPooledBot } = require("./botPool");
 
 /**
  * Synchronize visible Marketplace inbox rows into the local thread store.
@@ -51,15 +52,17 @@ async function runSingleAccountChat(ctx, bot, account) {
     if (res?.uncertain || res?.blocked || res?.success === false) ctx.stopped = true;
     for (const t of (res && res.threads) || []) {
       if (!["submitted", "unverified", "failed"].includes(t.status)) continue;
+      const isVerified = t.status === "submitted" && t.deliveryVerified === true;
+      const eventResult = isVerified ? "success" : t.status === "failed" ? "failed" : "unverified";
       try {
         DataService.recordAutomationEvent({
           actionType: "chat_reply",
           runId: ctx.runId,
           mode: "chat",
           accountId: account.id,
-          result: t.status === "submitted" ? "success" : "failed",
+          result: eventResult,
           message: `${t.status}: ${t.buyer}: ${t.reply || t.reason || ""}`.slice(0, 200),
-          metadata: { buyer: t.buyer, status: t.status, deliveryVerified: false },
+          metadata: { buyer: t.buyer, status: t.status, deliveryVerified: isVerified },
         });
       } catch (_e) {}
     }
@@ -107,38 +110,55 @@ async function runChatMode(ctx, linkedAccounts) {
               const results = await bot.followUpThreads(account, cands, {
                 pin: account.e2ee_pin,
               });
+              let hasUnverifiedFollowup = false;
               for (const r of results) {
-                if (r.status !== "submitted" || !r.key) continue;
-                try {
-                  DataService.bumpFollowup(r.key);
-                } catch (err) {
-                  ctx.logger.warn(
-                    `[${displayName}] Gagal bumpFollowup untuk ${r.key}: ${err?.message || err}`,
-                  );
-                }
-                try {
-                  DataService.recordAutomationEvent({
-                    actionType: "chat_followup",
-                    runId: ctx.runId,
-                    mode: "chat",
-                    accountId: account.id,
-                    result: "success",
-                    message: `Submit follow-up diamati (belum terverifikasi): ${r.buyer}`,
-                    metadata: { status: "submitted", deliveryVerified: Boolean(r.deliveryVerified) },
-                  });
-                } catch (err) {
-                  ctx.logger.warn(
-                    `[${displayName}] Gagal mencatat event chat_followup: ${err?.message || err}`,
-                  );
+                const isVerified = r.status === "submitted" && r.deliveryVerified === true;
+                const isUnverified =
+                  r.status === "unverified" ||
+                  (r.status === "submitted" && r.deliveryVerified !== true);
+                if (isVerified && r.key) {
+                  try {
+                    DataService.bumpFollowup(r.key);
+                  } catch (err) {
+                    ctx.logger.warn(
+                      `[${displayName}] Gagal bumpFollowup untuk ${r.key}: ${err?.message || err}`,
+                    );
+                  }
+                  try {
+                    DataService.recordAutomationEvent({
+                      actionType: "chat_followup",
+                      runId: ctx.runId,
+                      mode: "chat",
+                      accountId: account.id,
+                      result: "success",
+                      message: `Follow-up terverifikasi: ${r.buyer}`,
+                      metadata: { status: "submitted", deliveryVerified: true },
+                    });
+                  } catch (err) {
+                    ctx.logger.warn(
+                      `[${displayName}] Gagal mencatat event chat_followup: ${err?.message || err}`,
+                    );
+                  }
+                } else if (isUnverified) {
+                  hasUnverifiedFollowup = true;
+                  try {
+                    DataService.recordAutomationEvent({
+                      actionType: "chat_followup",
+                      runId: ctx.runId,
+                      mode: "chat",
+                      accountId: account.id,
+                      result: "unverified",
+                      message: `Submit follow-up belum terverifikasi: ${r.buyer || ""}`.trim(),
+                      metadata: { status: r.status, deliveryVerified: false },
+                    });
+                  } catch (err) {
+                    ctx.logger.warn(
+                      `[${displayName}] Gagal mencatat event chat_followup: ${err?.message || err}`,
+                    );
+                  }
                 }
               }
-              if (
-                results.some(
-                  (result) =>
-                    result.status === "unverified" ||
-                    (result.status === "submitted" && result.deliveryVerified !== true),
-                )
-              ) {
+              if (hasUnverifiedFollowup) {
                 ctx.logger.warn(
                   `[${displayName}] Hasil follow-up ambigu atau belum terverifikasi; proses dihentikan.`,
                 );
@@ -151,7 +171,7 @@ async function runChatMode(ctx, linkedAccounts) {
           }
         } catch (e) {
           ctx.logger.error(`Error saat cek chat akun ${displayName}:`, e);
-          pool.delete(String(account.id));
+          await evictPooledBot(ctx, pool, account.id);
         }
       }
       if (ctx.stopped) break;

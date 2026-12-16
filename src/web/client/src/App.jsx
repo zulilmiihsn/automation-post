@@ -155,6 +155,7 @@ function App() {
             selectedGroupId={selectedGroupId}
             config={config}
             onRefresh={fetchData}
+            automation={automation}
           />
         );
       case "workspace":

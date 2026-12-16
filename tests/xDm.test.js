@@ -215,12 +215,7 @@ describe("X DM parsers and DOM scripts", () => {
     expect(parsed.challengeRequired).toBe(false);
   });
 
-  test("X_DM_HEADER_JS extracts unique header username and fails closed when ambiguous or missing", () => {
-    const makeComposer = () =>
-      makeNode({
-        attrs: { "data-testid": "dmComposerTextInput" },
-        rect: { top: 700, left: 440, width: 680, height: 40 },
-      });
+  test("X_DM_HEADER_JS extracts unique header username without composer (requests/read-only) and fails closed when ambiguous", () => {
     const validRoot = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [
@@ -245,7 +240,6 @@ describe("X DM parsers and DOM scripts", () => {
                 }),
               ],
             }),
-            makeComposer(),
           ],
         }),
       ],
@@ -275,7 +269,6 @@ describe("X DM parsers and DOM scripts", () => {
                 }),
               ],
             }),
-            makeComposer(),
           ],
         }),
       ],
@@ -283,12 +276,7 @@ describe("X DM parsers and DOM scripts", () => {
     expect(evalInDom(ambiguousRoot, X_DM_HEADER_JS)).toBeNull();
   });
 
-  test("X_DM_MESSAGES_JS extracts alignment direction, retains unknown/empty entries as [media], and fails closed without unique composer viewport", () => {
-    const makeComposer = () =>
-      makeNode({
-        attrs: { "data-testid": "dmComposerTextInput" },
-        rect: { top: 700, left: 440, width: 680, height: 40 },
-      });
+  test("X_DM_MESSAGES_JS extracts alignment direction, reads composerless requests viewport, and throws when multiple viewports are ambiguous", () => {
     const root = makeNode({
       rect: { top: 0, left: 0, width: 1280, height: 800 },
       children: [
@@ -348,7 +336,6 @@ describe("X DM parsers and DOM scripts", () => {
                 }),
               ],
             }),
-            makeComposer(),
           ],
         }),
       ],
@@ -362,8 +349,8 @@ describe("X DM parsers and DOM scripts", () => {
       { text: "Masih ready kak", justify: "flex-end" },
     ]);
 
-    // Viewport without composer fails closed ([])
-    const noComposerRoot = makeNode({
+    // Composerless /messages/requests or restricted viewport still reads messages honestly
+    const composerlessRequestRoot = makeNode({
       children: [
         makeNode({
           attrs: { "data-testid": "DmActivityViewport" },
@@ -371,13 +358,82 @@ describe("X DM parsers and DOM scripts", () => {
           children: [
             makeNode({
               style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
-              children: [makeNode({ attrs: { "data-testid": "messageEntry" }, text: "Hidden?" })],
+              children: [
+                makeNode({
+                  attrs: { "data-testid": "messageEntry" },
+                  rect: { top: 180, left: 440, width: 240, height: 32 },
+                  text: "Halo, unit masih ada?",
+                }),
+              ],
             }),
           ],
         }),
       ],
     });
-    expect(evalInDom(noComposerRoot, X_DM_MESSAGES_JS)).toEqual([]);
+    expect(evalInDom(composerlessRequestRoot, X_DM_MESSAGES_JS)).toEqual([
+      { text: "Halo, unit masih ada?", justify: "flex-start" },
+    ]);
+
+    // Two visible viewports: only one has visible messageEntry -> selects it deterministically
+    const disambiguatedTwoViewports = makeNode({
+      children: [
+        makeNode({
+          attrs: { "data-testid": "DmActivityViewport" },
+          rect: { top: 0, left: 0, width: 320, height: 760 },
+          children: [],
+        }),
+        makeNode({
+          attrs: { "data-testid": "DmActivityViewport" },
+          rect: { top: 0, left: 420, width: 760, height: 760 },
+          children: [
+            makeNode({
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              children: [
+                makeNode({
+                  attrs: { "data-testid": "messageEntry" },
+                  rect: { top: 180, left: 440, width: 240, height: 32 },
+                  text: "Pesan request masuk",
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(disambiguatedTwoViewports, X_DM_MESSAGES_JS)).toEqual([
+      { text: "Pesan request masuk", justify: "flex-start" },
+    ]);
+
+    // Two visible viewports BOTH containing visible messageEntry -> ambiguous throw
+    const ambiguousTwoViewports = makeNode({
+      children: [
+        makeNode({
+          attrs: { "data-testid": "DmActivityViewport" },
+          rect: { top: 0, left: 0, width: 320, height: 760 },
+          children: [
+            makeNode({
+              attrs: { "data-testid": "messageEntry" },
+              rect: { top: 120, left: 20, width: 200, height: 30 },
+              text: "Kiri",
+            }),
+          ],
+        }),
+        makeNode({
+          attrs: { "data-testid": "DmActivityViewport" },
+          rect: { top: 0, left: 420, width: 760, height: 760 },
+          children: [
+            makeNode({
+              attrs: { "data-testid": "messageEntry" },
+              rect: { top: 120, left: 440, width: 200, height: 30 },
+              text: "Kanan",
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(() => evalInDom(ambiguousTwoViewports, X_DM_MESSAGES_JS)).toThrow(
+      "X_DM_VIEWPORT_AMBIGUOUS",
+    );
 
     // Incoming message saying "Terkirim" must NOT be stripped
     const incomingReceiptWordRoot = makeNode({
@@ -390,7 +446,6 @@ describe("X DM parsers and DOM scripts", () => {
               style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
               children: [makeNode({ attrs: { "data-testid": "messageEntry" }, text: "Terkirim" })],
             }),
-            makeComposer(),
           ],
         }),
       ],
@@ -400,7 +455,7 @@ describe("X DM parsers and DOM scripts", () => {
     ]);
   });
 
-  test("X_DM_SCROLL_BOTTOM_JS scrolls scroller to bottom and fails closed without unique composer viewport", () => {
+  test("X_DM_SCROLL_BOTTOM_JS scrolls scroller to bottom even on composerless viewport and fails closed when no viewport exists", () => {
     const emptyRoot = makeNode({ children: [] });
     expect(evalInDom(emptyRoot, X_DM_SCROLL_BOTTOM_JS)).toEqual({
       foundViewport: false,
@@ -419,16 +474,12 @@ describe("X DM parsers and DOM scripts", () => {
       clientHeight: 600,
       scrollTop: 200,
     });
-    const composer = makeNode({
-      attrs: { "data-testid": "dmComposerTextInput" },
-      rect: { top: 700, left: 440, width: 680, height: 40 },
-    });
     const root = makeNode({
       children: [
         makeNode({
           attrs: { "data-testid": "DmActivityViewport" },
           rect: { top: 0, left: 420, width: 760, height: 760 },
-          children: [scroller, composer],
+          children: [scroller],
         }),
       ],
     });
@@ -543,6 +594,30 @@ describe("X DM actions", () => {
         requireBottom: true,
       }),
     ).rejects.toMatchObject({ code: "X_DM_SCROLL_NOT_BOTTOM" });
+
+    // Empty thread with visible composer settles as bottom reached instead of throwing X_DM_SCROLL_NOT_BOTTOM
+    const emptyThreadPage = makeXDmMockPage({
+      rows: [],
+      scrollState: {
+        foundViewport: true,
+        scrollable: false,
+        atBottom: true,
+        wasAtBottom: true,
+        moved: false,
+        scrollRange: 0,
+      },
+    });
+    const baseEval = emptyThreadPage.evaluate;
+    emptyThreadPage.evaluate = async (script) => {
+      if (typeof script === "function") return true;
+      return baseEval(script);
+    };
+    await expect(
+      readXDmMessages(emptyThreadPage, {
+        threadUrl: "https://x.com/messages/11111-22222",
+        requireBottom: true,
+      }),
+    ).resolves.toEqual([]);
   });
 
   test("sendXDmText fails closed on PIN and restricted states before reserving", async () => {

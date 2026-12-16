@@ -57,7 +57,7 @@ export default function InstagramDashboard({
   const hasScopedListings = Array.isArray(scopedListings);
   const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
   const activeAccount = data.accounts.find((item) => item.id === accountId) || null;
-  const hasLinkedAccount = data.accounts.some((item) => item.linked);
+  const hasLinkedAccount = data.accounts.some((item) => item.linked && item.is_active !== false);
 
   const refresh = useCallback(async () => {
     try {
@@ -71,8 +71,7 @@ export default function InstagramDashboard({
       const accounts = Array.isArray(accountRows) ? accountRows : [];
       const selected =
         (accounts.some((item) => item.id === accountId) ? accountId : "") ||
-        accounts.find((item) => item.linked)?.id ||
-        accounts[0]?.id ||
+        accounts.find((item) => item.linked && item.is_active !== false)?.id ||
         "";
       const scheduleRows = selected ? await api.getInstagramSchedules(selected) : [];
       setData({
@@ -147,10 +146,16 @@ export default function InstagramDashboard({
                 value={accountId}
                 onChange={(event) => setAccountId(event.target.value)}
               >
+                {!accountId && <option value="">Pilih akun aktif</option>}
                 {data.accounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name} (
-                    {account.linked ? `@${account.username || "terhubung"}` : "Belum login"})
+                    {!account.linked
+                      ? "Belum login"
+                      : account.is_active === false
+                        ? "Nonaktif"
+                        : `@${account.username || "terhubung"}`}
+                    )
                   </option>
                 ))}
               </select>

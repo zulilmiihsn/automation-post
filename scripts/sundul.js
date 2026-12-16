@@ -1003,10 +1003,12 @@ async function processAccount(account, cli) {
 
     // --- Proses sundul dan pencatatan hasil ---
     let successCount = 0;
+    let attemptedCount = 0;
     let failedCount = 0;
     let skippedCount = 0;
     for (let index = 0; index < targets.length; index += 1) {
       const { listing, eligibility } = targets[index];
+      attemptedCount += 1;
 
       logger.info(
         `[${index + 1}/${targets.length}] Renew "${listing.title}" ` +
@@ -1032,8 +1034,14 @@ async function processAccount(account, cli) {
       }));
 
       if (!result.success) {
-        if (pendingStarted) unverifiedCount += 1;
-        else if (["cooldown-active", "renew-disabled"].includes(result.reason)) skippedCount += 1;
+        if (pendingStarted) {
+          unverifiedCount += 1;
+          logger.warn(
+            `Sundul "${listing.title}" belum terverifikasi setelah klik (${result.reason}); batch dihentikan tanpa mengulang.`,
+          );
+          break;
+        }
+        if (["cooldown-active", "renew-disabled"].includes(result.reason)) skippedCount += 1;
         else failedCount += 1;
         logger.warn(`Sundul "${listing.title}" tidak berhasil diverifikasi: ${result.reason}.`);
         continue;
@@ -1048,7 +1056,7 @@ async function processAccount(account, cli) {
 
     return {
       successCount,
-      attemptedCount: targets.length,
+      attemptedCount,
       failedCount,
       unverifiedCount,
       skippedCount,
@@ -1138,6 +1146,12 @@ async function processSundul(argv = process.argv.slice(2)) {
         const message = `Sundul ${account.name}: terverifikasi ${result.successCount}/${result.attemptedCount}, gagal ${result.failedCount}, belum terverifikasi ${result.unverifiedCount}, dilewati ${result.skippedCount}.`;
         if (result.failedCount || result.unverifiedCount) logger.warn(message);
         else logger.info(message);
+      }
+      if (result.unverifiedCount > 0) {
+        logger.warn(
+          `Sundul dihentikan pada akun ${account.name} karena ada pembaruan yang belum terverifikasi.`,
+        );
+        break;
       }
     } catch (error) {
       failedAccounts += 1;

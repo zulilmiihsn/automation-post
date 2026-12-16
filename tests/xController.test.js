@@ -26,18 +26,16 @@ describe("XController and XDmController", () => {
     let XDmController;
 
     const mockDataService = {
-      listXAccounts: jest
-        .fn()
-        .mockReturnValue([
-          {
-            id: "x1",
-            name: "X Utama",
-            profile: "p-x1",
-            linked: 1,
-            is_active: 1,
-            username: "jualanku",
-          },
-        ]),
+      listXAccounts: jest.fn().mockReturnValue([
+        {
+          id: "x1",
+          name: "X Utama",
+          profile: "p-x1",
+          linked: 1,
+          is_active: 1,
+          username: "jualanku",
+        },
+      ]),
       getXAccount: jest.fn((id) =>
         id === "x1"
           ? {
@@ -501,13 +499,38 @@ describe("XController and XDmController", () => {
       const { XDmController, mockDataService } = loadControllers({
         dataService: {
           getXAccount: jest.fn((id) => {
-            if (id === "x-unlinked") return { id: "x-unlinked", name: "Unlinked", linked: 0 };
-            if (id === "x2") return { id: "x2", name: "X Dua", profile: "p-ok", linked: 1 };
+            if (id === "x-unlinked") {
+              return { id: "x-unlinked", name: "Unlinked", linked: 0, is_active: 1 };
+            }
+            if (id === "x2") {
+              return {
+                id: "x2",
+                name: "X Dua",
+                profile: "p-ok",
+                linked: 1,
+                is_active: 1,
+                username: "jualanku",
+              };
+            }
             return null;
           }),
           listXAccounts: jest.fn().mockReturnValue([
-            { id: "x1", name: "X Fail", profile: "p-fail", linked: 1 },
-            { id: "x2", name: "X Dua", profile: "p-ok", linked: 1 },
+            {
+              id: "x1",
+              name: "X Fail",
+              profile: "p-fail",
+              linked: 1,
+              is_active: 1,
+              username: "jualanku",
+            },
+            {
+              id: "x2",
+              name: "X Dua",
+              profile: "p-ok",
+              linked: 1,
+              is_active: 1,
+              username: "jualanku",
+            },
           ]),
         },
         xBrowser: { openXSession },
@@ -629,6 +652,7 @@ describe("XController and XDmController", () => {
               },
             ]),
             sendXDmText: jest.fn(async (_page, _text, opts) => {
+              expect(opts.preflightMessages).toHaveLength(1);
               const ok = await opts.beforeSubmit();
               expect(ok).toBe(true);
               await opts.onSubmitted(true);
@@ -786,9 +810,11 @@ describe("XController and XDmController", () => {
           readXDmHeaderUsername: jest.fn(async () =>
             currentUrl === threadUrl1 ? "buyer_ok" : null,
           ),
-          readXDmMessages: jest.fn().mockResolvedValue([
-            { text: "Halo", isOutgoing: false, directionVerified: true, messageId: "m1" },
-          ]),
+          readXDmMessages: jest
+            .fn()
+            .mockResolvedValue([
+              { text: "Halo", isOutgoing: false, directionVerified: true, messageId: "m1" },
+            ]),
         },
       });
       const res = makeRes();
@@ -806,6 +832,86 @@ describe("XController and XDmController", () => {
           }),
         ]),
       );
+    });
+
+    test("enforces is_active, non-empty stored username, and live session match across XController and XDmController", async () => {
+      const futureIso = new Date(Date.now() + 10 * 60_000).toISOString();
+      const inactiveCtrl = loadControllers({
+        dataService: {
+          getXAccount: jest.fn(() => ({
+            id: "x1",
+            name: "X Inactive",
+            profile: "p-x1",
+            linked: 1,
+            is_active: 0,
+            username: "jualanku",
+          })),
+        },
+      });
+
+      const schedRes = makeRes();
+      await inactiveCtrl.XController.createSchedule(
+        {
+          body: {
+            accountId: "x1",
+            listingId: 10,
+            scheduledAt: futureIso,
+            expectedHash: "hash-abc-123",
+          },
+        },
+        schedRes,
+      );
+      expect(schedRes.statusCode).toBe(400);
+
+      const searchRes = makeRes();
+      await inactiveCtrl.XController.searchPosts(
+        { body: { accountId: "x1", query: "wtb kulkas" } },
+        searchRes,
+      );
+      expect(searchRes.statusCode).toBe(400);
+      expect(inactiveCtrl.mockXBrowser.openXSession).not.toHaveBeenCalled();
+
+      const dmInactiveRes = makeRes();
+      await inactiveCtrl.XDmController.sendDmMessage(
+        { body: { accountId: "x1", threadUrl: "https://x.com/messages/100-200", text: "Halo" } },
+        dmInactiveRes,
+      );
+      expect(dmInactiveRes.statusCode).toBe(400);
+      expect(inactiveCtrl.mockXBrowser.openXSession).not.toHaveBeenCalled();
+
+      const emptyUserCtrl = loadControllers({
+        dataService: {
+          getXAccount: jest.fn(() => ({
+            id: "x1",
+            name: "X Utama",
+            profile: "p-x1",
+            linked: 1,
+            is_active: 1,
+            username: "",
+          })),
+        },
+      });
+      const emptyUserRes = makeRes();
+      await emptyUserCtrl.XDmController.sendDmMessage(
+        { body: { accountId: "x1", threadUrl: "https://x.com/messages/100-200", text: "Halo" } },
+        emptyUserRes,
+      );
+      expect(emptyUserRes.statusCode).toBe(400);
+      expect(emptyUserCtrl.mockXBrowser.openXSession).not.toHaveBeenCalled();
+
+      const mismatchCtrl = loadControllers({
+        xBrowser: {
+          getXUsername: jest.fn().mockResolvedValue("akun_salah"),
+        },
+      });
+      const mismatchRes = makeRes();
+      await mismatchCtrl.XDmController.sendDmMessage(
+        { body: { accountId: "x1", threadUrl: "https://x.com/messages/100-200", text: "Halo" } },
+        mismatchRes,
+      );
+      expect(mismatchRes.statusCode).toBe(409);
+      expect(mismatchRes.body.error).toContain("X_ACCOUNT_IDENTITY_MISMATCH");
+      expect(mismatchCtrl.mockXDm.sendXDmText).not.toHaveBeenCalled();
     });
   });
 });

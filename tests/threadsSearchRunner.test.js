@@ -31,6 +31,7 @@ beforeEach(() => {
     profile: "profiles/threads",
     linked: true,
     is_active: true,
+    username: "larisbanar",
   });
   session = { page: {}, browser: { close: jest.fn(async () => {}) } };
   openThreadsSession.mockResolvedValue(session);
@@ -68,10 +69,23 @@ test("unverified session never binds or reaches the planner", async () => {
   expect(data.failThreadsSearch).toHaveBeenCalledWith(7, "Login required");
 });
 test("identity mismatch closes the browser and fails without planner or interaction", async () => {
-  data.bindThreadsAgentIdentity.mockImplementation(() => {
-    throw new Error("Identity mismatch");
-  });
-  await expect(main()).rejects.toThrow("Identity mismatch");
+  getThreadsReplyAccountUsername.mockResolvedValue("akun_berbeda");
+  await expect(main()).rejects.toThrow(/berbeda dari akun tersimpan/i);
+  expect(data.bindThreadsAgentIdentity).not.toHaveBeenCalled();
   expect(runThreadsAgent).not.toHaveBeenCalled();
   expect(session.browser.close).toHaveBeenCalledTimes(1);
+});
+
+test("empty stored username rejects agent run before opening browser (no silent bind)", async () => {
+  data.getThreadsAccount.mockReturnValue({
+    name: "Threads",
+    profile: "profiles/threads",
+    linked: true,
+    is_active: true,
+    username: "",
+  });
+  await expect(main()).rejects.toThrow(/Username akun Threads belum terverifikasi/i);
+  expect(openThreadsSession).not.toHaveBeenCalled();
+  expect(data.bindThreadsAgentIdentity).not.toHaveBeenCalled();
+  expect(runThreadsAgent).not.toHaveBeenCalled();
 });

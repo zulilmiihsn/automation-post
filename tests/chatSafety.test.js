@@ -68,13 +68,32 @@ test("sinkronisasi tetap mewajibkan panel terikat walau baris sudah memuat URL",
   await expect(collectResolvedInboxRows(page, 1)).rejects.toThrow("Baris inbox tidak unik");
 });
 
-function sendFixture() {
+function sendFixture({ appendOutgoing = true } = {}) {
   let value = "";
+  const bubbles = [
+    {
+      text: "Halo kak",
+      messageId: "mid.before-1",
+      out: false,
+      sys: false,
+      directionVerified: true,
+    },
+  ];
   const box = {
     innerText: jest.fn(async () => value),
     click: jest.fn(),
     press: jest.fn(async () => {
+      const sent = value;
       value = "";
+      if (appendOutgoing && sent) {
+        bubbles.push({
+          text: sent,
+          messageId: `mid.after-${bubbles.length}`,
+          out: true,
+          sys: false,
+          directionVerified: true,
+        });
+      }
     }),
     elementHandle: jest.fn(async () => ({})),
   };
@@ -84,7 +103,7 @@ function sendFixture() {
     count: jest.fn(async () => 1),
   };
   const page = {
-    evaluate: jest.fn().mockResolvedValue(null),
+    evaluate: jest.fn(async (fn) => (fn === BUBBLES_JS ? bubbles.map((b) => ({ ...b })) : null)),
     url: () => "https://www.facebook.com/messages/t/123",
     locator: jest.fn(() => boxes),
     keyboard: {
@@ -93,12 +112,13 @@ function sendFixture() {
       }),
     },
     waitForFunction: jest.fn(),
+    waitForTimeout: jest.fn(),
   };
   return { page, box };
 }
 
-test("manual submit memesan sebelum satu Enter", async () => {
-  const { page, box } = sendFixture();
+test("manual submit memesan sebelum satu Enter dan memverifikasi bubble keluar baru", async () => {
+  const { page, box } = sendFixture({ appendOutgoing: true });
   const beforeSubmit = jest.fn(async () => true);
   const onSubmitted = jest.fn();
   const result = await sendTextToThread(page, null, "Pesan uji", {
@@ -106,13 +126,32 @@ test("manual submit memesan sebelum satu Enter", async () => {
     beforeSubmit,
     onSubmitted,
   });
-  expect(result.status).toBe("submitted");
+  expect(result).toEqual({
+    status: "submitted",
+    deliveryVerified: true,
+    messageId: "mid.after-1",
+  });
   expect(beforeSubmit).toHaveBeenCalledTimes(1);
   expect(box.press).toHaveBeenCalledTimes(1);
   expect(beforeSubmit.mock.invocationCallOrder[0]).toBeLessThan(
     box.press.mock.invocationCallOrder[0],
   );
   expect(onSubmitted).toHaveBeenCalledTimes(1);
+  expect(onSubmitted).toHaveBeenCalledWith(true);
+
+  const unverifiedFixture = sendFixture({ appendOutgoing: false });
+  const onUnverified = jest.fn();
+  const unverifiedResult = await sendTextToThread(unverifiedFixture.page, null, "Pesan uji", {
+    threadUrl: unverifiedFixture.page.url(),
+    beforeSubmit: async () => true,
+    onSubmitted: onUnverified,
+  });
+  expect(unverifiedResult).toEqual({
+    status: "unverified",
+    deliveryVerified: false,
+    messageId: null,
+  });
+  expect(onUnverified).toHaveBeenCalledWith(false);
 });
 
 test("manual submit tidak menekan Enter bila reservasi ditolak", async () => {

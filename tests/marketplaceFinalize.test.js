@@ -131,9 +131,9 @@ test("does not retry Publish through Enter or DOM when the click fails", async (
   page.keyboard = { press: jest.fn() };
   publish.evaluate = jest.fn();
   publish.click.mockRejectedValue(new Error("timeout"));
-  await expect(
-    service.finalize("", 20, { beforePublish: async () => true }),
-  ).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
+  await expect(service.finalize("", 20, { beforePublish: async () => true })).rejects.toMatchObject(
+    { code: "MARKETPLACE_PUBLISH_UNCERTAIN" },
+  );
   expect(publish.click).toHaveBeenCalledTimes(1);
   expect(page.keyboard.press).not.toHaveBeenCalled();
   expect(publish.evaluate).not.toHaveBeenCalled();
@@ -200,9 +200,9 @@ test("marks response unverified on timeout, duplicate warning, or unverified URL
 test("stops without retry if the limit check fails after Publish", async () => {
   const { service, publish } = setup();
   service.checkLimit.mockRejectedValue(new Error("execution context was destroyed"));
-  await expect(
-    service.finalize("", 20, { beforePublish: async () => true }),
-  ).rejects.toMatchObject({ code: "MARKETPLACE_PUBLISH_UNCERTAIN" });
+  await expect(service.finalize("", 20, { beforePublish: async () => true })).rejects.toMatchObject(
+    { code: "MARKETPLACE_PUBLISH_UNCERTAIN" },
+  );
   expect(publish.click).toHaveBeenCalledTimes(1);
   expect(service.checkLimit).toHaveBeenCalledTimes(1);
 });
@@ -212,4 +212,62 @@ test("does not click a disabled Publish button", async () => {
   publish.isDisabled.mockResolvedValue(true);
   await expect(service.finalize()).rejects.toThrow("Tombol Terbitkan nonaktif");
   expect(publish.click).not.toHaveBeenCalled();
+});
+
+test("excludes baselineUrls stale same-title listings on /marketplace/you/selling and verifies only a new URL", async () => {
+  const { service, page } = setup();
+  page.url.mockReturnValue("https://www.facebook.com/marketplace/you/selling");
+  const baselineUrls = new Set(["https://www.facebook.com/marketplace/item/100001/"]);
+
+  // Only pre-existing stale listing with identical title exists -> unverified
+  page.evaluate.mockResolvedValueOnce([
+    { href: "https://www.facebook.com/marketplace/item/100001/", text: "Honda PCX 2023" },
+  ]);
+  const staleOnly = await service.finalize("", 20, {
+    beforePublish: async () => true,
+    title: "Honda PCX 2023",
+    baselineUrls,
+  });
+  expect(staleOnly).toEqual({ verified: false, listingUrl: null });
+  expect(service.publishResponseUnverified).toBe(true);
+
+  // Stale listing + genuinely new listing URL -> verifies the new URL
+  const freshSetup = setup();
+  freshSetup.page.url.mockReturnValue("https://www.facebook.com/marketplace/you/selling");
+  freshSetup.page.evaluate.mockResolvedValueOnce([
+    { href: "https://www.facebook.com/marketplace/item/100001/", text: "Honda PCX 2023" },
+    { href: "https://www.facebook.com/marketplace/item/200002/", text: "Honda PCX 2023" },
+  ]);
+  const verified = await freshSetup.service.finalize("", 20, {
+    beforePublish: async () => true,
+    title: "Honda PCX 2023",
+    baselineUrls,
+  });
+  expect(verified).toEqual({
+    verified: true,
+    listingUrl: "https://www.facebook.com/marketplace/item/200002/",
+  });
+  expect(freshSetup.service.publishResponseUnverified).toBe(false);
+
+  // collectSellingListingUrls navigates to selling page and returns normalized URL set
+  const navPage = {
+    goto: jest.fn().mockResolvedValue(),
+    waitForSelector: jest.fn().mockResolvedValue(),
+    evaluate: jest
+      .fn()
+      .mockResolvedValue([
+        "/marketplace/item/100001/?ref=selling",
+        "https://www.facebook.com/marketplace/item/200002",
+        "https://evil.example/marketplace/item/999999",
+      ]),
+  };
+  const collected = await MarketplaceService.collectSellingListingUrls(navPage);
+  expect(navPage.goto).toHaveBeenCalledWith(
+    "https://www.facebook.com/marketplace/you/selling",
+    expect.any(Object),
+  );
+  expect([...collected].sort()).toEqual([
+    "https://www.facebook.com/marketplace/item/100001/",
+    "https://www.facebook.com/marketplace/item/200002/",
+  ]);
 });

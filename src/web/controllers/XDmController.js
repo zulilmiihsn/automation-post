@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const DataService = require("../services/dataService");
 const QueueService = require("../services/queueService");
 const Logger = require("../../utils/logger");
-const { openXSession } = require("../../services/xBrowser");
+const { getXUsername, openXSession } = require("../../services/xBrowser");
 const {
   isValidXUsername,
   normalizeXThreadUrl,
@@ -29,6 +29,7 @@ const FOLLOWUP_SKIP_ERROR_CODES = new Set([
   "X_DM_THREAD_URL_INVALID",
   "X_DM_SCROLL_NOT_BOTTOM",
   "X_DM_DIRECTION_UNVERIFIED",
+  "X_DM_VIEWPORT_AMBIGUOUS",
 ]);
 
 const hashText = (text) => crypto.createHash("sha256").update(String(text), "utf8").digest("hex");
@@ -90,15 +91,67 @@ function releaseDmOperation() {
   if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
 }
 
-async function withXDmSession(account, fn) {
-  if (!account || !account.linked) throw new Error("Akun X belum login.");
+function createCodedError(code, message) {
+  const error = /** @type {Error & { code?: string }} */ (new Error(message || code));
+  error.code = code;
+  return error;
+}
+
+function assertXAccountActive(account) {
+  if (!account || !account.linked || !account.is_active) {
+    throw createCodedError("X_ACCOUNT_INACTIVE", "Akun X tidak aktif atau belum login.");
+  }
+}
+
+async function verifyXSessionIdentity(page, account, { requireStoredUsername = false } = {}) {
+  const expectedUsername = normalizeXUsername(account?.username || "");
+  if (requireStoredUsername && !isValidXUsername(expectedUsername)) {
+    throw createCodedError(
+      "X_ACCOUNT_USERNAME_MISSING",
+      "Username akun X belum terverifikasi. Login ulang akun X terlebih dahulu.",
+    );
+  }
+  let rawLive;
+  try {
+    rawLive = await getXUsername(page, dmLogger);
+  } catch (error) {
+    throw createCodedError(
+      "X_ACCOUNT_IDENTITY_UNREADABLE",
+      `Identitas sesi X tidak terbaca dari browser: ${error?.message || error}`,
+    );
+  }
+  const liveUsername = normalizeXUsername(rawLive);
+  if (!isValidXUsername(liveUsername)) {
+    throw createCodedError("X_ACCOUNT_IDENTITY_UNREADABLE", "Identitas sesi X tidak valid.");
+  }
+  if (expectedUsername && liveUsername !== expectedUsername) {
+    throw createCodedError(
+      "X_ACCOUNT_IDENTITY_MISMATCH",
+      `Identitas sesi X (@${liveUsername}) tidak cocok dengan akun tersimpan (@${expectedUsername}). Login ulang secara manual.`,
+    );
+  }
+  return liveUsername;
+}
+
+async function withXDmSession(account, fn, { requireStoredUsername = false } = {}) {
+  assertXAccountActive(account);
+  const expectedUsername = normalizeXUsername(account.username || "");
+  if (requireStoredUsername && !isValidXUsername(expectedUsername)) {
+    throw createCodedError(
+      "X_ACCOUNT_USERNAME_MISSING",
+      "Username akun X belum terverifikasi. Login ulang akun X terlebih dahulu.",
+    );
+  }
   const session = await openXSession({
     profileDir: account.profile,
     accountName: account.name,
     retryLogin: false,
   });
   try {
-    return await fn(session.page);
+    const liveUsername = await verifyXSessionIdentity(session.page, account, {
+      requireStoredUsername,
+    });
+    return await fn(session.page, liveUsername);
   } finally {
     if (session?.browser) {
       await session.browser.close().catch(() => {});
@@ -156,12 +209,14 @@ class XDmController {
         if (!account) {
           return res.status(404).json({ error: "Akun X tidak ditemukan." });
         }
-        if (!account.linked) {
-          return res.status(409).json({ error: "Akun X belum login." });
+        if (!account.linked || !account.is_active) {
+          return res.status(409).json({ error: "Akun X tidak aktif atau belum login." });
         }
         accounts = [account];
       } else {
-        accounts = ((await DataService.listXAccounts()) || []).filter((item) => item.linked);
+        accounts = ((await DataService.listXAccounts()) || []).filter(
+          (item) => item.linked && item.is_active,
+        );
       }
 
       let threads = 0;
@@ -275,8 +330,14 @@ class XDmController {
   static async sendDmMessageLocked(req, res) {
     const accountId = String(req.body?.accountId || "").trim();
     const account = accountId ? await DataService.getXAccount(accountId) : null;
-    if (!account || !account.linked) {
-      return res.status(400).json({ error: "Akun X tidak valid atau belum login." });
+    if (!account || !account.linked || !account.is_active) {
+      return res.status(400).json({ error: "Akun X tidak valid, tidak aktif, atau belum login." });
+    }
+    const storedAccountUsername = normalizeXUsername(account.username || "");
+    if (!isValidXUsername(storedAccountUsername)) {
+      return res.status(400).json({
+        error: "Username akun X belum terverifikasi. Login ulang akun X terlebih dahulu.",
+      });
     }
     const threadUrl = normalizeXThreadUrl(req.body?.threadUrl || "");
     if (!threadUrl) {
@@ -290,85 +351,90 @@ class XDmController {
     }
 
     try {
-      const result = await withXDmSession(account, async (page) => {
-        await openXDmThread(page, { threadUrl });
-        const counterpart = normalizeXUsername(await readXDmHeaderUsername(page));
-        if (!isValidXUsername(counterpart)) {
-          return { skipped: "Identitas penerima di header DM tidak dapat diverifikasi." };
-        }
-        const before =
-          (await readXDmMessages(page, {
-            threadUrl,
-            username: counterpart,
-            requireBottom: true,
-            log: dmLogger,
-          })) || [];
-        const last = before[before.length - 1];
-        if (before.some((item) => !item.directionVerified)) {
-          return { skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir." };
-        }
-        if (!last || !last.directionVerified || !last.messageId || last.isOutgoing) {
-          return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
-        }
-        const incomingHash = hashText(`${last.messageId}\0${last.text}`);
-        if (safeHasXDmAttempt(account.id, incomingHash)) {
-          return { skipped: "Pesan pembeli terakhir sudah pernah dibalas." };
-        }
-
-        let outcome;
-        try {
-          outcome = await sendXDmText(page, text, {
-            threadUrl,
-            username: counterpart,
-            beforeSubmit: async () => {
-              if (normalizeXThreadUrl(page.url()) !== threadUrl) return false;
-              const current =
-                (await readXDmMessages(page, {
-                  threadUrl,
-                  username: counterpart,
-                  requireBottom: true,
-                })) || [];
-              const latest = current[current.length - 1];
-              if (current.some((item) => !item.directionVerified)) return false;
-              if (!latest || latest.messageId !== last.messageId || latest.text !== last.text) {
-                return false;
-              }
-              return Boolean(await DataService.reserveXDm(account.id, threadUrl, incomingHash));
-            },
-            onSubmitted: (deliveryVerified) =>
-              DataService.updateXDmAttempt(
-                account.id,
-                threadUrl,
-                incomingHash,
-                deliveryVerified ? "submitted" : "unverified",
-              ),
-            log: dmLogger,
-          });
-        } catch (error) {
-          if (
-            error?.code === "X_DM_ACCEPT_FAILED" ||
-            error?.message === "X_DM_ACCEPT_FAILED" ||
-            error?.submitted === false
-          ) {
-            safeDeleteXDmAttempt(account.id, threadUrl, incomingHash);
+      const result = await withXDmSession(
+        account,
+        async (page) => {
+          await openXDmThread(page, { threadUrl });
+          const counterpart = normalizeXUsername(await readXDmHeaderUsername(page));
+          if (!isValidXUsername(counterpart)) {
+            return { skipped: "Identitas penerima di header DM tidak dapat diverifikasi." };
           }
-          throw error;
-        }
+          const before =
+            (await readXDmMessages(page, {
+              threadUrl,
+              username: counterpart,
+              requireBottom: true,
+              log: dmLogger,
+            })) || [];
+          const last = before[before.length - 1];
+          if (before.some((item) => !item.directionVerified)) {
+            return { skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir." };
+          }
+          if (!last || !last.directionVerified || !last.messageId || last.isOutgoing) {
+            return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
+          }
+          const incomingHash = hashText(`${last.messageId}\0${last.text}`);
+          if (safeHasXDmAttempt(account.id, incomingHash)) {
+            return { skipped: "Pesan pembeli terakhir sudah pernah dibalas." };
+          }
 
-        const key = await DataService.upsertXDmThread({
-          accountId: account.id,
-          username: counterpart,
-          href: threadUrl,
-          lastMessage: text,
-          overwriteUsername: true,
-        });
-        await DataService.addXDmMessage(key, "bot", text, {
-          messageId: outcome?.deliveryVerified ? outcome.messageId || null : null,
-          directionVerified: Boolean(outcome?.deliveryVerified),
-          sentAt: outcome?.sentAt || null,
-        });
-        return outcome;
-      });
+          let outcome;
+          try {
+            outcome = await sendXDmText(page, text, {
+              threadUrl,
+              username: counterpart,
+              preflightMessages: before,
+              beforeSubmit: async () => {
+                if (normalizeXThreadUrl(page.url()) !== threadUrl) return false;
+                const current =
+                  (await readXDmMessages(page, {
+                    threadUrl,
+                    username: counterpart,
+                    requireBottom: true,
+                  })) || [];
+                const latest = current[current.length - 1];
+                if (current.some((item) => !item.directionVerified)) return false;
+                if (!latest || latest.messageId !== last.messageId || latest.text !== last.text) {
+                  return false;
+                }
+                return Boolean(await DataService.reserveXDm(account.id, threadUrl, incomingHash));
+              },
+              onSubmitted: (deliveryVerified) =>
+                DataService.updateXDmAttempt(
+                  account.id,
+                  threadUrl,
+                  incomingHash,
+                  deliveryVerified ? "submitted" : "unverified",
+                ),
+              log: dmLogger,
+            });
+          } catch (error) {
+            if (
+              error?.code === "X_DM_ACCEPT_FAILED" ||
+              error?.message === "X_DM_ACCEPT_FAILED" ||
+              error?.submitted === false
+            ) {
+              safeDeleteXDmAttempt(account.id, threadUrl, incomingHash);
+            }
+            throw error;
+          }
+
+          const key = await DataService.upsertXDmThread({
+            accountId: account.id,
+            username: counterpart,
+            href: threadUrl,
+            lastMessage: text,
+            overwriteUsername: true,
+          });
+          await DataService.addXDmMessage(key, "bot", text, {
+            messageId: outcome?.deliveryVerified ? outcome.messageId || null : null,
+            directionVerified: Boolean(outcome?.deliveryVerified),
+            sentAt: outcome?.sentAt || null,
+          });
+          return outcome;
+        },
+        { requireStoredUsername: true },
+      );
 
       if (result?.skipped) {
         return res.status(409).json({ error: result.skipped });
@@ -393,6 +459,21 @@ class XDmController {
       return res
         .status(409)
         .json({ error: "Ada otomasi yang sedang berjalan. Tunggu sampai selesai." });
+    }
+
+    if (parsed.accountId) {
+      const explicitAccount = await DataService.getXAccount(parsed.accountId);
+      if (!explicitAccount) {
+        return res.status(404).json({ error: "Akun X tidak ditemukan." });
+      }
+      if (!explicitAccount.linked || !explicitAccount.is_active) {
+        return res.status(409).json({ error: "Akun X tidak aktif atau belum login." });
+      }
+      if (!isValidXUsername(normalizeXUsername(explicitAccount.username || ""))) {
+        return res.status(409).json({
+          error: "Username akun X belum terverifikasi. Login ulang akun X terlebih dahulu.",
+        });
+      }
     }
 
     const candidates =
@@ -429,18 +510,36 @@ class XDmController {
 
         try {
           const account = await DataService.getXAccount(thread.account_id);
-          if (!account || !account.linked) {
+          if (!account || !account.linked || !account.is_active) {
             safeTouchXDmFollowupSkip(thread.key);
             continue;
+          }
+          const expectedAccountUsername = normalizeXUsername(account.username || "");
+          if (!isValidXUsername(expectedAccountUsername)) {
+            throw createCodedError(
+              "X_ACCOUNT_USERNAME_MISSING",
+              "Username akun X belum terverifikasi. Login ulang akun X terlebih dahulu.",
+            );
           }
           attemptAccountId = account.id;
           if (sessionAccountId !== account.id) {
             if (session?.browser) await session.browser.close().catch(() => {});
-            session = await openXSession({
+            session = null;
+            sessionAccountId = null;
+            const opened = await openXSession({
               profileDir: account.profile,
               accountName: account.name,
               retryLogin: false,
             });
+            try {
+              await verifyXSessionIdentity(opened.page, account, {
+                requireStoredUsername: true,
+              });
+            } catch (identityError) {
+              await opened.browser.close().catch(() => {});
+              throw identityError;
+            }
+            session = opened;
             sessionAccountId = account.id;
           }
 
@@ -527,6 +626,7 @@ class XDmController {
             threadUrl,
             username: counterpart,
             allowAccept: false,
+            preflightMessages: rows,
             beforeSubmit: async () => {
               if (normalizeXThreadUrl(page.url()) !== threadUrl) return false;
               const current =

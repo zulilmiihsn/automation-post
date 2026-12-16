@@ -7,6 +7,7 @@ const {
   normalizeThreadsUsername,
   readThreadsDmInbox,
   readThreadsDmMessages,
+  scrollDmToBottom,
   sendThreadsDmText,
 } = require("../src/services/threadsDm");
 const { evalInDom, makeDomPage, makeNode, makePage } = require("./helpers/threadsDmTestHarness");
@@ -783,6 +784,96 @@ describe("Threads DM service guards", () => {
     });
     expect(bestEffort).toHaveLength(1);
     expect(bestEffort[0].text).toBe("Pesan lama");
+  });
+
+  test("sendThreadsDmText tolerates GRID_MISSING while a brand-new /messages/new thread hydrates and calls onSubmitted", async () => {
+    const page = makePage({
+      url: "https://www.threads.com/messages/new",
+      rows: [],
+      appendOnEnter: true,
+      urlAfterEnter: "https://www.threads.com/messages/t/77",
+      recipientAfterEnter: true,
+    });
+    const baseEval = page.evaluate;
+    let postEnterReads = 0;
+    page.evaluate = async (script, arg) => {
+      const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_MESSAGES")) {
+        if (page.state.presses === 0) {
+          throw new Error("THREADS_DM_GRID_MISSING");
+        }
+        postEnterReads += 1;
+        if (postEnterReads <= 2) {
+          throw new Error("THREADS_DM_GRID_MISSING");
+        }
+      }
+      return baseEval(script, arg);
+    };
+    const submittedFlags = [];
+    const result = await sendThreadsDmText(page, "Halo pertama", {
+      username: "buyer123",
+      beforeSubmit: async () => true,
+      onSubmitted: async (verified) => {
+        submittedFlags.push(verified);
+        return true;
+      },
+    });
+    expect(result).toEqual({
+      status: "submitted",
+      threadUrl: "https://www.threads.com/messages/t/77",
+      deliveryVerified: true,
+      messageId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    });
+    expect(submittedFlags).toEqual([true]);
+    expect(postEnterReads).toBe(3);
+  });
+
+  test("sendThreadsDmText on existing thread marks unverified and still invokes onSubmitted when grid stays missing after hydration window", async () => {
+    const page = makePage({
+      url: "https://www.threads.com/messages/t/42",
+      rows: [{ text: "Apa masih ada?", justify: "flex-start" }],
+      appendOnEnter: true,
+      recipientOk: true,
+    });
+    const baseEval = page.evaluate;
+    let postEnterReads = 0;
+    page.evaluate = async (script, arg) => {
+      const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_MESSAGES") && page.state.presses > 0) {
+        postEnterReads += 1;
+        throw new Error("THREADS_DM_GRID_MISSING");
+      }
+      return baseEval(script, arg);
+    };
+    const submittedFlags = [];
+    const result = await sendThreadsDmText(page, "Masih ready kak", {
+      threadUrl: "https://www.threads.com/messages/t/42",
+      username: "buyer123",
+      beforeSubmit: async () => true,
+      onSubmitted: async (verified) => {
+        submittedFlags.push(verified);
+        return true;
+      },
+    });
+    expect(result).toEqual({
+      status: "unverified",
+      threadUrl: "https://www.threads.com/messages/t/42",
+      deliveryVerified: false,
+      messageId: null,
+    });
+    expect(submittedFlags).toEqual([false]);
+    expect(postEnterReads).toBe(2);
+  });
+
+  test("scrollDmToBottom rethrows THREADS_DM_GRID_AMBIGUOUS instead of swallowing to ok:false", async () => {
+    const ambiguousPage = {
+      evaluate: async () => {
+        throw new Error("THREADS_DM_GRID_AMBIGUOUS");
+      },
+    };
+    await expect(scrollDmToBottom(ambiguousPage)).rejects.toMatchObject({
+      code: "THREADS_DM_GRID_AMBIGUOUS",
+    });
   });
 
   test("polls briefly before returning empty when bubbles render slowly", async () => {

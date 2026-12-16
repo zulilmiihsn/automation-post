@@ -462,6 +462,9 @@ async function sendTextToThread(page, engine, text, options = {}) {
     error.code = "CHAT_ATTEMPT_BLOCKED";
     throw error;
   }
+  const buyerFirst = String(options.buyerFirst || "");
+  let deliveryVerified = false;
+  let verifiedMessageId = null;
   try {
     await assertChatPageReady(page);
     if (
@@ -470,20 +473,61 @@ async function sendTextToThread(page, engine, text, options = {}) {
       (await box.innerText()).trim()
     )
       throw new Error("Thread/kotak chat berubah setelah reservasi; draft tidak ditimpa");
+    const rawBefore = await page.evaluate(BUBBLES_JS, { buyerFirst }).catch(() => null);
+    const hasBaseline = Array.isArray(rawBefore);
+    const beforeIds = new Set(
+      hasBaseline ? rawBefore.map((row) => row?.messageId).filter(Boolean) : [],
+    );
     await box.click();
     await page.keyboard.insertText(text);
     if (options.beforeEnter) await options.beforeEnter();
     await assertChatPageReady(page);
+    const expectedText = text.replace(/\r\n/g, "\n").trim();
     if (
       normalizeThreadUrl(page.url()) !== target ||
       (await boxes.count()) !== 1 ||
-      (await box.innerText()).replace(/\r\n/g, "\n").trim() !== text.replace(/\r\n/g, "\n").trim()
+      (await box.innerText()).replace(/\r\n/g, "\n").trim() !== expectedText
     )
       throw new Error("Thread atau teks berubah sebelum Enter; submit dibatalkan");
     await box.press("Enter");
     await waitForChatComposerClear(page, box, target);
     await assertChatPageReady(page);
-    if ((await options.onSubmitted()) === false)
+
+    for (let attempt = 0; hasBaseline && attempt < 6; attempt += 1) {
+      if (normalizeThreadUrl(page.url()) !== target) {
+        verifiedMessageId = null;
+        break;
+      }
+      const rawAfter = await page.evaluate(BUBBLES_JS, { buyerFirst }).catch(() => null);
+      if (Array.isArray(rawAfter)) {
+        const match = rawAfter.find(
+          (row) =>
+            row &&
+            !row.sys &&
+            row.directionVerified === true &&
+            row.out === true &&
+            row.messageId &&
+            !beforeIds.has(row.messageId) &&
+            String(row.text || "")
+              .replace(/\r\n/g, "\n")
+              .trim() === expectedText,
+        );
+        if (match) {
+          if (normalizeThreadUrl(page.url()) === target) {
+            verifiedMessageId = match.messageId;
+          }
+          break;
+        }
+      }
+      if (attempt < 5 && typeof page.waitForTimeout === "function") {
+        await page.waitForTimeout(400);
+      } else {
+        break;
+      }
+    }
+
+    deliveryVerified = Boolean(verifiedMessageId);
+    if ((await options.onSubmitted(deliveryVerified)) === false)
       throw new Error("Pencatatan status submit tidak berhasil; reservasi harus diperiksa");
   } catch (cause) {
     /** @type {Error & { code?: string, cause?: unknown }} */
@@ -494,7 +538,11 @@ async function sendTextToThread(page, engine, text, options = {}) {
     error.cause = cause;
     throw error;
   }
-  return { status: "submitted" };
+  return {
+    status: deliveryVerified ? "submitted" : "unverified",
+    deliveryVerified,
+    messageId: verifiedMessageId,
+  };
 }
 
 module.exports = {

@@ -28,6 +28,15 @@ async function main() {
     const account = DataService.getThreadsAccount(search.account_id);
     if (!account || !account.linked || !account.is_active)
       throw new Error("Akun Threads tidak aktif atau belum login.");
+    const storedUsername = String(account.username || "")
+      .trim()
+      .replace(/^@+/, "")
+      .toLowerCase();
+    if (search.source === "agent" && !/^[a-z0-9._]{1,30}$/i.test(storedUsername)) {
+      throw new Error(
+        "Username akun Threads belum terverifikasi. Login ulang akun Threads secara manual.",
+      );
+    }
     const profile = account.profile;
     const profileDir = path.isAbsolute(profile) ? profile : path.resolve(__dirname, "..", profile);
     session = await openThreadsSession({
@@ -37,11 +46,34 @@ async function main() {
     });
     if (search.source === "agent") {
       const username = await getThreadsReplyAccountUsername(session.page);
+      const liveUsername = String(username || "")
+        .trim()
+        .replace(/^@+/, "")
+        .toLowerCase();
+      if (!/^[a-z0-9._]{1,30}$/i.test(liveUsername)) {
+        throw new Error("Identitas sesi Threads tidak valid.");
+      }
+      if (liveUsername !== storedUsername) {
+        throw new Error(
+          `Identitas sesi Threads (@${liveUsername}) berbeda dari akun tersimpan (@${storedUsername}). Login ulang secara manual.`,
+        );
+      }
       DataService.bindThreadsAgentIdentity(id, username);
       console.log(`[THREADS] Identitas agent terverifikasi: @${username}.`);
       await runThreadsAgent({ page: session.page, searchId: id, store: DataService });
       console.log("[THREADS] Pemeriksaan agent selesai.");
       return;
+    }
+    if (storedUsername) {
+      const liveUsername = String((await getThreadsReplyAccountUsername(session.page)) || "")
+        .trim()
+        .replace(/^@+/, "")
+        .toLowerCase();
+      if (!/^[a-z0-9._]{1,30}$/i.test(liveUsername) || liveUsername !== storedUsername) {
+        throw new Error(
+          `Identitas sesi Threads (@${liveUsername || "-"}) berbeda dari akun tersimpan (@${storedUsername}). Login ulang secara manual.`,
+        );
+      }
     }
     const result =
       search.source === "feed"

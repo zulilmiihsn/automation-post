@@ -282,6 +282,7 @@ class ChatService {
             const incomingHash = createHash("sha256").update(decision.clientMessage).digest("hex");
             const sendOutcome = await sendTextToThread(this.page, this.engine, finalReply, {
               threadUrl,
+              buyerFirst: row.buyer,
               beforeEnter: async () => {
                 const history = await this._readHistory(row.buyer, threadUrl);
                 if (!history.length || history.some((m) => m.isOutgoing === null))
@@ -298,20 +299,21 @@ class ChatService {
               beforeSubmit: () =>
                 options.accountId &&
                 DataService.reserveChatReply(options.accountId, threadUrl, incomingHash),
-              onSubmitted: () =>
+              onSubmitted: (verified) =>
                 DataService.updateChatReplyAttempt(
                   options.accountId,
                   threadUrl,
                   incomingHash,
-                  "submitted",
+                  verified ? "submitted" : "unverified",
                 ),
             });
-            processedCount++;
             const deliveryVerified = Boolean(sendOutcome?.deliveryVerified);
+            if (deliveryVerified) processedCount++;
             threadResults.push({
               buyer: row.buyer,
-              status: "submitted",
+              status: deliveryVerified ? "submitted" : "unverified",
               deliveryVerified,
+              messageId: sendOutcome?.messageId || null,
               reply: finalReply.slice(0, 200),
             });
             if (!deliveryVerified) {
@@ -319,7 +321,7 @@ class ChatService {
                 `Submit chat untuk "${row.buyer}" belum terverifikasi delivery; batch dihentikan.`,
               );
               return {
-                success: true,
+                success: false,
                 uncertain: true,
                 replied: processedCount,
                 threads: threadResults,
@@ -447,6 +449,7 @@ class ChatService {
         const hash = createHash("sha256").update(`followup\0${previous.text}`).digest("hex");
         const sendOutcome = await sendTextToThread(this.page, this.engine, finalReply, {
           threadUrl,
+          buyerFirst: thread.buyer,
           beforeEnter: async () => {
             const current = await this._readHistory(thread.buyer, threadUrl);
             if (!current.length || current.some((m) => m.isOutgoing === null))
@@ -462,15 +465,21 @@ class ChatService {
           },
           beforeSubmit: () =>
             account.id && DataService.reserveChatReply(account.id, threadUrl, hash),
-          onSubmitted: () =>
-            DataService.updateChatReplyAttempt(account.id, threadUrl, hash, "submitted"),
+          onSubmitted: (verified) =>
+            DataService.updateChatReplyAttempt(
+              account.id,
+              threadUrl,
+              hash,
+              verified ? "submitted" : "unverified",
+            ),
         });
         const deliveryVerified = Boolean(sendOutcome?.deliveryVerified);
         out.push({
           key: thread.key,
           buyer: thread.buyer,
-          status: "submitted",
+          status: deliveryVerified ? "submitted" : "unverified",
           deliveryVerified,
+          messageId: sendOutcome?.messageId || null,
           reply: finalReply.slice(0, 200),
         });
         if (!deliveryVerified) {

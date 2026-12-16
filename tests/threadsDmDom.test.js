@@ -1,6 +1,7 @@
 const {
   THREADS_DM_CLICK_ACCEPT_JS,
   THREADS_DM_FIND_ACCEPT_JS,
+  THREADS_DM_FIND_TO_SEARCH_INPUT_JS,
   THREADS_DM_INBOX_JS,
   THREADS_DM_MESSAGES_JS,
   THREADS_DM_SCROLL_BOTTOM_JS,
@@ -1686,5 +1687,178 @@ describe("Threads DM DOM scripts", () => {
       { text: "Budi Santoso", justify: "unknown" },
       { text: "Halo min mau tanya harga", justify: "unknown" },
     ]);
+  });
+
+  test("resolves pending-request conversation grid deterministically when left inbox is empty and no composer exists", () => {
+    const emptyLeftInboxGrid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 60, width: 320, height: 640 },
+      children: [
+        makeNode({
+          text: "No messages yet",
+          rect: { top: 240, left: 120, width: 180, height: 24 },
+        }),
+      ],
+    });
+    const pendingRequestGrid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 420, width: 760, height: 540 },
+      children: [
+        makeNode({
+          attrs: { role: "row" },
+          rect: { top: 180, left: 440, width: 700, height: 40 },
+          children: [
+            makeNode({
+              attrs: { role: "gridcell" },
+              style: { display: "flex", flexDirection: "row", justifyContent: "flex-start" },
+              rect: { top: 180, left: 440, width: 300, height: 32 },
+              children: [
+                makeNode({
+                  text: "Permintaan pesan pembeli baru",
+                  rect: { top: 184, left: 450, width: 260, height: 24 },
+                }),
+              ],
+            }),
+          ],
+        }),
+        makeNode({
+          tag: "button",
+          text: "Accept",
+          rect: { top: 560, left: 700, width: 90, height: 34 },
+        }),
+      ],
+    });
+    const emptyInboxWithPendingRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [emptyLeftInboxGrid, pendingRequestGrid],
+    });
+    expect(evalInDom(emptyInboxWithPendingRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Permintaan pesan pembeli baru", justify: "flex-start" },
+    ]);
+
+    // Left inbox grid with list semantics and no /messages/t/ anchors is also excluded cleanly
+    const listSemanticLeftGrid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 60, width: 320, height: 640 },
+      children: [
+        makeNode({
+          attrs: { role: "list" },
+          rect: { top: 120, left: 70, width: 300, height: 500 },
+        }),
+      ],
+    });
+    const listLeftRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [listSemanticLeftGrid, pendingRequestGrid],
+    });
+    expect(evalInDom(listLeftRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Permintaan pesan pembeli baru", justify: "flex-start" },
+    ]);
+  });
+
+  test("THREADS_DM_FIND_TO_SEARCH_INPUT_JS scopes strictly to right-pane To: input when desktop /messages/new renders 2 Search inputs", () => {
+    const leftInboxSearch = makeNode({
+      tag: "input",
+      attrs: { placeholder: "Search" },
+      rect: { top: 64, left: 80, width: 280, height: 36 },
+    });
+    const rightToSearch = makeNode({
+      tag: "input",
+      attrs: { placeholder: "Search" },
+      rect: { top: 64, left: 480, width: 520, height: 36 },
+    });
+    const desktopNewMessageRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          rect: { top: 0, left: 60, width: 340, height: 800 },
+          children: [
+            makeNode({
+              tag: "h1",
+              text: "Messages",
+              rect: { top: 16, left: 80, width: 140, height: 28 },
+            }),
+            leftInboxSearch,
+            makeNode({
+              attrs: { role: "grid" },
+              rect: { top: 120, left: 60, width: 340, height: 640 },
+            }),
+          ],
+        }),
+        makeNode({
+          rect: { top: 0, left: 420, width: 820, height: 800 },
+          children: [
+            makeNode({
+              rect: { top: 56, left: 440, width: 720, height: 48 },
+              children: [
+                makeNode({
+                  tag: "span",
+                  text: "To:",
+                  rect: { top: 68, left: 440, width: 32, height: 24 },
+                }),
+                rightToSearch,
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(desktopNewMessageRoot, THREADS_DM_FIND_TO_SEARCH_INPUT_JS)).toEqual({
+      count: 1,
+      index: 1,
+    });
+
+    // Absent To: scope (only inbox search present) -> fails closed (count 0)
+    const inboxOnlyRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          rect: { top: 0, left: 60, width: 340, height: 800 },
+          children: [
+            makeNode({
+              tag: "h1",
+              text: "Messages",
+              rect: { top: 16, left: 80, width: 140, height: 28 },
+            }),
+            leftInboxSearch,
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(inboxOnlyRoot, THREADS_DM_FIND_TO_SEARCH_INPUT_JS)).toEqual({
+      count: 0,
+      index: -1,
+    });
+
+    // Two inputs inside To: container -> ambiguous (count 2, index -1)
+    const ambiguousToRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [
+        makeNode({
+          rect: { top: 56, left: 440, width: 720, height: 48 },
+          children: [
+            makeNode({
+              tag: "span",
+              text: "To:",
+              rect: { top: 68, left: 440, width: 32, height: 24 },
+            }),
+            makeNode({
+              tag: "input",
+              attrs: { placeholder: "Search" },
+              rect: { top: 64, left: 480, width: 220, height: 36 },
+            }),
+            makeNode({
+              tag: "input",
+              attrs: { placeholder: "Search" },
+              rect: { top: 64, left: 720, width: 220, height: 36 },
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(evalInDom(ambiguousToRoot, THREADS_DM_FIND_TO_SEARCH_INPUT_JS)).toEqual({
+      count: 2,
+      index: -1,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../services/api";
 import styles from "./ThreadsModal.module.css";
 
@@ -15,10 +15,11 @@ function safeUrl(value) {
   }
 }
 
-export default function ThreadsReplies({ postId, title, busy }) {
+export default function ThreadsReplies({ postId, title, busy, automation = null }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [scanning, setScanning] = useState(false);
+  const prevAutomationStatusRef = useRef(automation?.status);
   const [draftId, setDraftId] = useState(null);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
@@ -34,26 +35,28 @@ export default function ThreadsReplies({ postId, title, busy }) {
     Promise.resolve().then(load);
   }, [load]);
   useEffect(() => {
+    const prevStatus = prevAutomationStatusRef.current;
+    prevAutomationStatusRef.current = automation?.status;
     if (!scanning) return undefined;
-    const timer = setInterval(async () => {
-      try {
-        const response = await fetch("/api/automation-status");
-        if (response.ok && !(await response.json()).isRunningThreads) {
-          setScanning(false);
-          await load();
-        }
-      } catch {
-        /* Keep waiting until the queue status can be read. */
-      }
-    }, 2500);
-    return () => clearInterval(timer);
-  }, [scanning, load]);
+    if (
+      automation?.ready &&
+      automation.status !== prevStatus &&
+      !automation.status?.isRunningThreads
+    ) {
+      Promise.resolve().then(async () => {
+        setScanning(false);
+        await load();
+      });
+    }
+    return undefined;
+  }, [scanning, automation?.ready, automation?.status, load]);
   const sync = async () => {
     setError("");
     setNotice("");
     try {
       await api.syncThreadsReplies(postId);
       setScanning(true);
+      automation?.refresh?.();
     } catch (err) {
       setError(err.message);
     }

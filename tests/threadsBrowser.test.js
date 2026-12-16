@@ -105,23 +105,37 @@ describe("Threads browser helpers", () => {
     await expect(attachImage({}, dialog, "image.png")).rejects.toThrow("Input tidak ditemukan");
   });
 
-  test.each([
-    [["/@account", "/@account"], "account"],
-    [["/@account", "/@other"], null],
-    [["/@account/post/123"], null],
-  ])("reads the sidebar profile links %j as %s without navigating", async (hrefs, username) => {
-    const profileLinks = {
-      first: () => ({ waitFor: async () => {} }),
-      evaluateAll: async () => hrefs,
+  test("reads verified sidebar profile link via unified throwing reader without navigating", async () => {
+    const makeNavPage = (href) => {
+      const profileLink = {
+        waitFor: jest.fn().mockResolvedValue(undefined),
+        getAttribute: jest.fn().mockResolvedValue(href),
+      };
+      return {
+        url: () => "https://www.threads.com/",
+        goto: jest.fn(),
+        locator: jest.fn(() => ({
+          first: () => ({
+            getByRole: jest.fn(() => profileLink),
+          }),
+        })),
+      };
     };
-    const page = {
-      url: () => "https://www.threads.com/",
-      goto: jest.fn(),
-      locator: jest.fn(() => ({ filter: () => profileLinks })),
-    };
-    await expect(getThreadsUsername(page)).resolves.toBe(username);
-    expect(page.locator).toHaveBeenCalledWith('[role="navigation"] a[role="link"][href^="/@"]');
-    expect(page.goto).not.toHaveBeenCalled();
+
+    const okPage = makeNavPage("/@account");
+    await expect(getThreadsUsername(okPage)).resolves.toBe("account");
+    expect(okPage.locator).toHaveBeenCalledWith('[role="navigation"]');
+    expect(okPage.goto).not.toHaveBeenCalled();
+
+    const invalidHrefPage = makeNavPage("/@account/post/123");
+    await expect(getThreadsUsername(invalidHrefPage)).rejects.toThrow(
+      "Identitas profil Threads tidak dapat dipastikan.",
+    );
+
+    const missingHrefPage = makeNavPage(null);
+    await expect(getThreadsUsername(missingHrefPage)).rejects.toThrow(
+      "Identitas profil Threads tidak dapat dipastikan.",
+    );
   });
 
   test("recognizes Threads domains", () => {

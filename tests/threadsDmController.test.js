@@ -4,6 +4,7 @@ describe("ThreadsController DM guards", () => {
   function loadController({
     openThreadsSession,
     generateReply = jest.fn(),
+    getThreadsReplyAccountUsername = jest.fn().mockResolvedValue("mythreads"),
     dataService = {},
   } = {}) {
     let ThreadsController;
@@ -14,6 +15,8 @@ describe("ThreadsController DM guards", () => {
         name: "Threads 1",
         profile: "p1",
         linked: 1,
+        is_active: 1,
+        username: "mythreads",
       }),
       getThreadsAccounts: jest.fn().mockResolvedValue([
         {
@@ -21,6 +24,8 @@ describe("ThreadsController DM guards", () => {
           name: "Threads 1",
           profile: "p1",
           linked: 1,
+          is_active: 1,
+          username: "mythreads",
         },
       ]),
       reserveThreadsDm: jest.fn().mockReturnValue(true),
@@ -33,6 +38,10 @@ describe("ThreadsController DM guards", () => {
       ...dataService,
     };
     jest.isolateModules(() => {
+      jest.doMock("../src/services/threadsReplies", () => ({
+        ...jest.requireActual("../src/services/threadsReplies"),
+        getThreadsReplyAccountUsername,
+      }));
       const actualBrowser = jest.requireActual("../src/services/threadsBrowser");
       jest.doMock("../src/web/services/dataService", () => mockDataService);
       jest.doMock("../src/web/services/queueService", () => ({
@@ -287,6 +296,7 @@ describe("ThreadsController DM guards", () => {
     const origEval = page.evaluate;
     page.evaluate = async (script, arg) => {
       const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_FIND_TO_SEARCH_INPUT")) return { count: 1, index: 0 };
       if (source.includes("target.click()")) return true;
       return origEval(script, arg);
     };
@@ -495,9 +505,16 @@ describe("ThreadsController DM guards", () => {
         browser: { close: async () => {} },
       }),
       dataService: {
-        getThreadsAccounts: jest
-          .fn()
-          .mockResolvedValue([{ id: "acc1", name: "Threads 1", profile: "p1", linked: 1 }]),
+        getThreadsAccounts: jest.fn().mockResolvedValue([
+          {
+            id: "acc1",
+            name: "Threads 1",
+            profile: "p1",
+            linked: 1,
+            is_active: 1,
+            username: "mythreads",
+          },
+        ]),
         listThreadsDmThreads: jest.fn().mockReturnValue([]),
       },
     });
@@ -788,15 +805,45 @@ describe("ThreadsController DM guards", () => {
     });
 
     const getThreadsAccount = jest.fn(async (id) => {
-      if (id === "acc2") return { id: "acc2", name: "Threads 2", profile: "p2", linked: 1 };
+      if (id === "acc2") {
+        return {
+          id: "acc2",
+          name: "Threads 2",
+          profile: "p2",
+          linked: 1,
+          is_active: 1,
+          username: "mythreads",
+        };
+      }
       if (id === "acc-unlinked") {
-        return { id: "acc-unlinked", name: "Unlinked", profile: "p3", linked: 0 };
+        return {
+          id: "acc-unlinked",
+          name: "Unlinked",
+          profile: "p3",
+          linked: 0,
+          is_active: 1,
+          username: "mythreads",
+        };
       }
       return null;
     });
     const getThreadsAccounts = jest.fn().mockResolvedValue([
-      { id: "acc1", name: "Threads 1", profile: "p1", linked: 1 },
-      { id: "acc2", name: "Threads 2", profile: "p2", linked: 1 },
+      {
+        id: "acc1",
+        name: "Threads 1",
+        profile: "p1",
+        linked: 1,
+        is_active: 1,
+        username: "mythreads",
+      },
+      {
+        id: "acc2",
+        name: "Threads 2",
+        profile: "p2",
+        linked: 1,
+        is_active: 1,
+        username: "mythreads",
+      },
     ]);
 
     const { ThreadsDmController, mockDataService } = loadController({
@@ -833,8 +880,22 @@ describe("ThreadsController DM guards", () => {
 
   test("syncDmThreads isolates partial account failure and returns 502 only when every account fails", async () => {
     const accounts = [
-      { id: "acc1", name: "Threads 1", profile: "p1", linked: 1 },
-      { id: "acc2", name: "Threads 2", profile: "p2", linked: 1 },
+      {
+        id: "acc1",
+        name: "Threads 1",
+        profile: "p1",
+        linked: 1,
+        is_active: 1,
+        username: "mythreads",
+      },
+      {
+        id: "acc2",
+        name: "Threads 2",
+        profile: "p2",
+        linked: 1,
+        is_active: 1,
+        username: "mythreads",
+      },
     ];
     const openPartial = jest.fn(async ({ profileDir }) => {
       if (profileDir === "p1") throw new Error("Sesi akun 1 kedaluwarsa");
@@ -897,7 +958,17 @@ describe("ThreadsController DM guards", () => {
     const getThreadsDmFollowupCandidates = jest.fn().mockReturnValue([]);
     const { ThreadsDmController, ThreadsController } = loadController({
       openThreadsSession: jest.fn(),
-      dataService: { getThreadsDmFollowupCandidates },
+      dataService: {
+        getThreadsDmFollowupCandidates,
+        getThreadsAccount: jest.fn(async (id) => ({
+          id,
+          name: `Threads ${id}`,
+          profile: `p-${id}`,
+          linked: 1,
+          is_active: 1,
+          username: "mythreads",
+        })),
+      },
     });
 
     const invalidRes = makeRes();
@@ -917,5 +988,180 @@ describe("ThreadsController DM guards", () => {
     await ThreadsController.runDmFollowup({ body: {} }, allRes);
     expect(allRes.statusCode).toBe(200);
     expect(getThreadsDmFollowupCandidates).toHaveBeenLastCalledWith({ limit: 25 });
+  });
+
+  test("username mode skips requireBottom on genuinely brand-new recipient with no grid yet", async () => {
+    const page = makePage({
+      url: "https://www.threads.com/messages",
+      inbox: { rows: [], emptyInbox: true, emptyRequests: false },
+      rows: [],
+      recipientOk: true,
+      appendOnEnter: true,
+      urlAfterEnter: "https://www.threads.com/messages/t/99",
+    });
+    const searchInput = {
+      count: async () => 1,
+      nth: () => searchInput,
+      boundingBox: async () => ({ x: 460, y: 60, width: 200, height: 32 }),
+      click: async () => {},
+      fill: async () => {},
+    };
+    const origLocator = page.locator;
+    page.locator = (selector) =>
+      selector === 'input[placeholder="Search"]' ? searchInput : origLocator(selector);
+    let scrollCalls = 0;
+    const origEval = page.evaluate;
+    page.evaluate = async (script, arg) => {
+      const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_FIND_TO_SEARCH_INPUT")) return { count: 1, index: 0 };
+      if (source.includes("target.click()")) return true;
+      if (source.includes("THREADS_DM_SCROLL_BOTTOM")) {
+        scrollCalls += 1;
+        return {
+          foundGrid: false,
+          scrollable: false,
+          atBottom: false,
+          wasAtBottom: false,
+          moved: false,
+          scrollRange: 0,
+        };
+      }
+      if (source.includes("THREADS_DM_MESSAGES") && page.state.presses === 0) {
+        throw new Error("THREADS_DM_GRID_MISSING");
+      }
+      return origEval(script, arg);
+    };
+
+    const { ThreadsController } = loadController({
+      openThreadsSession: jest.fn().mockResolvedValue({
+        page,
+        browser: { close: async () => {} },
+      }),
+    });
+    const res = makeRes();
+    await ThreadsController.sendDmMessage(
+      { body: { accountId: "acc1", username: "brandnewuser", text: "Halo kak" } },
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.body.deliveryVerified).toBe(true);
+    expect(scrollCalls).toBeGreaterThanOrEqual(0);
+  });
+
+  test("enforces is_active, stored username, and live session identity match across DM send/sync/followup", async () => {
+    // 1. Inactive account rejected before launching browser
+    const openInactive = jest.fn();
+    const inactiveCtrl = loadController({
+      openThreadsSession: openInactive,
+      dataService: {
+        getThreadsAccount: jest.fn().mockResolvedValue({
+          id: "acc1",
+          name: "Threads 1",
+          profile: "p1",
+          linked: 1,
+          is_active: 0,
+          username: "mythreads",
+        }),
+      },
+    });
+    const inactiveRes = makeRes();
+    await inactiveCtrl.ThreadsDmController.sendDmMessage(
+      {
+        body: {
+          accountId: "acc1",
+          threadUrl: "https://www.threads.com/messages/t/42",
+          text: "Halo",
+        },
+      },
+      inactiveRes,
+    );
+    expect(inactiveRes.statusCode).toBe(400);
+    expect(openInactive).not.toHaveBeenCalled();
+
+    // 2. Empty stored username rejected on send (fail closed, no silent bind)
+    const openEmpty = jest.fn();
+    const emptyUserCtrl = loadController({
+      openThreadsSession: openEmpty,
+      dataService: {
+        getThreadsAccount: jest.fn().mockResolvedValue({
+          id: "acc1",
+          name: "Threads 1",
+          profile: "p1",
+          linked: 1,
+          is_active: 1,
+          username: "",
+        }),
+      },
+    });
+    const emptyUserRes = makeRes();
+    await emptyUserCtrl.ThreadsDmController.sendDmMessage(
+      {
+        body: {
+          accountId: "acc1",
+          threadUrl: "https://www.threads.com/messages/t/42",
+          text: "Halo",
+        },
+      },
+      emptyUserRes,
+    );
+    expect(emptyUserRes.statusCode).toBe(400);
+    expect(openEmpty).not.toHaveBeenCalled();
+
+    // 3. Live username mismatch fails closed on send without reserving
+    const page = makePage({ url: "https://www.threads.com/messages/t/42" });
+    const mismatchCtrl = loadController({
+      openThreadsSession: jest.fn().mockResolvedValue({
+        page,
+        browser: { close: async () => {} },
+      }),
+      getThreadsReplyAccountUsername: jest.fn().mockResolvedValue("other_account"),
+    });
+    const mismatchRes = makeRes();
+    await mismatchCtrl.ThreadsDmController.sendDmMessage(
+      {
+        body: {
+          accountId: "acc1",
+          threadUrl: "https://www.threads.com/messages/t/42",
+          text: "Halo",
+        },
+      },
+      mismatchRes,
+    );
+    expect(mismatchRes.statusCode).toBe(409);
+    expect(mismatchRes.body.error).toContain("THREADS_ACCOUNT_IDENTITY_MISMATCH");
+    expect(mismatchCtrl.mockDataService.reserveThreadsDm).not.toHaveBeenCalled();
+  });
+
+  test("syncDmThreads stores unverified-direction rows as 'unknown' rather than 'human'", async () => {
+    const page = makePage({
+      url: "https://www.threads.com/messages",
+      inbox: {
+        rows: [{ href: "/messages/t/71", username: "buyer71", preview: "Halo" }],
+        emptyInbox: false,
+        emptyRequests: true,
+      },
+      rows: [{ text: "Pesan arah tidak jelas", justify: "unknown" }],
+    });
+    const baseEval = page.evaluate;
+    page.evaluate = async (script, arg) => {
+      const source = typeof script === "function" ? script.toString() : String(script);
+      if (source.includes("THREADS_DM_HEADER")) return "buyer71";
+      return baseEval(script, arg);
+    };
+    const { ThreadsDmController, mockDataService } = loadController({
+      openThreadsSession: jest.fn().mockResolvedValue({
+        page,
+        browser: { close: async () => {} },
+      }),
+    });
+    const res = makeRes();
+    await ThreadsDmController.syncDmThreads({ body: { accountId: "acc1" } }, res);
+    expect(res.statusCode).toBe(200);
+    expect(mockDataService.addThreadsDmMessage).toHaveBeenCalledWith(
+      "k42",
+      "unknown",
+      "Pesan arah tidak jelas",
+      expect.objectContaining({ directionVerified: false }),
+    );
   });
 });

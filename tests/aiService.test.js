@@ -100,6 +100,19 @@ describe("AI listing field generation", () => {
     expect(result.category).toBe("Mebel");
   });
 
+  test("prevents step 3 from overwriting the step 1 category with a different category", async () => {
+    AIService.requestCompletion = jest
+      .fn()
+      .mockResolvedValueOnce(JSON.stringify({ category: "Mebel" }))
+      .mockResolvedValueOnce(makeFieldsResponse("Elektronik"));
+
+    await expect(
+      AIService.generateFieldsFromDescription({
+        description: "Meja kayu solid untuk ruang tamu",
+      }),
+    ).rejects.toThrow(/category/i);
+  });
+
   test("validates and normalizes listing output", async () => {
     AIService.requestCompletion = jest.fn().mockResolvedValue(
       JSON.stringify({

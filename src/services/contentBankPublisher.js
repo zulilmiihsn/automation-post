@@ -309,7 +309,11 @@ async function runSingleChannelPublish({
           409,
         );
       }
-      const verifiedUsername = assertLiveUsernameMatches(account.username, liveUsername, "instagram");
+      const verifiedUsername = assertLiveUsernameMatches(
+        account.username,
+        liveUsername,
+        "instagram",
+      );
       if (typeof beforeReserve === "function") {
         beforeReserve();
         reserved = true;
@@ -341,11 +345,10 @@ async function runSingleChannelPublish({
   } catch (error) {
     if (!reserved) throw error;
     const code = error && /** @type {Error & { code?: string }} */ (error).code;
-    const isUncertainSubmit = code === "X_POST_SUBMIT_UNCERTAIN";
     return {
-      status: isUncertainSubmit ? "unverified" : "failed",
+      status: "unverified",
       postUrl: null,
-      error: String(error?.message || code || "Gagal mempublish target Bank Konten."),
+      error: String(error?.message || code || "Status publish Bank Konten belum terverifikasi."),
     };
   } finally {
     if (session?.browser) {

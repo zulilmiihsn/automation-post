@@ -34,11 +34,18 @@ function selectActiveDmViewport() {
   const candidates = /** @type {any[]} */ ([
     ...document.querySelectorAll('[data-testid="DmActivityViewport"]'),
   ]).filter(hasVisibleBox);
-  const withComposer = candidates.filter((vp) => {
-    const composer = vp.querySelector('[data-testid="dmComposerTextInput"]');
-    return Boolean(composer && hasVisibleBox(composer));
-  });
-  return withComposer.length === 1 ? withComposer[0] : null;
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+  const withEntries = candidates.filter((vp) =>
+    [...vp.querySelectorAll('[data-testid="messageEntry"]')].some(hasVisibleBox),
+  );
+  if (withEntries.length === 1) return withEntries[0];
+  if (withEntries.length > 1) throw new Error("X_DM_VIEWPORT_AMBIGUOUS");
+  const withScroller = candidates.filter((vp) =>
+    [...vp.querySelectorAll('[data-testid="DmScrollerContainer"]')].some(hasVisibleBox),
+  );
+  if (withScroller.length === 1) return withScroller[0];
+  throw new Error("X_DM_VIEWPORT_AMBIGUOUS");
 }
 
 function readDmStateDom() {
@@ -481,7 +488,6 @@ const X_DM_INBOX_JS = serializeBrowserScript("X_DM_INBOX", readInboxDom, [
 const X_DM_HEADER_JS = serializeBrowserScript("X_DM_HEADER", readHeaderDom, [
   hasVisibleBox,
   isVisibleInViewport,
-  selectActiveDmViewport,
 ]);
 const X_DM_MESSAGES_JS = serializeBrowserScript("X_DM_MESSAGES", extractMessagesDom, [
   hasVisibleBox,

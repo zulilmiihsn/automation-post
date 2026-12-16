@@ -50,8 +50,8 @@ node scripts/agent-cli.js affiliate queue
 
 # Affiliate Agentic — agent mencari tahu & memilih sendiri, user cukup beri link
 node scripts/agent-cli.js affiliate research "https://s.shopee.co.id/..." --create
-node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --queue
-node scripts/agent-cli.js affiliate hunt <itemId> --channel=threads --playbook=comment --limit=3
+node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --queue --account=<accountId>
+node scripts/agent-cli.js affiliate hunt <itemId> --channel=threads --account=<accountId> --playbook=comment --limit=3
 
 # Riset, Reply, Jadwal, & Inbox (facebook | threads | instagram | x)
 node scripts/agent-cli.js threads search --account=<id> --query="cari motor berau"
@@ -124,8 +124,8 @@ Sample `post.json` for `posts create --json-file=post.json`:
 User cukup memberi link affiliate. Agent yang bekerja penuh dari terminal:
 
 1. **Intake — `affiliate research <url> [--create]`**: CLI memvalidasi URL HTTPS publik (anti-SSRF di setiap hop redirect, maks 5 hop), mengambil metadata produk (OG tags, JSON-LD Product), lalu mengusulkan nama produk, program/marketplace, kata kunci, dan poin jual. **URL affiliate asli user tetap dipertahankan** (`resolvedUrl` disimpan terpisah untuk transparansi) agar tracking komisi shortlink tidak hilang.
-2. **Rekomendasi harian — `affiliate today [--limit=N] [--channel=...] [--playbook=...] [--queue]`**: CLI menghitung skor transparan per item (prioritas manual + bonus komisi %, foto, poin jual, kata kunci, kesegaran, penalti bila sudah diantrekan hari ini berdasarkan WITA/+08:00), memilih yang terbaik dengan keragaman program, lalu membuat draft AI per item. `--queue` menyimpan draft ke antrean affiliate (otomatis tanpa target auto-publish jika channel tidak didukung seperti Facebook atau Instagram tanpa foto lokal).
-3. **Hunt target — `affiliate hunt <itemId> [--channel=threads|x] [--playbook=comment|quote] [--queue]`**: CLI mencari postingan publik berdasarkan kata kunci item (polling exact `searchId` untuk Threads, unwrap `results` untuk X), memberi skor niat beli, membuang postingan akun sendiri (lookup username penuh), lalu membuat draft komentar/quote per kandidat. `--queue` menyimpan draft **tanpa target auto-publish feed** (dengan catatan `[Target: <url>]`) agar komentar tidak pernah terposting sebagai post feed mandiri.
+2. **Rekomendasi harian — `affiliate today [--limit=N] [--channel=...] [--playbook=...] [--queue --account=<id>]`**: CLI menghitung skor transparan per item (prioritas manual + bonus komisi %, foto, poin jual, kata kunci, kesegaran, penalti bila sudah diantrekan hari ini berdasarkan WITA/+08:00), memilih yang terbaik dengan keragaman program, lalu membuat draft AI per item. `--queue` wajib menyertakan `--account=<id>` untuk channel auto-publish (dan otomatis tanpa target auto-publish jika channel tidak didukung seperti Facebook atau Instagram tanpa foto lokal).
+3. **Hunt target — `affiliate hunt <itemId> --account=<id> [--channel=threads|x] [--playbook=comment|quote] [--queue]`**: CLI mencari postingan publik berdasarkan kata kunci item (polling exact `searchId` untuk Threads, unwrap `results` untuk X), memberi skor niat beli, membuang postingan akun sendiri (lookup username penuh), lalu membuat draft komentar/quote per kandidat. `--queue` menyimpan draft **tanpa target auto-publish feed** (dengan catatan `[Target: <url>]`) agar komentar tidak pernah terposting sebagai post feed mandiri.
 
 Approval gate tetap berlaku: agent menyajikan rencana (link terpilih, alasan skor, target, draft) dan hanya mengeksekusi antrean/publish setelah user menyetujui, kecuali user secara eksplisit memerintahkan mode auto-queue (--queue) untuk run tersebut.
 

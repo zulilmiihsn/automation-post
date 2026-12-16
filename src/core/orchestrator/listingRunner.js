@@ -3,6 +3,7 @@ const path = require("node:path");
 const FacebookBot = require("../bot");
 const DataService = require("../../web/services/dataService");
 const RateLimiter = require("../../services/rateLimiter");
+const MarketplaceService = require("../../services/marketplace");
 const { selectLeastUsedPhotos } = require("./viralRunner");
 const { runSingleAccountChat } = require("./chatRunner");
 
@@ -158,7 +159,10 @@ async function processAccount(ctx, account, activeListings) {
       err.code === "SHARE_SUBMIT_UNCERTAIN"
     ) {
       ctx.stopped = true;
-      ctx.logger.error(`[${displayName}] Antrean akun dihentikan karena hasil belum terverifikasi:`, err);
+      ctx.logger.error(
+        `[${displayName}] Antrean akun dihentikan karena hasil belum terverifikasi:`,
+        err,
+      );
       throw err;
     }
     if (err.message !== "ACCOUNT_LIMIT_REACHED" && err.message !== "BROWSER_CLOSED") {
@@ -236,9 +240,7 @@ async function phase1FeedAndShare(ctx, bot, account, listing) {
           err.code = "FEED_PUBLISH_UNCERTAIN";
           throw err;
         }
-        ctx.logger.success(
-          `[${displayName}] Berhasil menyimpan link post baru ke DB: ${shareUrl}`,
-        );
+        ctx.logger.success(`[${displayName}] Berhasil menyimpan link post baru ke DB: ${shareUrl}`);
         ctx.logger.info(`[SYSTEM] [REFRESH_UI] Data link berhasil disimpan`);
       }
       if (!postSuccess) {
@@ -265,13 +267,7 @@ async function phase1FeedAndShare(ctx, bot, account, listing) {
         );
         /** @type {Array<{ status?: string }>} */
         const shareSummary = [];
-        accountRestricted = await ctx._shareToGroups(
-          bot,
-          account,
-          listing,
-          shareUrl,
-          shareSummary,
-        );
+        accountRestricted = await ctx._shareToGroups(bot, account, listing, shareUrl, shareSummary);
         if (shareSummary.some((item) => item.status === "unverified")) {
           /** @type {Error & { code?: string }} */
           const err = new Error(
@@ -326,10 +322,15 @@ async function phase2Marketplace(ctx, bot, account, listing) {
       return false;
     }
 
+    await bot.page.bringToFront();
+    const baselineUrls =
+      typeof bot.marketplace?.collectSellingListingUrls === "function"
+        ? await bot.marketplace.collectSellingListingUrls()
+        : await MarketplaceService.collectSellingListingUrls(bot.page);
+
     const createUrl = resolveMarketplaceCreateUrl(listing);
     ctx.logger.info(`[${displayName}] Menuju Marketplace: ${createUrl}`);
     ctx.logger.method("TRY", "orchestrator.phase.marketplace", `createUrl=${createUrl}`);
-    await bot.page.bringToFront();
     await bot.page.goto(createUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60000,
@@ -342,6 +343,7 @@ async function phase2Marketplace(ctx, bot, account, listing) {
         maxGroups: Math.min(listing.maxGroups || 20, 20),
       },
       {
+        baselineUrls,
         beforePublish: () =>
           RateLimiter.canAct(account.id, "post") &&
           DataService.claimMarketplaceListing(
@@ -504,8 +506,7 @@ async function processListing(ctx, bot, account, listing, count, total) {
 
     const marketplaceSuccess = await ctx._phase2Marketplace(bot, account, listing);
     const includesMarketplace =
-      listing.postMarketplace !== false &&
-      (ctx.runMode === "all" || ctx.runMode === "marketplace");
+      listing.postMarketplace !== false && (ctx.runMode === "all" || ctx.runMode === "marketplace");
     if (includesMarketplace && bot.marketplace?.publishResponseUnverified) {
       /** @type {Error & { code?: string }} */
       const error = new Error(

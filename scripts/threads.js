@@ -59,13 +59,12 @@ function resolveProfile(value) {
 }
 
 function resolveAccountId(accountName) {
-  return (
-    String(accountName || process.env.THREADS_ACCOUNT_ID || "threads")
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, "_")
-      .replace(/^_+|_+$/g, "") || "threads"
-  );
+  const raw = String(accountName || process.env.THREADS_ACCOUNT_ID || "").trim();
+  if (!raw) return "";
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 }
 
 function parseCliArgs(argv = process.argv.slice(2)) {
@@ -125,14 +124,19 @@ async function main() {
     return;
   }
   const accountId = args.accountId || resolveAccountId(args.account);
-  const accountRecord = await DataService.getThreadsAccount(accountId);
+  if (!accountId && !args.dryRun) {
+    throw new Error(
+      "Akun Threads wajib dipilih secara eksplisit (--account-id=<id>, --account=<nama>, atau THREADS_ACCOUNT_ID).",
+    );
+  }
+  const accountRecord = accountId ? await DataService.getThreadsAccount(accountId) : null;
   const adoptLegacy =
     args.login &&
     !accountRecord &&
     accountId === "threads" &&
     Boolean(args.profile) &&
     path.resolve(resolveProfile(args.profile)) === path.join(ROOT, "profiles", "threads");
-  if (!accountRecord && !adoptLegacy && (args.accountId || !args.dryRun)) {
+  if (!accountRecord && !adoptLegacy && (accountId || !args.dryRun)) {
     throw new Error(`Akun Threads ${accountId} tidak ditemukan.`);
   }
   if (accountRecord && !accountRecord.is_active && !args.dryRun)
@@ -239,9 +243,18 @@ async function main() {
     );
   }
 
-  if (accountRecord && !accountRecord.linked) {
+  if (!accountRecord || !accountRecord.linked || !accountRecord.is_active) {
     throw new Error(
-      `Akun ${accountRecord.name} belum login. Buka halaman Akun lalu klik Login Threads.`,
+      `Akun ${accountRecord?.name || accountId} tidak aktif atau belum login. Buka halaman Akun lalu klik Login Threads.`,
+    );
+  }
+  const storedThreadsUser = String(accountRecord.username || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase();
+  if (!/^[a-z0-9._]{1,30}$/i.test(storedThreadsUser)) {
+    throw new Error(
+      "Username akun Threads belum terverifikasi. Login ulang akun Threads secara manual.",
     );
   }
 
@@ -263,16 +276,11 @@ async function main() {
     session.username = await getThreadsReplyAccountUsername(page);
     if (!/^[a-z0-9._]{1,30}$/i.test(session.username))
       throw new Error("Identitas sesi Threads tidak valid.");
-    const storedThreadsUser = String(accountRecord?.username || "")
-      .trim()
-      .replace(/^@+/, "")
-      .toLowerCase();
-    if (storedThreadsUser && storedThreadsUser !== session.username.toLowerCase()) {
+    if (storedThreadsUser !== session.username.toLowerCase()) {
       throw new Error(
         `Identitas sesi Threads (@${session.username}) berbeda dari akun tersimpan (@${storedThreadsUser}). Login ulang secara manual.`,
       );
     }
-    DataService.bindThreadsAccountSession(accountId, session.username);
 
     for (let index = 0; index < prepared.length; index += 1) {
       const item = prepared[index];
@@ -348,7 +356,7 @@ async function main() {
   }
 
   const summary = `Published: ${published}, unverified: ${unverified}, failed: ${failed}. Balasan promosi verified: ${repliesVerified}, unverified: ${repliesUnverified}, bermasalah: ${repliesFailed}.`;
-  if (failed > 0 || repliesUnverified > 0 || repliesFailed > 0) {
+  if (failed > 0 || unverified > 0 || repliesUnverified > 0 || repliesFailed > 0) {
     logger.error(`Threads selesai dengan masalah. ${summary}`);
     process.exitCode = 1;
   } else {

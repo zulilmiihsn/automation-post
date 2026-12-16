@@ -172,32 +172,31 @@ async function resolveChannelAccount(channel, explicitAccountId = "") {
   if (!endpoint) {
     throw new Error(`Channel akun tidak didukung: ${channel || "-"}.`);
   }
+  const cleanAccountId = typeof explicitAccountId === "string" ? explicitAccountId.trim() : "";
+  if (!cleanAccountId) {
+    throw new Error(
+      `Akun ${channel} wajib dipilih secara eksplisit dengan --account=<id>. Jalankan "accounts ${channel}" untuk melihat daftar ID akun.`,
+    );
+  }
   const rows = await apiRequest("GET", endpoint);
   const list = Array.isArray(rows) ? rows : [];
   const isActiveAndLinked = (row) =>
     Boolean(
       row &&
-        (row.linked === true || row.linked === 1) &&
-        row.is_active !== false &&
-        row.is_active !== 0 &&
-        row.isActive !== false &&
-        row.isActive !== 0,
+      (row.linked === true || row.linked === 1) &&
+      row.is_active !== false &&
+      row.is_active !== 0 &&
+      row.isActive !== false &&
+      row.isActive !== 0,
     );
-  if (explicitAccountId) {
-    const found = list.find((row) => String(row.id) === String(explicitAccountId));
-    if (!found) {
-      throw new Error(`Akun ${channel} dengan ID "${explicitAccountId}" tidak ditemukan.`);
-    }
-    if (!isActiveAndLinked(found)) {
-      throw new Error(`Akun ${channel} "${explicitAccountId}" tidak aktif atau belum login.`);
-    }
-    return found;
+  const found = list.find((row) => String(row.id) === cleanAccountId);
+  if (!found) {
+    throw new Error(`Akun ${channel} dengan ID "${cleanAccountId}" tidak ditemukan.`);
   }
-  const activeLinked = list.find(isActiveAndLinked);
-  if (!activeLinked) {
-    throw new Error(`Tidak ada akun ${channel} yang aktif dan sudah login.`);
+  if (!isActiveAndLinked(found)) {
+    throw new Error(`Akun ${channel} "${cleanAccountId}" tidak aktif atau belum login.`);
   }
-  return activeLinked;
+  return found;
 }
 
 function sleep(ms) {

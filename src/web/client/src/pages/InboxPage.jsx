@@ -86,11 +86,11 @@ function InstagramInboxTab({ unavailable, onManageAccounts }) {
       if (reqSeqRef.current !== seq) return;
       const safeAccounts = Array.isArray(accountRows) ? accountRows : [];
       const currentId = accountIdRef.current;
+      const isActiveLinked = (item) => Boolean(item && item.linked && item.is_active !== false);
       const nextAccountId =
         preferredAccountId ||
         (safeAccounts.some((item) => item.id === currentId) ? currentId : "") ||
-        safeAccounts.find((item) => item.linked)?.id ||
-        safeAccounts[0]?.id ||
+        safeAccounts.find(isActiveLinked)?.id ||
         "";
 
       const threadRows = await api.getInstagramThreads(nextAccountId || undefined);
@@ -157,8 +157,14 @@ function InstagramInboxTab({ unavailable, onManageAccounts }) {
     loadData(nextId);
   }
 
-  const linkedAccounts = accounts.filter((item) => item.linked);
-  const dmUnavailable = unavailable || linkedAccounts.length === 0;
+  const linkedAccounts = accounts.filter((item) => item.linked && item.is_active !== false);
+  const activeAccount = accounts.find((item) => item.id === accountId) || null;
+  const dmUnavailable =
+    unavailable ||
+    linkedAccounts.length === 0 ||
+    !activeAccount ||
+    !activeAccount.linked ||
+    activeAccount.is_active === false;
 
   return (
     <div className={styles.stack}>
@@ -262,11 +268,11 @@ function XInboxTab({ unavailable, onManageAccounts }) {
       if (reqSeqRef.current !== seq) return;
       const safeAccounts = Array.isArray(accountRows) ? accountRows : [];
       const currentId = accountIdRef.current;
+      const isActiveLinked = (item) => Boolean(item && item.linked && item.is_active !== false);
       const nextAccountId =
         preferredAccountId ||
         (safeAccounts.some((item) => item.id === currentId) ? currentId : "") ||
-        safeAccounts.find((item) => item.linked)?.id ||
-        safeAccounts[0]?.id ||
+        safeAccounts.find(isActiveLinked)?.id ||
         "";
 
       const effectiveFilter = useAll ? undefined : nextAccountId || undefined;
@@ -351,9 +357,13 @@ function XInboxTab({ unavailable, onManageAccounts }) {
     loadData({ preferredAccountId: accountIdRef.current, allAccounts: boolVal });
   }
 
-  const linkedAccounts = accounts.filter((item) => item.linked);
+  const linkedAccounts = accounts.filter((item) => item.linked && item.is_active !== false);
   const activeAccount = accounts.find((item) => item.id === accountId) || null;
-  const dmUnavailable = unavailable || linkedAccounts.length === 0;
+  const dmUnavailable =
+    unavailable ||
+    linkedAccounts.length === 0 ||
+    (!dmAllAccounts &&
+      (!activeAccount || !activeAccount.linked || activeAccount.is_active === false));
 
   return (
     <div className={styles.stack}>

@@ -131,6 +131,7 @@ export default function SalesHubPage({
                 listings={scopedListings}
                 selectedIds={EMPTY_SELECTED}
                 busy={queueBusy}
+                automation={automation}
               />
             )}
           </div>

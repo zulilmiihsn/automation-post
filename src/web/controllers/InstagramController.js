@@ -62,8 +62,85 @@ function releaseInstagramOperation() {
   if (typeof QueueService.setExternalBusy === "function") QueueService.setExternalBusy(false);
 }
 
-async function withSession(account, fn) {
-  if (!account || !account.linked) throw new Error("Akun Instagram belum login.");
+function parseOptionalAccountId(req) {
+  const raw = req?.body?.accountId;
+  if (raw === undefined || raw === null || raw === "") {
+    return { valid: true, accountId: null };
+  }
+  if (typeof raw !== "string" || !raw.trim() || raw.length > 100) {
+    return { valid: false, accountId: null };
+  }
+  return { valid: true, accountId: raw.trim() };
+}
+
+function normalizeInstagramUsername(value) {
+  return String(value || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase();
+}
+
+function isValidInstagramUsername(value) {
+  return /^[a-z0-9._]{1,30}$/i.test(String(value || ""));
+}
+
+function createCodedError(code, message) {
+  const error = /** @type {Error & { code?: string }} */ (new Error(message || code));
+  error.code = code;
+  return error;
+}
+
+async function verifyInstagramSessionIdentity(
+  page,
+  account,
+  { requireStoredUsername = false } = {},
+) {
+  const expectedUsername = normalizeInstagramUsername(account?.username || "");
+  if (requireStoredUsername && !isValidInstagramUsername(expectedUsername)) {
+    throw createCodedError(
+      "INSTAGRAM_ACCOUNT_USERNAME_MISSING",
+      "Username akun Instagram belum terverifikasi. Login ulang akun Instagram terlebih dahulu.",
+    );
+  }
+  let rawLive;
+  try {
+    rawLive = await getInstagramUsername(page, logger);
+  } catch (error) {
+    throw createCodedError(
+      "INSTAGRAM_ACCOUNT_IDENTITY_UNREADABLE",
+      `Identitas sesi Instagram tidak terbaca dari browser: ${error?.message || error}`,
+    );
+  }
+  const liveUsername = normalizeInstagramUsername(rawLive);
+  if (!isValidInstagramUsername(liveUsername)) {
+    throw createCodedError(
+      "INSTAGRAM_ACCOUNT_IDENTITY_UNREADABLE",
+      "Identitas sesi Instagram tidak valid.",
+    );
+  }
+  if (expectedUsername && liveUsername !== expectedUsername) {
+    throw createCodedError(
+      "INSTAGRAM_ACCOUNT_IDENTITY_MISMATCH",
+      `Identitas sesi Instagram (@${liveUsername}) tidak cocok dengan akun tersimpan (@${expectedUsername}). Login ulang secara manual.`,
+    );
+  }
+  return liveUsername;
+}
+
+async function withSession(account, fn, { requireStoredUsername = false } = {}) {
+  if (!account || !account.linked || !account.is_active) {
+    throw createCodedError(
+      "INSTAGRAM_ACCOUNT_INACTIVE",
+      "Akun Instagram tidak aktif atau belum login.",
+    );
+  }
+  const expectedUsername = normalizeInstagramUsername(account.username || "");
+  if (requireStoredUsername && !isValidInstagramUsername(expectedUsername)) {
+    throw createCodedError(
+      "INSTAGRAM_ACCOUNT_USERNAME_MISSING",
+      "Username akun Instagram belum terverifikasi. Login ulang akun Instagram terlebih dahulu.",
+    );
+  }
   if (!tryAcquireInstagramOperation()) {
     throw Object.assign(new Error("Ada operasi Instagram lain yang sedang berjalan."), {
       code: "INSTAGRAM_BUSY",
@@ -76,7 +153,10 @@ async function withSession(account, fn) {
       accountName: account.name,
     });
     if (!(await isInstagramLoggedIn(session.page))) throw new Error("Sesi Instagram tidak valid.");
-    return await fn(session.page, await getInstagramUsername(session.page, logger));
+    const liveUsername = await verifyInstagramSessionIdentity(session.page, account, {
+      requireStoredUsername,
+    });
+    return await fn(session.page, liveUsername);
   } finally {
     if (session?.browser) await session.browser.close().catch(() => {});
     releaseInstagramOperation();
@@ -149,8 +229,8 @@ class InstagramController {
   static async createSchedule(req, res) {
     const { accountId, listingId, scheduledAt, previewHash } = req.body || {};
     const account = DataService.getInstagramAccount(String(accountId || ""));
-    if (!account || !account.linked)
-      return badRequest(res, "Akun Instagram tidak valid atau belum login.");
+    if (!account || !account.linked || !account.is_active)
+      return badRequest(res, "Akun Instagram tidak valid, tidak aktif, atau belum login.");
     const listings = await DataService.getListings();
     const listing = listings.find((item) => Number(item.id) === Number(listingId));
     if (!listing) return badRequest(res, "Listing tidak ditemukan.");
@@ -215,40 +295,80 @@ class InstagramController {
   }
 
   static async syncThreads(req, res) {
+    const parsed = parseOptionalAccountId(req);
+    if (!parsed.valid) return badRequest(res, "Akun Instagram tidak valid.");
     if (QueueService.isAnyRunning()) return busy(res);
-    const accounts = DataService.listInstagramAccounts().filter((item) => item.linked);
+    let accounts;
+    if (parsed.accountId) {
+      const account = DataService.getInstagramAccount(parsed.accountId);
+      if (!account) return res.status(404).json({ error: "Akun Instagram tidak ditemukan." });
+      if (!account.linked || !account.is_active) {
+        return res.status(409).json({ error: "Akun Instagram tidak aktif atau belum login." });
+      }
+      accounts = [account];
+    } else {
+      accounts = DataService.listInstagramAccounts().filter(
+        (item) => item.linked && item.is_active,
+      );
+    }
     let threads = 0;
     let messages = 0;
+    let succeeded = 0;
+    const errors = [];
     try {
       for (const account of accounts) {
-        await withSession(account, async (page, username) => {
-          const inbox = await readInstagramInbox(page, { log: logger });
-          for (const row of inbox.slice(0, 10)) {
-            const key = DataService.upsertInstagramThread({
-              accountId: account.id,
-              buyer: row.buyer,
-              href: row.href,
-            });
-            const rows = await readInstagramThread(page, {
-              threadUrl: row.href,
-              username,
-              log: logger,
-            });
-            for (const item of rows) {
-              const saved = DataService.addInstagramMessage(
-                key,
-                item.isOutgoing === true ? "bot" : item.isOutgoing === false ? "human" : "unknown",
-                item.text,
-                {
-                  messageId: item.messageId,
-                  directionVerified: item.directionVerified,
-                },
-              );
-              if (saved) messages += 1;
+        try {
+          await withSession(account, async (page, username) => {
+            const inbox = await readInstagramInbox(page, { log: logger });
+            for (const row of inbox.slice(0, 10)) {
+              const key = DataService.upsertInstagramThread({
+                accountId: account.id,
+                buyer: row.buyer,
+                href: row.href,
+              });
+              const rows = await readInstagramThread(page, {
+                threadUrl: row.href,
+                username,
+                log: logger,
+              });
+              for (const item of rows) {
+                const saved = DataService.addInstagramMessage(
+                  key,
+                  item.isOutgoing === true
+                    ? "bot"
+                    : item.isOutgoing === false
+                      ? "human"
+                      : "unknown",
+                  item.text,
+                  {
+                    messageId: item.messageId,
+                    directionVerified: item.directionVerified,
+                  },
+                );
+                if (saved) messages += 1;
+              }
+              threads += 1;
             }
-            threads += 1;
-          }
-        });
+          });
+          succeeded += 1;
+        } catch (accountError) {
+          const message = accountError?.message || "Gagal menyinkronkan DM Instagram.";
+          logger.warn(`Sync DM Instagram gagal untuk ${account.name || account.id}: ${message}`);
+          errors.push({
+            accountId: account.id,
+            accountName: account.name || account.id,
+            error: message,
+          });
+        }
+      }
+      if (accounts.length > 0 && succeeded === 0) {
+        const primaryError = errors[0]?.error || "Gagal menyinkronkan DM Instagram.";
+        return res
+          .status(502)
+          .json(errors.length > 1 ? { error: primaryError, errors } : { error: primaryError });
+      }
+      if (errors.length > 0) {
+        return res.json({ success: true, threads, messages, errors });
       }
       return res.json({ success: true, threads, messages });
     } catch (error) {
@@ -259,50 +379,74 @@ class InstagramController {
   static async sendMessage(req, res) {
     if (QueueService.isAnyRunning()) return busy(res);
     const account = DataService.getInstagramAccount(String(req.body?.accountId || ""));
-    if (!account || !account.linked)
-      return badRequest(res, "Akun Instagram tidak valid atau belum login.");
+    if (!account || !account.linked || !account.is_active)
+      return badRequest(res, "Akun Instagram tidak valid, tidak aktif, atau belum login.");
+    if (!isValidInstagramUsername(normalizeInstagramUsername(account.username || "")))
+      return badRequest(
+        res,
+        "Username akun Instagram belum terverifikasi. Login ulang akun Instagram terlebih dahulu.",
+      );
     const threadUrl = normalizeInstagramThreadUrl(req.body?.threadUrl);
     if (!threadUrl) return badRequest(res, "URL thread Instagram tidak valid.");
     const text = String(req.body?.text || "").trim();
     if (!text || text.length > 1000) return badRequest(res, "Pesan maksimal 1000 karakter.");
 
     try {
-      const result = await withSession(account, async (page, username) => {
-        const before = await readInstagramThread(page, { threadUrl, username, log: logger });
-        const last = before[before.length - 1];
-        if (before.some((item) => !item.directionVerified))
-          return {
-            skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir.",
-          };
-        if (!last || !last.directionVerified || !last.messageId || last.isOutgoing)
-          return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
-        const incomingHash = hashText(`${last.messageId}\0${last.text}`);
-        const threadId = new URL(threadUrl).pathname.split("/").filter(Boolean).pop();
-        const key = DataService.upsertInstagramThread({
-          accountId: account.id,
-          buyer: threadId,
-          href: threadUrl,
-          lastMessage: last.text,
-        });
-        const outcome = await sendInstagramText(page, "api", text, {
-          threadUrl,
-          beforeSubmit: async () => {
-            const current = await readInstagramThread(page, { threadUrl, username, log: logger });
-            const latest = current[current.length - 1];
-            if (current.some((item) => !item.directionVerified)) return false;
-            if (!latest || latest.messageId !== last.messageId || latest.text !== last.text)
-              return false;
-            return DataService.reserveInstagramDm(account.id, threadUrl, incomingHash);
-          },
-          onSubmitted: () =>
-            DataService.updateInstagramDmAttempt(account.id, threadUrl, incomingHash, "submitted"),
-          log: logger,
-        });
-        DataService.addInstagramMessage(key, "bot", text, { directionVerified: false });
-        return outcome;
-      });
+      const result = await withSession(
+        account,
+        async (page, username) => {
+          const before = await readInstagramThread(page, { threadUrl, username, log: logger });
+          const last = before[before.length - 1];
+          if (before.some((item) => !item.directionVerified))
+            return {
+              skipped: "Ada pesan yang arahnya tidak terverifikasi; kirim diblokir.",
+            };
+          if (!last || !last.directionVerified || !last.messageId || last.isOutgoing)
+            return { skipped: "Pesan terakhir bukan pembeli yang terverifikasi." };
+          const incomingHash = hashText(`${last.messageId}\0${last.text}`);
+          const threadId = new URL(threadUrl).pathname.split("/").filter(Boolean).pop();
+          const key = DataService.upsertInstagramThread({
+            accountId: account.id,
+            buyer: threadId,
+            href: threadUrl,
+            lastMessage: last.text,
+          });
+          const outcome = await sendInstagramText(page, "api", text, {
+            threadUrl,
+            username,
+            beforeSubmit: async () => {
+              const current = await readInstagramThread(page, { threadUrl, username, log: logger });
+              const latest = current[current.length - 1];
+              if (current.some((item) => !item.directionVerified)) return false;
+              if (!latest || latest.messageId !== last.messageId || latest.text !== last.text)
+                return false;
+              return DataService.reserveInstagramDm(account.id, threadUrl, incomingHash);
+            },
+            onSubmitted: (deliveryVerified) =>
+              DataService.updateInstagramDmAttempt(
+                account.id,
+                threadUrl,
+                incomingHash,
+                deliveryVerified ? "submitted" : "unverified",
+              ),
+            log: logger,
+          });
+          const deliveryVerified = Boolean(outcome?.deliveryVerified);
+          DataService.addInstagramMessage(key, "bot", text, {
+            messageId: deliveryVerified ? outcome.messageId || null : null,
+            directionVerified: deliveryVerified,
+          });
+          return outcome;
+        },
+        { requireStoredUsername: true },
+      );
       if (result.skipped) return res.status(409).json({ error: result.skipped });
-      return res.json({ ...result, message: "Submit diamati; pengiriman belum terverifikasi." });
+      return res.json({
+        ...result,
+        message: result.deliveryVerified
+          ? "Terkirim dan terverifikasi di layar."
+          : "Submit diamati; pengiriman belum terverifikasi.",
+      });
     } catch (error) {
       const code = error?.code || error?.message || "INSTAGRAM_DM_FAILED";
       return res.status(409).json({ error: code });
@@ -310,31 +454,69 @@ class InstagramController {
   }
 
   static async runFollowup(req, res) {
+    const parsed = parseOptionalAccountId(req);
+    if (!parsed.valid) return badRequest(res, "Akun Instagram tidak valid.");
     if (QueueService.isAnyRunning()) return busy(res);
-    const candidates = DataService.getInstagramFollowupCandidates();
+    if (parsed.accountId) {
+      const explicitAccount = DataService.getInstagramAccount(parsed.accountId);
+      if (!explicitAccount) {
+        return res.status(404).json({ error: "Akun Instagram tidak ditemukan." });
+      }
+      if (!explicitAccount.linked || !explicitAccount.is_active) {
+        return res.status(409).json({ error: "Akun Instagram tidak aktif atau belum login." });
+      }
+      if (!isValidInstagramUsername(normalizeInstagramUsername(explicitAccount.username || ""))) {
+        return res.status(409).json({
+          error:
+            "Username akun Instagram belum terverifikasi. Login ulang akun Instagram terlebih dahulu.",
+        });
+      }
+    }
+    const candidates = DataService.getInstagramFollowupCandidates(
+      parsed.accountId ? { accountId: parsed.accountId } : undefined,
+    );
     if (!candidates.length) return res.json({ success: true, handled: 0 });
     if (!tryAcquireInstagramOperation()) return busy(res);
     let handled = 0;
     let uncertain = false;
     let session = null;
     let sessionAccountId = null;
+    let sessionUsername = "";
     try {
       for (const thread of candidates) {
         const account = DataService.getInstagramAccount(thread.account_id);
-        if (!account || !account.linked) continue;
+        if (!account || !account.linked || !account.is_active) continue;
+        if (!isValidInstagramUsername(normalizeInstagramUsername(account.username || ""))) {
+          throw createCodedError(
+            "INSTAGRAM_ACCOUNT_USERNAME_MISSING",
+            "Username akun Instagram belum terverifikasi. Login ulang akun Instagram terlebih dahulu.",
+          );
+        }
         if (sessionAccountId !== account.id) {
           if (session?.browser) await session.browser.close().catch(() => {});
-          session = await openInstagramSession({
+          session = null;
+          sessionAccountId = null;
+          sessionUsername = "";
+          const opened = await openInstagramSession({
             profileDir: account.profile,
             accountName: account.name,
           });
-          if (!(await isInstagramLoggedIn(session.page)))
-            throw new Error("Sesi Instagram tidak valid.");
+          try {
+            if (!(await isInstagramLoggedIn(opened.page)))
+              throw new Error("Sesi Instagram tidak valid.");
+            sessionUsername = await verifyInstagramSessionIdentity(opened.page, account, {
+              requireStoredUsername: true,
+            });
+          } catch (identityError) {
+            await opened.browser.close().catch(() => {});
+            throw identityError;
+          }
+          session = opened;
           sessionAccountId = account.id;
         }
         const threadUrl = normalizeInstagramThreadUrl(thread.href);
         if (!threadUrl) continue;
-        const username = await getInstagramUsername(session.page);
+        const username = sessionUsername;
         const rows = await readInstagramThread(session.page, {
           threadUrl,
           username,
@@ -354,6 +536,7 @@ class InstagramController {
         if (!text) continue;
         const outcome = await sendInstagramText(session.page, draft.engine || "api", text, {
           threadUrl,
+          username,
           beforeSubmit: async () => {
             const current = await readInstagramThread(session.page, {
               threadUrl,
@@ -365,12 +548,18 @@ class InstagramController {
             if (!latest || latest.messageId !== last.messageId) return false;
             return DataService.reserveInstagramDm(account.id, threadUrl, previousHash);
           },
-          onSubmitted: () =>
-            DataService.updateInstagramDmAttempt(account.id, threadUrl, previousHash, "submitted"),
+          onSubmitted: (deliveryVerified) =>
+            DataService.updateInstagramDmAttempt(
+              account.id,
+              threadUrl,
+              previousHash,
+              deliveryVerified ? "submitted" : "unverified",
+            ),
           log: logger,
         });
         const deliveryVerified = Boolean(outcome?.deliveryVerified);
         DataService.addInstagramMessage(thread.key, "bot", text, {
+          messageId: deliveryVerified ? outcome.messageId || null : null,
           directionVerified: deliveryVerified,
         });
         if (deliveryVerified) {

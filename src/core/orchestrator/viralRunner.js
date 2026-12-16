@@ -1,6 +1,7 @@
 // @ts-check
 const DataService = require("../../web/services/dataService");
 const RateLimiter = require("../../services/rateLimiter");
+const { evictPooledBot } = require("./botPool");
 
 /**
  * Pick up to `limit` photos with the lowest recorded usage count.
@@ -135,10 +136,32 @@ async function shareToGroups(ctx, bot, account, listing, shareUrl, summary = nul
     );
     if (summary) summary.push(...(Array.isArray(shareResults) ? shareResults : []));
     for (const result of Array.isArray(shareResults) ? shareResults : []) {
-      if (result.status === "unverified" || result.status === "blocked") {
+      if (result.status === "blocked") {
         ctx.logger.warn(
           `[${displayName}] Grup ${result.group || ""}: ${result.error || result.status}`,
         );
+        continue;
+      }
+      if (result.status === "unverified") {
+        ctx.logger.warn(
+          `[${displayName}] Grup ${result.group || ""}: ${result.error || result.status}`,
+        );
+        DataService.recordAutomationEvent({
+          actionType: "group_share",
+          runId: ctx.runId,
+          mode: ctx.runMode,
+          accountId: account.id,
+          listingId: listing.id,
+          result: "unverified",
+          message: result.error || `Share grup belum terverifikasi (${result.group || ""})`.trim(),
+          metadata: {
+            group: result.group || null,
+            groupId: result.groupId || null,
+            postUrl: result.postUrl || null,
+            status: result.status,
+            pending: false,
+          },
+        });
         continue;
       }
       if (
@@ -151,14 +174,19 @@ async function shareToGroups(ctx, bot, account, listing, shareUrl, summary = nul
         continue;
       }
       const isPending = result.status === "pending";
-      const isSuccess = result.status === "shared" || result.status === "submitted" || isPending;
+      const eventResult =
+        result.status === "shared" || isPending
+          ? "success"
+          : result.status === "submitted"
+            ? "submitted"
+            : "failed";
       DataService.recordAutomationEvent({
         actionType: "group_share",
         runId: ctx.runId,
         mode: ctx.runMode,
         accountId: account.id,
         listingId: listing.id,
-        result: isSuccess ? "success" : "failed",
+        result: eventResult,
         message:
           result.status === "shared"
             ? `Share terverifikasi di grup ${result.group || ""}`.trim()
@@ -256,8 +284,7 @@ function computeViralListingStatus(shareSummary) {
  * @returns {Promise<void>}
  */
 async function runViralMode(ctx, activeListings, linkedAccounts) {
-  // Urutan listing diacak setiap run, sehingga indeks lama tidak stabil.
-  // Reservasi berdasarkan ID melindungi tindakan saat semua listing diperiksa lagi.
+  // Reservasi berdasarkan ID melindungi tindakan saat semua listing diperiksa lagi secara deterministik.
   const pool = new Map();
   const restrictedAccounts = new Set();
   try {
@@ -282,11 +309,14 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
           continue;
         }
         const eligibleMasters = linkedAccounts.filter(
-          (account) => !restrictedAccounts.has(account.id),
+          (account) =>
+            !restrictedAccounts.has(account.id) && RateLimiter.canAct(account.id, "post"),
         );
         if (eligibleMasters.length === 0) {
           DataService.updateListingStatus(listing.id, "failed");
-          ctx.logger.warn("Tidak ada akun master yang tersedia tanpa pembatasan.");
+          ctx.logger.warn(
+            "Tidak ada akun master yang tersedia tanpa pembatasan atau dengan budget 'post' tersisa.",
+          );
           continue;
         }
         const masterAccount = eligibleMasters[0];
@@ -305,7 +335,13 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
             masterAccount,
             { ...listing, photos: selectedPhotos },
             {
-              beforePublish: () => DataService.reserveViralMaster(listing.id, masterAccount.id),
+              beforePublish: () =>
+                RateLimiter.canAct(masterAccount.id, "post") &&
+                DataService.reserveViralMaster(
+                  listing.id,
+                  masterAccount.id,
+                  RateLimiter.getBudget("post"),
+                ),
             },
           );
           masterUncertain = Boolean(postResult?.uncertain);
@@ -329,7 +365,7 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
           }
         } catch (e) {
           ctx.logger.error("Error pembuatan Master Post:", e);
-          pool.delete(String(masterAccount.id));
+          await evictPooledBot(ctx, pool, masterAccount.id);
         }
       } else {
         ctx.logger.info(`Menggunakan Master Post dari database: ${masterPostUrl}`);
@@ -379,9 +415,7 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
             shareSummary,
           );
           if (shareSummary.some((result) => result.status === "unverified")) {
-            ctx.logger.warn(
-              "Hasil share belum terverifikasi; batch dihentikan tanpa mengulang.",
-            );
+            ctx.logger.warn("Hasil share belum terverifikasi; batch dihentikan tanpa mengulang.");
             ctx.stopped = true;
             break;
           }
@@ -393,7 +427,7 @@ async function runViralMode(ctx, activeListings, linkedAccounts) {
           }
         } catch (e) {
           ctx.logger.error(`Error mass-share di akun [${account.fbName || account.name}]:`, e);
-          pool.delete(String(account.id));
+          await evictPooledBot(ctx, pool, account.id);
         }
       }
 

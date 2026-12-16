@@ -58,7 +58,7 @@ export default function XDashboard({
   const hasScopedListings = Array.isArray(scopedListings);
   const unavailable = !automation?.ready || Boolean(automation?.status?.isAnyRunning);
   const activeAccount = accounts.find((item) => item.id === accountId) || null;
-  const hasLinkedAccount = accounts.some((item) => item.linked);
+  const hasLinkedAccount = accounts.some((item) => item.linked && item.is_active !== false);
 
   const refresh = useCallback(
     async (preferredAccountId = "") => {
@@ -76,8 +76,7 @@ export default function XDashboard({
         const nextAccountId =
           preferredAccountId ||
           (safeAccounts.some((item) => item.id === accountId) ? accountId : "") ||
-          safeAccounts.find((item) => item.linked)?.id ||
-          safeAccounts[0]?.id ||
+          safeAccounts.find((item) => item.linked && item.is_active !== false)?.id ||
           "";
         const effectiveDmFilter = dmAllAccounts ? "" : nextAccountId;
 
@@ -176,10 +175,16 @@ export default function XDashboard({
                 value={accountId}
                 onChange={(event) => handleSelectAccount(event.target.value)}
               >
+                {!accountId && <option value="">Pilih akun aktif</option>}
                 {accounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name} (
-                    {account.linked ? `@${account.username || "terhubung"}` : "Belum login"})
+                    {!account.linked
+                      ? "Belum login"
+                      : account.is_active === false
+                        ? "Nonaktif"
+                        : `@${account.username || "terhubung"}`}
+                    )
                   </option>
                 ))}
               </select>

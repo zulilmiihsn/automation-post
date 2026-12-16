@@ -4,32 +4,48 @@ const {
   sendInstagramText,
 } = require("../src/services/instagramDm");
 
-function makePage({ message = "Halo kak", reserved = true } = {}) {
+function makePage({
+  message = "Halo kak",
+  reserved = true,
+  rows = null,
+  appendOnEnter = false,
+} = {}) {
   let typed = "";
   let presses = 0;
+  const currentRows = Array.isArray(rows) ? rows.map((r) => ({ ...r })) : null;
   const composer = {
     count: async () => 1,
     click: async () => {},
     evaluate: async (fn) => fn({ value: "", innerText: typed }),
     first: () => composer,
   };
-  return {
+  const page = {
     typed: () => typed,
     presses: () => presses,
     url: () => "https://www.instagram.com/direct/t/42/",
     goto: async () => {},
     waitForFunction: async () => {},
+    waitForTimeout: async () => {},
     keyboard: {
       insertText: async (value) => {
         typed = value;
       },
       press: async (key) => {
-        if (key === "Enter") presses += 1;
+        if (key === "Enter") {
+          presses += 1;
+          if (appendOnEnter && currentRows) {
+            currentRows.push({ sender: "shop", text: typed });
+          }
+        }
       },
     },
     locator: () => composer,
     reserved,
   };
+  if (currentRows) {
+    page.evaluate = async () => currentRows.map((r) => ({ ...r }));
+  }
+  return page;
 }
 
 const options = (overrides = {}) => ({
@@ -91,24 +107,71 @@ describe("Instagram DM guarded submit", () => {
     expect(inboxBuyer("")).toBeNull();
   });
 
-  test("reserves before typing and presses Enter exactly once", async () => {
+  test("reserves before typing, presses Enter once, and marks unverified when username is absent", async () => {
     const page = makePage();
     const events = [];
+    const submittedFlags = [];
     const result = await sendInstagramText(page, "api", "Halo kak", {
       ...options(),
       beforeSubmit: async () => {
         events.push("reserve");
         return true;
       },
-      onSubmitted: async () => {
+      onSubmitted: async (verified) => {
         events.push("submitted");
+        submittedFlags.push(verified);
         return true;
       },
     });
-    expect(result).toEqual({ status: "submitted", deliveryVerified: false });
+    expect(result).toEqual({ status: "unverified", deliveryVerified: false, messageId: null });
     expect(events).toEqual(["reserve", "submitted"]);
+    expect(submittedFlags).toEqual([false]);
     expect(page.presses()).toBe(1);
     expect(page.typed()).toBe("Halo kak");
+  });
+
+  test("verifies delivery via post-submit readback when a new outgoing row appears with exact text", async () => {
+    const page = makePage({
+      rows: [{ sender: "buyer_1", text: "Masih ada?" }],
+      appendOnEnter: true,
+    });
+    const submittedFlags = [];
+    const result = await sendInstagramText(page, "api", "Masih ready kak", {
+      ...options({ username: "shop" }),
+      onSubmitted: async (verified) => {
+        submittedFlags.push(verified);
+        return true;
+      },
+    });
+    expect(result).toEqual({
+      status: "submitted",
+      deliveryVerified: true,
+      messageId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    });
+    expect(submittedFlags).toEqual([true]);
+
+    // When no new outgoing row appears after Enter -> deliveryVerified: false, status: unverified
+    const unverifiedPage = makePage({
+      rows: [
+        { sender: "buyer_1", text: "Masih ada?" },
+        { sender: "shop", text: "Masih ready kak" },
+      ],
+      appendOnEnter: false,
+    });
+    const unverifiedFlags = [];
+    const unverifiedResult = await sendInstagramText(unverifiedPage, "api", "Masih ready kak", {
+      ...options({ username: "shop" }),
+      onSubmitted: async (verified) => {
+        unverifiedFlags.push(verified);
+        return true;
+      },
+    });
+    expect(unverifiedResult).toEqual({
+      status: "unverified",
+      deliveryVerified: false,
+      messageId: null,
+    });
+    expect(unverifiedFlags).toEqual([false]);
   });
 
   test("does not type or press Enter when reservation is blocked", async () => {

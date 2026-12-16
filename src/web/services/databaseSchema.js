@@ -127,7 +127,7 @@ function ensureSchema(db) {
 		CREATE TABLE IF NOT EXISTS automation_events (
 			id INTEGER PRIMARY KEY AUTOINCREMENT, action_type TEXT NOT NULL,
 			run_id TEXT, mode TEXT NOT NULL DEFAULT 'all', account_id TEXT, listing_id INTEGER,
-			result TEXT NOT NULL CHECK (result IN ('success', 'failed')),
+			result TEXT NOT NULL CHECK (result IN ('success', 'failed', 'submitted', 'unverified')),
 			message TEXT, metadata TEXT NOT NULL DEFAULT '{}',
 			occurred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);

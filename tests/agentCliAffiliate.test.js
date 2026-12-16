@@ -85,7 +85,7 @@ describe("agent-cli affiliate helpers", () => {
     ]);
   });
 
-  test("resolveChannelAccount requires active + linked account and rejects inactive fallback", async () => {
+  test("resolveChannelAccount requires explicit --account=<id> plus active and linked state", async () => {
     const { resolveChannelAccount } = require("../scripts/cli/core");
     const origFetch = global.fetch;
     global.fetch = jest.fn().mockResolvedValue({
@@ -95,15 +95,23 @@ describe("agent-cli affiliate helpers", () => {
         JSON.stringify([
           { id: "t1", name: "Inactive Threads", linked: 1, is_active: 0 },
           { id: "t2", name: "Unlinked Threads", linked: 0, is_active: 1 },
+          { id: "t3", name: "Active Threads", linked: 1, is_active: 1 },
         ]),
     });
     try {
       await expect(resolveChannelAccount("threads")).rejects.toThrow(
-        /Tidak ada akun threads yang aktif dan sudah login/i,
+        /wajib dipilih secara eksplisit dengan --account=<id>/i,
       );
       await expect(resolveChannelAccount("threads", "t1")).rejects.toThrow(
         /tidak aktif atau belum login/i,
       );
+      await expect(resolveChannelAccount("threads", "t2")).rejects.toThrow(
+        /tidak aktif atau belum login/i,
+      );
+      await expect(resolveChannelAccount("threads", "t3")).resolves.toMatchObject({
+        id: "t3",
+        name: "Active Threads",
+      });
     } finally {
       global.fetch = origFetch;
     }
@@ -115,7 +123,11 @@ describe("agent-cli affiliate helpers", () => {
     const origFetch = global.fetch;
     const calls = [];
     global.fetch = jest.fn(async (url, opts = {}) => {
-      calls.push({ url, method: opts.method || "GET", body: opts.body ? JSON.parse(opts.body) : null });
+      calls.push({
+        url,
+        method: opts.method || "GET",
+        body: opts.body ? JSON.parse(opts.body) : null,
+      });
       if (String(url).includes("/api/automation-status")) {
         return {
           ok: true,

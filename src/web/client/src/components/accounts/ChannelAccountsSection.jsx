@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, RefreshCw, Search, X } from "lucide-react";
 import { api } from "../../services/api";
 import { InstagramIcon, XIcon } from "../ui/BrandIcons";
-import { useAutomationStatus } from "../../hooks/useAutomationStatus";
 import { useToast } from "../ToastContext";
 import { useConfirm } from "../ConfirmContext";
 import Modal from "../ui/Modal";
@@ -303,12 +302,15 @@ function ChannelCard({
   );
 }
 
-export default function ChannelAccountsSection({ platform = "both", onCountsChange } = {}) {
+export default function ChannelAccountsSection({
+  platform = "both",
+  onCountsChange,
+  automation = null,
+} = {}) {
   const toast = useToast();
   const confirm = useConfirm();
-  const automation = useAutomationStatus();
-  const isAnyRunning = Boolean(automation.status?.isAnyRunning);
-  const automationBusy = !automation.ready || isAnyRunning;
+  const isAnyRunning = Boolean(automation?.status?.isAnyRunning);
+  const automationBusy = !automation?.ready || isAnyRunning;
 
   const [igAccounts, setIgAccounts] = useState([]);
   const [igLoading, setIgLoading] = useState(true);

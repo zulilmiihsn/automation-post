@@ -61,7 +61,7 @@ node scripts/agent-cli.js posts publish <targetId>
 
 # Affiliate agentic loop
 node scripts/agent-cli.js affiliate research "https://s.shopee.co.id/..." --create
-node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --playbook=post --queue
+node scripts/agent-cli.js affiliate today --limit=3 --channel=threads --playbook=post --queue --account=<accountId>
 node scripts/agent-cli.js affiliate hunt <itemId> --channel=threads --account=<accountId> --playbook=comment --limit=3
 ```
 

@@ -17,11 +17,13 @@ function normalizeListingPrice(price) {
     .trim();
   if (!value) return "";
 
-  const unitMatch = value.match(/^(\d+(?:[.,]\d{1,2})?)\s*(jt|juta|rb|ribu)$/);
+  const unitMatch = value.match(/^(0|[1-9]\d*)(?:[.,](\d{1,2}))?\s*(jt|juta|rb|ribu)$/);
   if (unitMatch) {
-    const [wholeStr, fracStr = ""] = unitMatch[1].split(/[.,]/);
+    const wholeStr = unitMatch[1];
+    const fracStr = unitMatch[2] || "";
+    const unit = unitMatch[3];
     const whole = Number(wholeStr);
-    const multiplier = unitMatch[2] === "jt" || unitMatch[2] === "juta" ? 1_000_000 : 1_000;
+    const multiplier = unit === "jt" || unit === "juta" ? 1_000_000 : 1_000;
     const fracScaled = fracStr ? Number(fracStr.padEnd(2, "0")) * (multiplier / 100) : 0;
     const amount = whole * multiplier + fracScaled;
     return Number.isSafeInteger(whole) && Number.isSafeInteger(amount) && amount > 0
@@ -34,7 +36,7 @@ function normalizeListingPrice(price) {
     return Number.isSafeInteger(amount) && amount > 0 ? String(amount) : "";
   }
 
-  if (/^\d+$/.test(value)) {
+  if (/^[1-9]\d*$/.test(value)) {
     const amount = Number(value);
     return Number.isSafeInteger(amount) && amount > 0 ? String(amount) : "";
   }

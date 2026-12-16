@@ -42,6 +42,33 @@ function requireListingValue(value, label) {
   if (!valid) throw new Error(`Data listing wajib diisi: ${label}.`);
 }
 
+async function collectSellingListingUrls(page) {
+  if (!page || typeof page.goto !== "function" || typeof page.evaluate !== "function") {
+    throw new Error("Halaman browser tidak tersedia untuk membaca baseline Marketplace.");
+  }
+  await page.goto("https://www.facebook.com/marketplace/you/selling", {
+    waitUntil: "domcontentloaded",
+    timeout: 20000,
+  });
+  if (typeof page.waitForSelector === "function") {
+    await page.waitForSelector('a[href*="/marketplace/item/"]', { timeout: 5000 }).catch(() => {});
+  }
+  const hrefs = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('a[href*="/marketplace/item/"]')).map(
+      (node) => node.getAttribute("href") || "",
+    ),
+  );
+  if (!Array.isArray(hrefs)) {
+    throw new Error("Baseline URL listing Marketplace tidak terbaca.");
+  }
+  const urls = new Set();
+  for (const href of hrefs) {
+    const normalized = normalizeMarketplaceItemUrl(href);
+    if (normalized) urls.add(normalized);
+  }
+  return urls;
+}
+
 class MarketplaceService {
   constructor(page, accountName = "MARKETPLACE") {
     this.page = page;
@@ -79,6 +106,10 @@ class MarketplaceService {
     return this.filler.fillLocation(loc);
   }
 
+  async collectSellingListingUrls() {
+    return collectSellingListingUrls(this.page);
+  }
+
   async postListing(listing, options = {}) {
     this.publishResponseUnverified = false;
     try {
@@ -107,7 +138,11 @@ class MarketplaceService {
         },
       );
 
-      if (finalizeResult?.verified && finalizeResult?.listingUrl && !this.publishResponseUnverified) {
+      if (
+        finalizeResult?.verified &&
+        finalizeResult?.listingUrl &&
+        !this.publishResponseUnverified
+      ) {
         this.logger.success(`Listing Marketplace terverifikasi: ${finalizeResult.listingUrl}`);
         return { success: true, verified: true, listingUrl: finalizeResult.listingUrl };
       }
@@ -268,12 +303,17 @@ class MarketplaceService {
         Array.from(document.querySelectorAll('a[href*="/marketplace/item/"]')).map((node) => {
           const el = /** @type {HTMLElement} */ (node);
           const container = /** @type {HTMLElement | null} */ (
-            el.closest('[role="article"], [role="listitem"], [data-pagelet]') ||
-              el.parentElement
+            el.closest('[role="article"], [role="listitem"], [data-pagelet]') || el.parentElement
           );
           return {
             href: el.getAttribute("href") || "",
-            text: String(el.innerText || container?.innerText || el.textContent || container?.textContent || "").trim(),
+            text: String(
+              el.innerText ||
+                container?.innerText ||
+                el.textContent ||
+                container?.textContent ||
+                "",
+            ).trim(),
           };
         }),
       );
@@ -414,8 +454,7 @@ class MarketplaceService {
 
     let listingUrl = null;
     if (responseDetected && !duplicateDetected) {
-      const baselineUrls =
-        options.baselineUrls instanceof Set ? options.baselineUrls : new Set();
+      const baselineUrls = options.baselineUrls instanceof Set ? options.baselineUrls : new Set();
       listingUrl = await this._verifyPublishedListingUrl(options.title || "", baselineUrls);
     }
 
@@ -452,5 +491,8 @@ class MarketplaceService {
     return selectGroupsHelper(this.page, this.engine, this.logger, targetGroups, maxLimit);
   }
 }
+
+MarketplaceService.collectSellingListingUrls = collectSellingListingUrls;
+MarketplaceService.normalizeMarketplaceItemUrl = normalizeMarketplaceItemUrl;
 
 module.exports = MarketplaceService;

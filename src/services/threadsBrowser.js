@@ -58,29 +58,15 @@ async function isThreadsLoggedIn(page) {
 }
 
 async function getThreadsUsername(page) {
-  try {
-    // Reuse the current Threads page when possible; callers check the session.
-    if (!isThreadsUrl(page.url()) || isThreadsLoginUrl(page.url())) {
-      await page.goto(THREADS_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
-    }
-
-    // Do not read any profile link from the feed: the public page contains
-    // other people's links. Read the Profile link inside the sidebar
-    // navigation. Responsive copies must all point to the same account.
-    const profileLinks = page
-      .locator('[role="navigation"] a[role="link"][href^="/@"]')
-      .filter({ hasText: /^(Profile|Profil)$/i });
-    await profileLinks.first().waitFor({ state: "attached", timeout: 10_000 });
-    const hrefs = await profileLinks.evaluateAll((links) =>
-      links.map((link) => link.getAttribute("href")),
-    );
-    const paths = new Set(hrefs);
-    if (paths.size !== 1) return null;
-    const match = hrefs[0]?.match(/^\/@([A-Za-z0-9._]+)\/?$/);
-    return match ? match[1] : null;
-  } catch (_err) {
-    return null;
+  if (!page || typeof page.url !== "function") {
+    throw new Error("Identitas profil Threads tidak dapat dipastikan.");
   }
+  // Reuse the current Threads page when possible; callers check the session.
+  if (!isThreadsUrl(page.url()) || isThreadsLoginUrl(page.url())) {
+    await page.goto(THREADS_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  }
+  // Single throwing identity reader shared across login, publish, search, replies, and DM.
+  return getThreadsReplyAccountUsername(page);
 }
 
 async function waitForThreadsLogin(page, { timeoutMs = LOGIN_TIMEOUT_MS, log = logger } = {}) {

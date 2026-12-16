@@ -97,7 +97,7 @@ module.exports = {
     message = null,
     metadata = {},
   }) {
-    if (!actionType || !["success", "failed"].includes(result)) {
+    if (!actionType || !["success", "failed", "submitted", "unverified"].includes(result)) {
       logger.warn("automation event dilewati: actionType/result tidak valid");
       return null;
     }

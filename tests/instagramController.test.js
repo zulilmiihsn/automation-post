@@ -83,6 +83,8 @@ describe("Instagram controller", () => {
         name: "IG",
         profile: "profiles/instagram_accounts/instagram_1",
         linked: true,
+        is_active: true,
+        username: "shop",
       },
     ]);
     browser.openInstagramSession.mockResolvedValue({
@@ -115,6 +117,8 @@ describe("Instagram controller", () => {
       name: "IG",
       profile: "profiles/instagram_accounts/instagram_1",
       linked: true,
+      is_active: true,
+      username: "shop",
     });
     browser.openInstagramSession.mockResolvedValue({
       page: {},
@@ -142,6 +146,12 @@ describe("Instagram controller", () => {
       },
       res,
     );
+    expect(dm.sendInstagramText).toHaveBeenCalledWith(
+      expect.anything(),
+      "api",
+      "Masih ada kak",
+      expect.objectContaining({ username: "shop" }),
+    );
     expect(data.upsertInstagramThread).toHaveBeenCalledWith(
       expect.objectContaining({ buyer: "42", href: "https://www.instagram.com/direct/t/42/" }),
     );
@@ -162,6 +172,8 @@ describe("Instagram controller", () => {
       name: "IG",
       profile: "profiles/instagram_accounts/instagram_1",
       linked: true,
+      is_active: true,
+      username: "shop",
     });
     browser.openInstagramSession.mockResolvedValue({
       page: {},
@@ -197,16 +209,26 @@ describe("Instagram controller", () => {
       name: "IG",
       profile: "profiles/instagram_accounts/instagram_1",
       linked: true,
+      is_active: true,
+      username: "shop",
     });
     browser.openInstagramSession.mockResolvedValue({
       page: {},
       browser: { close: jest.fn(async () => {}) },
     });
     dm.readInstagramThread.mockResolvedValue([
-      { messageId: "m1", text: "Apakah masih berminat?", isOutgoing: true, directionVerified: true },
+      {
+        messageId: "m1",
+        text: "Apakah masih berminat?",
+        isOutgoing: true,
+        directionVerified: true,
+      },
     ]);
-    chatReply.generateReply.mockResolvedValue({ reply: "Halo kak, unit masih ready", engine: "api" });
-    dm.sendInstagramText.mockResolvedValue({ status: "submitted", deliveryVerified: false });
+    chatReply.generateReply.mockResolvedValue({
+      reply: "Halo kak, unit masih ready",
+      engine: "api",
+    });
+    dm.sendInstagramText.mockResolvedValue({ status: "unverified", deliveryVerified: false });
 
     const res = response();
     await Controller.runFollowup({}, res);
@@ -217,5 +239,150 @@ describe("Instagram controller", () => {
     );
     expect(data.bumpInstagramFollowup).not.toHaveBeenCalled();
     expect(dm.sendInstagramText).toHaveBeenCalledTimes(1);
+    expect(dm.sendInstagramText).toHaveBeenCalledWith(
+      expect.anything(),
+      "api",
+      "Halo kak, unit masih ready",
+      expect.objectContaining({ username: "shop" }),
+    );
+  });
+
+  test("runFollowup completes, bumps, and scopes by accountId when deliveryVerified is true", async () => {
+    const chatReply = require("../src/services/chatReplyService");
+    data.getInstagramFollowupCandidates.mockReturnValue([
+      { key: "ig_k1", account_id: "instagram_1", href: "https://www.instagram.com/direct/t/42/" },
+    ]);
+    data.getInstagramAccount.mockReturnValue({
+      id: "instagram_1",
+      name: "IG",
+      profile: "profiles/instagram_accounts/instagram_1",
+      linked: true,
+      is_active: true,
+      username: "shop",
+    });
+    browser.openInstagramSession.mockResolvedValue({
+      page: {},
+      browser: { close: jest.fn(async () => {}) },
+    });
+    dm.readInstagramThread.mockResolvedValue([
+      {
+        messageId: "m1",
+        text: "Apakah masih berminat?",
+        isOutgoing: true,
+        directionVerified: true,
+      },
+    ]);
+    chatReply.generateReply.mockResolvedValue({
+      reply: "Halo kak, unit masih ready",
+      engine: "api",
+    });
+    data.reserveInstagramDm.mockReturnValue(true);
+    data.updateInstagramDmAttempt.mockReturnValue(true);
+    dm.sendInstagramText.mockImplementation(async (_page, _engine, _text, opts) => {
+      expect(await opts.beforeSubmit()).toBe(true);
+      await opts.onSubmitted(true);
+      return { status: "submitted", deliveryVerified: true, messageId: "ig-msg-1" };
+    });
+
+    const res = response();
+    await Controller.runFollowup({ body: { accountId: "instagram_1" } }, res);
+
+    expect(data.getInstagramFollowupCandidates).toHaveBeenCalledWith({
+      accountId: "instagram_1",
+    });
+    expect(data.updateInstagramDmAttempt).toHaveBeenCalledWith(
+      "instagram_1",
+      "https://www.instagram.com/direct/t/42/",
+      expect.any(String),
+      "submitted",
+    );
+    expect(data.bumpInstagramFollowup).toHaveBeenCalledWith("ig_k1");
+    expect(res.json).toHaveBeenCalledWith({ success: true, handled: 1, uncertain: false });
+  });
+
+  test("enforces is_active, linked, non-empty stored username, and live identity match on DM and schedule actions", async () => {
+    const inactiveAccount = {
+      id: "instagram_1",
+      name: "IG Inactive",
+      profile: "profiles/instagram_accounts/instagram_1",
+      linked: true,
+      is_active: false,
+      username: "shop",
+    };
+    data.getInstagramAccount.mockReturnValue(inactiveAccount);
+
+    const inactiveSendRes = response();
+    await Controller.sendMessage(
+      {
+        body: {
+          accountId: "instagram_1",
+          threadUrl: "https://www.instagram.com/direct/t/42/",
+          text: "Halo",
+        },
+      },
+      inactiveSendRes,
+    );
+    expect(inactiveSendRes.status).toHaveBeenCalledWith(400);
+    expect(browser.openInstagramSession).not.toHaveBeenCalled();
+
+    const inactiveScheduleRes = response();
+    await Controller.createSchedule(
+      {
+        body: {
+          accountId: "instagram_1",
+          listingId: 1,
+          scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
+          expectedHash: "abc",
+        },
+      },
+      inactiveScheduleRes,
+    );
+    expect(inactiveScheduleRes.status).toHaveBeenCalledWith(400);
+
+    // Empty stored username fails closed on sendMessage
+    data.getInstagramAccount.mockReturnValue({
+      ...inactiveAccount,
+      is_active: true,
+      username: "",
+    });
+    const emptyUserRes = response();
+    await Controller.sendMessage(
+      {
+        body: {
+          accountId: "instagram_1",
+          threadUrl: "https://www.instagram.com/direct/t/42/",
+          text: "Halo",
+        },
+      },
+      emptyUserRes,
+    );
+    expect(emptyUserRes.status).toHaveBeenCalledWith(400);
+    expect(browser.openInstagramSession).not.toHaveBeenCalled();
+
+    // Live username mismatch fails closed on sendMessage without touching thread
+    data.getInstagramAccount.mockReturnValue({
+      ...inactiveAccount,
+      is_active: true,
+      username: "shop",
+    });
+    browser.openInstagramSession.mockResolvedValue({
+      page: {},
+      browser: { close: jest.fn(async () => {}) },
+    });
+    browser.getInstagramUsername.mockResolvedValueOnce("other_shop");
+    const mismatchRes = response();
+    await Controller.sendMessage(
+      {
+        body: {
+          accountId: "instagram_1",
+          threadUrl: "https://www.instagram.com/direct/t/42/",
+          text: "Halo",
+        },
+      },
+      mismatchRes,
+    );
+    expect(mismatchRes.status).toHaveBeenCalledWith(409);
+    expect(dm.readInstagramThread).not.toHaveBeenCalled();
+    expect(dm.sendInstagramText).not.toHaveBeenCalled();
   });
 });

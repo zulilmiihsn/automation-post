@@ -154,7 +154,6 @@ router.post("/threads/posts/:id/replies/sync", ThreadsController.syncReplies);
 router.post("/threads/replies/:id/handled", ThreadsController.markReply);
 router.post("/threads/posts/:id/resolve", ThreadsController.resolvePost);
 router.post("/threads/run", AutomationController.runThreads);
-router.post("/threads/login", AutomationController.loginThreads);
 
 // Instagram channel (Playwright browser, API-free)
 router.get("/instagram/accounts", InstagramController.listAccounts);

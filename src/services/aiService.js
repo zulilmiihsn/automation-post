@@ -229,9 +229,10 @@ class AIService {
         response_format: { type: "json_object" },
       });
       const parsed = parseGeneratedFields(content, {
-        allowedCategories: this.categories,
+        allowedCategories: [category],
         allowedFields: relevantFields,
       });
+      parsed.category = category;
 
       // Sanitize title to ensure pure search keywords at front
       if (parsed.title) {

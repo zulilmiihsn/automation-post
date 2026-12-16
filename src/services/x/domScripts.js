@@ -34,17 +34,6 @@ function detectXPageStateDom() {
   };
 }
 
-function extractToastPostUrlDom() {
-  const toast = document.querySelector('[data-testid="toast"]');
-  if (!toast) return { hasToast: false, href: null, text: "" };
-  const link = toast.querySelector('a[href*="/status/"]');
-  return {
-    hasToast: true,
-    href: link ? link.getAttribute("href") : null,
-    text: String(toast.textContent || "").trim(),
-  };
-}
-
 function extractSearchTweetsDom() {
   const articles = /** @type {any[]} */ ([
     ...document.querySelectorAll('article[data-testid="tweet"]'),
@@ -74,15 +63,10 @@ function extractSearchTweetsDom() {
 }
 
 const X_PAGE_STATE_JS = serializeBrowserScript("X_PAGE_STATE", detectXPageStateDom);
-const X_EXTRACT_TOAST_POST_URL_JS = serializeBrowserScript(
-  "X_EXTRACT_TOAST_POST_URL",
-  extractToastPostUrlDom,
-);
 const X_SEARCH_TWEETS_JS = serializeBrowserScript("X_SEARCH_TWEETS", extractSearchTweetsDom);
 
 module.exports = {
   SELECTORS,
-  X_EXTRACT_TOAST_POST_URL_JS,
   X_PAGE_STATE_JS,
   X_SEARCH_TWEETS_JS,
 };

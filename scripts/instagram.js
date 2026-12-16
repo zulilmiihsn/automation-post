@@ -82,10 +82,19 @@ function normalizeInstagramUsername(value) {
     .toLowerCase();
 }
 
-function assertMatchingStoredInstagramUsername(storedUsername, liveUsername) {
+function assertMatchingStoredInstagramUsername(
+  storedUsername,
+  liveUsername,
+  { requireStored = false } = {},
+) {
   const actual = normalizeInstagramUsername(liveUsername);
   if (!/^[a-z0-9._]{1,30}$/i.test(actual)) throw new Error("Username Instagram tidak valid.");
   const expected = normalizeInstagramUsername(storedUsername);
+  if (requireStored && !expected) {
+    throw new Error(
+      "Username akun Instagram belum terverifikasi. Login ulang akun Instagram secara manual.",
+    );
+  }
   if (expected && expected !== actual) {
     throw new Error(
       `Identitas sesi Instagram (@${actual}) berbeda dari akun tersimpan (@${expected}). Login ulang secara manual.`,
@@ -106,16 +115,23 @@ async function main() {
     return;
   }
 
-  const accounts = DataService.listInstagramAccounts();
-  const account = args.accountId
-    ? DataService.getInstagramAccount(args.accountId)
-    : accounts.find((item) => item.linked);
-  if (args.accountId && !account)
-    throw new Error(`Akun Instagram ${args.accountId} tidak ditemukan.`);
-  if (!account) throw new Error("Belum ada akun Instagram. Tambah akun di dashboard Instagram.");
-  const profileDir = resolveProfileDir(account.profile);
+  const resolvedAccountId = args.accountId || String(process.env.INSTAGRAM_ACCOUNT_ID || "").trim();
+  if (!resolvedAccountId && !args.dryRun) {
+    throw new Error(
+      "Akun Instagram wajib dipilih secara eksplisit (--account-id=<id> atau INSTAGRAM_ACCOUNT_ID).",
+    );
+  }
+  const account = resolvedAccountId ? DataService.getInstagramAccount(resolvedAccountId) : null;
+  if (resolvedAccountId && !account)
+    throw new Error(`Akun Instagram ${resolvedAccountId} tidak ditemukan.`);
+  const profileDir = account ? resolveProfileDir(account.profile) : "";
 
   if (args.login) {
+    if (!account) {
+      throw new Error(
+        "Akun Instagram wajib dipilih secara eksplisit (--account-id=<id> atau INSTAGRAM_ACCOUNT_ID).",
+      );
+    }
     try {
       const result = await loginInstagram({ profileDir, accountId: account.id, log: logger });
       const verifiedUsername = assertMatchingStoredInstagramUsername(
@@ -134,8 +150,15 @@ async function main() {
     return;
   }
 
-  if (!args.dryRun && !account.linked)
-    throw new Error(`Akun ${account.name} belum login. Login dulu.`);
+  if (!args.dryRun) {
+    if (!account || !account.linked || !account.is_active)
+      throw new Error(`Akun ${account?.name || resolvedAccountId} tidak aktif atau belum login.`);
+    if (!/^[a-z0-9._]{1,30}$/i.test(normalizeInstagramUsername(account.username))) {
+      throw new Error(
+        "Username akun Instagram belum terverifikasi. Login ulang akun Instagram secara manual.",
+      );
+    }
+  }
 
   const listings = await DataService.getListings();
   const selected = selectListingsForInstagram(listings, {
@@ -159,6 +182,7 @@ async function main() {
     if (
       !schedule ||
       schedule.status !== "running" ||
+      !account ||
       schedule.account_id !== account.id ||
       prepared.length !== 1 ||
       schedule.listing_id !== Number(prepared[0].listing.id) ||
@@ -196,8 +220,8 @@ async function main() {
     const username = assertMatchingStoredInstagramUsername(
       account.username,
       await getInstagramUsername(session.page, logger),
+      { requireStored: true },
     );
-    DataService.markInstagramAccountLogin(account.id, { username });
 
     for (const item of prepared) {
       const attemptId = DataService.claimInstagramAttempt(

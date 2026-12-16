@@ -28,8 +28,6 @@ class FacebookBot {
     this.page = null;
     /** @type {import('playwright-core').BrowserContext | null} */
     this.context = null;
-    // Session-level typing speed variance
-    this._typingSpeedFactor = 0.8 + Math.random() * 0.4; // 0.8-1.2x
   }
 
   // --- ENGINE ---

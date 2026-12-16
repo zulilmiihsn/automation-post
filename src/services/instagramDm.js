@@ -164,25 +164,42 @@ async function readInstagramInbox(page, { log = null } = {}) {
   return threads;
 }
 
-/** @param {any} page @param {{threadUrl?: string, username?: string, log?: any}} options */
-async function readInstagramThread(page, { threadUrl, username = "", log = null } = {}) {
+/** @param {any} page @param {{threadUrl?: string, username?: string, log?: any, skipNavigate?: boolean, waitForMessagesMs?: number, waitForLabelsMs?: number}} options */
+async function readInstagramThread(
+  page,
+  {
+    threadUrl,
+    username = "",
+    log = null,
+    skipNavigate = false,
+    waitForMessagesMs = 15000,
+    waitForLabelsMs = 6000,
+  } = {},
+) {
   const normalized = normalizeInstagramThreadUrl(threadUrl);
   if (!normalized) throw new Error("INSTAGRAM_THREAD_URL_INVALID");
-  await page.goto(normalized, { waitUntil: "domcontentloaded" });
+  if (!skipNavigate) {
+    await page.goto(normalized, { waitUntil: "domcontentloaded" });
+  }
   await assertInstagramThreadReady(page, normalized);
-  await page
-    .locator('div[role="article"][aria-roledescription="message"]')
-    .first()
-    .waitFor({ state: "attached", timeout: 15000 })
-    .catch(() => {});
+  if (waitForMessagesMs > 0 && typeof page.locator === "function") {
+    const msgLoc = page.locator('div[role="article"][aria-roledescription="message"]');
+    const firstMsg = typeof msgLoc?.first === "function" ? msgLoc.first() : null;
+    if (firstMsg && typeof firstMsg.waitFor === "function") {
+      await firstMsg.waitFor({ state: "attached", timeout: waitForMessagesMs }).catch(() => {});
+    }
+  }
   // Action labels (which carry the sender username) paint a few seconds after
   // the bubbles. Wait for them so sender identity is verified cleanly.
-  await page
-    .locator('[aria-label*="message from"], [aria-label*="pesan dari"]')
-    .first()
-    .waitFor({ state: "attached", timeout: 6000 })
-    .catch(() => {});
-  const rows = await page.evaluate(THREAD_MESSAGES_JS);
+  if (waitForLabelsMs > 0 && typeof page.locator === "function") {
+    const labelLoc = page.locator('[aria-label*="message from"], [aria-label*="pesan dari"]');
+    const firstLabel = typeof labelLoc?.first === "function" ? labelLoc.first() : null;
+    if (firstLabel && typeof firstLabel.waitFor === "function") {
+      await firstLabel.waitFor({ state: "attached", timeout: waitForLabelsMs }).catch(() => {});
+    }
+  }
+  const rawRows = await page.evaluate(THREAD_MESSAGES_JS);
+  const rows = Array.isArray(rawRows) ? rawRows : [];
   const occurrences = new Map();
   let senderVerified = 0;
   let unknown = 0;
@@ -212,19 +229,20 @@ async function readInstagramThread(page, { threadUrl, username = "", log = null 
  * @param {any} page
  * @param {string} engine
  * @param {string} text
- * @param {{threadUrl?: string, beforeSubmit?: any, onSubmitted?: any, log?: any}} options
+ * @param {{threadUrl?: string, username?: string, beforeSubmit?: any, onSubmitted?: any, log?: any}} options
  */
 async function sendInstagramText(
   page,
   engine,
   text,
-  { threadUrl, beforeSubmit, onSubmitted, log = null } = {},
+  { threadUrl, username = "", beforeSubmit, onSubmitted, log = null } = {},
 ) {
   requireFunctions(beforeSubmit, onSubmitted);
   const message = String(text || "").trim();
   if (!message || message.length > MAX_MESSAGE_CHARS) throw new Error("INSTAGRAM_MESSAGE_INVALID");
   const normalized = normalizeInstagramThreadUrl(threadUrl);
   if (!normalized) throw new Error("INSTAGRAM_THREAD_URL_INVALID");
+  const normalizedUsername = normalizeInstagramUsername(username);
   await assertInstagramThreadReady(page, normalized);
 
   let composer = await composerState(page);
@@ -238,6 +256,16 @@ async function sendInstagramText(
     await assertInstagramThreadReady(page, normalized);
     composer = await composerState(page);
     if ((await composerText(composer)).trim()) throw new Error("INSTAGRAM_COMPOSER_NOT_EMPTY");
+    let beforeMessages = null;
+    if (normalizedUsername && typeof page.evaluate === "function") {
+      beforeMessages = await readInstagramThread(page, {
+        threadUrl: normalized,
+        username: normalizedUsername,
+        skipNavigate: true,
+        waitForMessagesMs: 0,
+        waitForLabelsMs: 0,
+      }).catch(() => null);
+    }
     await composer.click();
     await page.keyboard.insertText(message);
     const typed = await composerText(composer);
@@ -254,10 +282,56 @@ async function sendInstagramText(
       return !String(box.value || box.textContent || "").trim();
     });
     await assertInstagramThreadReady(page, normalized);
-    const saved = await onSubmitted();
+
+    let verifiedMessageId = null;
+    if (
+      normalizedUsername &&
+      Array.isArray(beforeMessages) &&
+      typeof page.evaluate === "function"
+    ) {
+      const beforeIds = new Set(beforeMessages.map((item) => item.messageId));
+      const beforeOutgoingCount = beforeMessages.filter(
+        (item) => item.text === message && item.isOutgoing === true && item.directionVerified,
+      ).length;
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        if (normalizeInstagramThreadUrl(page.url()) !== normalized) {
+          verifiedMessageId = null;
+          break;
+        }
+        const afterMessages = await readInstagramThread(page, {
+          threadUrl: normalized,
+          username: normalizedUsername,
+          skipNavigate: true,
+          waitForMessagesMs: 1000,
+          waitForLabelsMs: 1500,
+        }).catch(() => []);
+        const afterOutgoing = afterMessages.filter(
+          (item) => item.text === message && item.isOutgoing === true && item.directionVerified,
+        );
+        const newBubbles = afterOutgoing.filter((item) => !beforeIds.has(item.messageId));
+        if (afterOutgoing.length > beforeOutgoingCount && newBubbles.length > 0) {
+          if (normalizeInstagramThreadUrl(page.url()) === normalized) {
+            verifiedMessageId = newBubbles[newBubbles.length - 1].messageId;
+          }
+          break;
+        }
+        if (attempt < 5 && typeof page.waitForTimeout === "function") {
+          await page.waitForTimeout(500);
+        } else {
+          break;
+        }
+      }
+    }
+
+    const deliveryVerified = Boolean(verifiedMessageId);
+    const saved = await onSubmitted(deliveryVerified);
     if (!saved) throw new Error("INSTAGRAM_SUBMIT_UNCERTAIN");
-    logInfo(log, "[FLOW] DM: submit dicatat, delivery belum terverifikasi");
-    return { status: "submitted", deliveryVerified: false };
+    logInfo(log, `[FLOW] DM: submit dicatat, terverifikasi=${deliveryVerified}`);
+    return {
+      status: deliveryVerified ? "submitted" : "unverified",
+      deliveryVerified,
+      messageId: verifiedMessageId,
+    };
   } catch (error) {
     if (error && error.code === "INSTAGRAM_SUBMIT_UNCERTAIN") throw error;
     const wrapped = /** @type {Error & {code?: string, cause?: unknown}} */ (

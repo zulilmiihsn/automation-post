@@ -15,6 +15,7 @@ const {
 const {
   THREADS_DM_CLICK_ACCEPT_JS,
   THREADS_DM_FIND_ACCEPT_JS,
+  THREADS_DM_FIND_TO_SEARCH_INPUT_JS,
   THREADS_DM_HEADER_JS,
   THREADS_DM_INBOX_JS,
   THREADS_DM_MESSAGES_JS,
@@ -73,15 +74,24 @@ async function openThreadsDmThread(page, { threadUrl } = {}) {
 }
 
 async function searchInputOnNewMessage(page) {
-  const inputs = page.locator('input[placeholder="Search"]');
-  const count = await inputs.count();
-  if (count !== 1) {
+  const resolved = await page.evaluate(THREADS_DM_FIND_TO_SEARCH_INPUT_JS);
+  const matchedCount = resolved && typeof resolved === "object" ? Number(resolved.count) : 0;
+  const matchedIndex = resolved && typeof resolved === "object" ? Number(resolved.index) : -1;
+  if (matchedCount !== 1 || !Number.isInteger(matchedIndex) || matchedIndex < 0) {
     throw createCodedError(
-      count === 0 ? "THREADS_DM_SEARCH_NOT_FOUND" : "THREADS_DM_SEARCH_AMBIGUOUS",
-      `Input pencarian penerima DM Threads tidak ditemukan atau tidak unik (${count}).`,
+      matchedCount > 1 ? "THREADS_DM_SEARCH_AMBIGUOUS" : "THREADS_DM_SEARCH_NOT_FOUND",
+      `Input pencarian penerima DM Threads tidak ditemukan atau tidak unik (${matchedCount}).`,
     );
   }
-  return typeof inputs.first === "function" ? inputs.first() : inputs.nth(0);
+  const inputs = page.locator('input[placeholder="Search"]');
+  const totalCount = await inputs.count();
+  if (matchedIndex >= totalCount) {
+    throw createCodedError(
+      "THREADS_DM_SEARCH_NOT_FOUND",
+      `Input pencarian penerima DM Threads tidak ditemukan (index ${matchedIndex}/${totalCount}).`,
+    );
+  }
+  return inputs.nth(matchedIndex);
 }
 
 async function openThreadsDmByUsername(page, username, { log = null } = {}) {
@@ -126,7 +136,8 @@ async function openThreadsDmByUsername(page, username, { log = null } = {}) {
     return { matched: 1, clicked: true };
   }, expected);
   const clicked =
-    pickResult === true || Boolean(pickResult && typeof pickResult === "object" && pickResult.clicked);
+    pickResult === true ||
+    Boolean(pickResult && typeof pickResult === "object" && pickResult.clicked);
   if (!clicked) {
     const matchedCount =
       pickResult && typeof pickResult === "object" ? Number(pickResult.matched) : 0;
@@ -225,7 +236,11 @@ async function scrollDmToBottom(page) {
       moved: false,
       scrollRange: 0,
     };
-  } catch (_error) {
+  } catch (error) {
+    const message = String(error?.message || error || "");
+    if (message.includes("THREADS_DM_GRID_AMBIGUOUS")) {
+      throw createCodedError("THREADS_DM_GRID_AMBIGUOUS");
+    }
     // Fail closed so requireBottom: true never treats an evaluation error as
     // a confirmed bottom scroll.
     return {
@@ -259,11 +274,17 @@ async function evaluateThreadsMessageRows(page) {
  * Reads the thread already positioned in the page, or opens it by URL first
  * when threadUrl is given and not already active.
  * @param {any} page
- * @param {{threadUrl?: string | null, username?: string, log?: any, requireBottom?: boolean}} [options]
+ * @param {{threadUrl?: string | null, username?: string, log?: any, requireBottom?: boolean, allowMissingGrid?: boolean}} [options]
  */
 async function readThreadsDmMessages(
   page,
-  { threadUrl = null, username = "", log = null, requireBottom = false } = {},
+  {
+    threadUrl = null,
+    username = "",
+    log = null,
+    requireBottom = false,
+    allowMissingGrid = false,
+  } = {},
 ) {
   let effectiveUrl = normalizeThreadsDmThreadUrl(threadUrl || page.url());
   if (threadUrl) {
@@ -274,6 +295,9 @@ async function readThreadsDmMessages(
         ? normalized
         : await openThreadsDmThread(page, { threadUrl: normalized });
   }
+  const canTolerateMissingGrid = Boolean(
+    allowMissingGrid && !requireBottom && !threadUrl && !normalizeThreadsDmThreadUrl(page.url()),
+  );
   if (!effectiveUrl) {
     const expected = normalizeThreadsUsername(username);
     effectiveUrl = expected
@@ -300,6 +324,7 @@ async function readThreadsDmMessages(
     const read = await evaluateThreadsMessageRows(page);
     if (!read.ok) {
       gridMissing = true;
+      if (canTolerateMissingGrid && round >= 1) break;
       continue;
     }
     gridMissing = false;
@@ -364,7 +389,7 @@ async function readThreadsDmMessages(
     }
     rows = confirmedRows;
   }
-  if (gridMissing) {
+  if (gridMissing && !canTolerateMissingGrid) {
     throw createCodedError("THREADS_DM_GRID_MISSING");
   }
   if (requireBottom && (!scrollState.ok || !scrollState.atBottom || !settled)) {
@@ -510,10 +535,22 @@ async function sendThreadsDmText(
     // Snapshot messages after any Accept and before typing so post-send
     // verification proves a NEW outgoing bubble appeared rather than matching
     // an older identical bubble.
+    const isNewThread = !normalizedThread;
+    const isBrandNewBeforeEnter = isNewThread && !normalizeThreadsDmThreadUrl(page.url());
     await scrollDmToBottom(page);
     await page.waitForTimeout(500);
-    const rawBefore = await page.evaluate(THREADS_DM_MESSAGES_JS);
-    const beforeRows = Array.isArray(rawBefore) ? rawBefore.map((row) => ({ ...row })) : [];
+    let beforeRead = await evaluateThreadsMessageRows(page);
+    if (!beforeRead.ok && !isBrandNewBeforeEnter) {
+      for (let retry = 0; retry < 2 && !beforeRead.ok; retry += 1) {
+        await page.waitForTimeout(300);
+        await scrollDmToBottom(page);
+        beforeRead = await evaluateThreadsMessageRows(page);
+      }
+      if (!beforeRead.ok) {
+        throw createCodedError("THREADS_DM_GRID_MISSING");
+      }
+    }
+    const beforeRows = beforeRead.ok ? beforeRead.rows.map((row) => ({ ...row })) : [];
 
     await composer.click();
     await page.keyboard.insertText(message);
@@ -541,8 +578,16 @@ async function sendThreadsDmText(
       !isThreadsLoginUrl(page.url()) &&
       (normalizedThread ? observedUrl === normalizedThread : Boolean(observedUrl)),
     );
-    const recipientMatches = urlMatches && (await assertThreadsDmRecipient(page, expected));
+    let recipientMatches = false;
+    if (urlMatches) {
+      try {
+        recipientMatches = await assertThreadsDmRecipient(page, expected);
+      } catch (_recipientErr) {
+        recipientMatches = false;
+      }
+    }
 
+    const EXISTING_THREAD_HYDRATION_ATTEMPTS = 2;
     let verifiedMessageId = null;
     if (urlMatches && recipientMatches) {
       const { messages: beforeMessages } = mapMessageRows(beforeRows, observedUrl);
@@ -556,20 +601,43 @@ async function sendThreadsDmText(
           verifiedMessageId = null;
           break;
         }
-        await scrollDmToBottom(page);
-        await page.waitForTimeout(150);
-        const rawAfter = await page.evaluate(THREADS_DM_MESSAGES_JS);
-        const afterRows = Array.isArray(rawAfter) ? rawAfter : [];
+        let afterRead;
+        try {
+          await scrollDmToBottom(page);
+          await page.waitForTimeout(150);
+          afterRead = await evaluateThreadsMessageRows(page);
+        } catch (pollError) {
+          const pollCode = String(pollError?.code || pollError?.message || "");
+          if (pollCode.includes("THREADS_DM_GRID_AMBIGUOUS")) {
+            verifiedMessageId = null;
+            break;
+          }
+          throw pollError;
+        }
+        if (!afterRead.ok) {
+          if (!isNewThread && attempt + 1 >= EXISTING_THREAD_HYDRATION_ATTEMPTS) {
+            verifiedMessageId = null;
+            break;
+          }
+          if (attempt < 5) await page.waitForTimeout(500);
+          continue;
+        }
+        const afterRows = afterRead.rows;
         const { messages: afterMessages } = mapMessageRows(afterRows, observedUrl);
         const afterOutgoing = afterMessages.filter(
           (item) => item.text === message && item.isOutgoing && item.directionVerified,
         );
         const newBubbles = afterOutgoing.filter((item) => !beforeIds.has(item.messageId));
         if (afterOutgoing.length > beforeOutgoingCount && newBubbles.length > 0) {
-          if (
-            normalizeThreadsDmThreadUrl(page.url()) === observedUrl &&
-            (await assertThreadsDmRecipient(page, expected))
-          ) {
+          let recipientStillMatches = false;
+          if (normalizeThreadsDmThreadUrl(page.url()) === observedUrl) {
+            try {
+              recipientStillMatches = await assertThreadsDmRecipient(page, expected);
+            } catch (_recipientErr) {
+              recipientStillMatches = false;
+            }
+          }
+          if (recipientStillMatches) {
             verifiedMessageId = newBubbles[newBubbles.length - 1].messageId;
           }
           break;

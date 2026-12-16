@@ -232,6 +232,33 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
       expect(DataService.getContentBankTarget(targetId).status).toBe("unverified");
     });
 
+    test("classifies ANY throw after reservation (Threads/IG/X) as unverified instead of failed", async () => {
+      const { thAcc } = seedLinkedAccounts();
+      const item = DataService.createContentBankItem({
+        space: "growth",
+        text: "Post Threads error setelah reservasi.",
+        targets: [{ channel: "threads", accountId: thAcc.id }],
+      });
+      const targetId = item.targets[0].id;
+
+      const close = jest.fn().mockResolvedValue(undefined);
+      jest
+        .spyOn(threadsBrowser, "openThreadsSession")
+        .mockResolvedValue({ browser: { close }, page: {} });
+      jest
+        .spyOn(threadsReplies, "getThreadsReplyAccountUsername")
+        .mockResolvedValue("threadsgrowth");
+      jest
+        .spyOn(threadsBrowser, "publishThread")
+        .mockRejectedValue(new Error("Network disconnect"));
+
+      const result = await publishContentBankTarget(targetId);
+      expect(result.ok).toBe(false);
+      expect(result.status).toBe("unverified");
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(DataService.getContentBankTarget(targetId).status).toBe("unverified");
+    });
+
     test("publishes Threads target with mocked session and closes browser", async () => {
       const { thAcc } = seedLinkedAccounts();
       const item = DataService.createContentBankItem({
@@ -245,7 +272,9 @@ describe("ContentBankPublisher, Scheduler & Controller", () => {
       jest
         .spyOn(threadsBrowser, "openThreadsSession")
         .mockResolvedValue({ browser: { close }, page: { id: "th-page" } });
-      jest.spyOn(threadsReplies, "getThreadsReplyAccountUsername").mockResolvedValue("threadsgrowth");
+      jest
+        .spyOn(threadsReplies, "getThreadsReplyAccountUsername")
+        .mockResolvedValue("threadsgrowth");
       jest.spyOn(threadsBrowser, "publishThread").mockResolvedValue({
         status: "published",
         postUrl: "https://www.threads.com/@threadsgrowth/post/ABC123",
