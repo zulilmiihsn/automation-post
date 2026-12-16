@@ -6,6 +6,7 @@ import { useToast } from "../ToastContext";
 import { useConfirm } from "../ConfirmContext";
 import Modal from "../ui/Modal";
 import AccountItemCard from "./AccountItemCard";
+import { formatLoginError, formatStoredLoginError } from "../../utils/loginError";
 import styles from "./ChannelAccountsSection.module.css";
 
 function ChannelCard({
@@ -279,7 +280,7 @@ function ChannelCard({
                     />
                   </label>
                 }
-                errorText={hasError ? acc.last_error : ""}
+                errorText={hasError ? formatStoredLoginError(acc.last_error) : ""}
                 loginLabel={isLoggingIn ? "Menunggu..." : acc.linked ? "Login Ulang" : "Login"}
                 loginBusy={isLoggingIn}
                 loginDisabled={automationBusy || Boolean(loginKey)}
@@ -422,7 +423,8 @@ export default function ChannelAccountsSection({
       setTimeout(() => loadAll(), 3000);
     } catch (err) {
       setLoginKey(null);
-      toast.error(err.message || "Gagal membuka login Instagram");
+      toast.error(formatLoginError(err, "Instagram"));
+      loadAll();
     }
   };
 
@@ -485,7 +487,8 @@ export default function ChannelAccountsSection({
       setTimeout(() => loadAll(), 3000);
     } catch (err) {
       setLoginKey(null);
-      toast.error(err.message || "Gagal membuka login X");
+      toast.error(formatLoginError(err, "X"));
+      loadAll();
     }
   };
 

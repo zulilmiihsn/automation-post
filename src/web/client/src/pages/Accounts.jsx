@@ -8,6 +8,7 @@ import { useConfirm } from "../components/ConfirmContext";
 import ChannelAccountsSection from "../components/accounts/ChannelAccountsSection";
 import AccountItemCard from "../components/accounts/AccountItemCard";
 import Modal from "../components/ui/Modal";
+import { formatLoginError, formatStoredLoginError } from "../utils/loginError";
 import styles from "./Accounts.module.css";
 
 const PLATFORM_TABS = [
@@ -154,7 +155,7 @@ function ThreadsAccountRow({
           ? "Selesaikan login di browser lokal. Jangan tutup browser sampai halaman Threads terbuka."
           : ""
       }
-      errorText={hasError ? acc.last_error : ""}
+      errorText={hasError ? formatStoredLoginError(acc.last_error) : ""}
       loginLabel={isLoggingIn ? "Menunggu..." : acc.linked ? "Login Ulang" : "Login"}
       loginBusy={isLoggingIn}
       loginDisabled={anyLoginRunning}
@@ -368,10 +369,17 @@ export default function Accounts({
         toast.error("Login akun ini sedang berjalan. Tunggu browser yang sudah terbuka.");
         return;
       }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(formatLoginError(data?.error || data?.message, "Facebook"));
+        onRefresh();
+        return;
+      }
       toast.success("Browser login terbuka. Silakan selesaikan login di window baru.");
       onRefresh();
     } catch (err) {
-      console.error(err);
+      toast.error(formatLoginError(err, "Facebook"));
+      onRefresh();
     } finally {
       setLinkingId(null);
     }
@@ -451,7 +459,8 @@ export default function Accounts({
       setTimeout(() => loadThreadsAccounts(), 3000);
     } catch (err) {
       setThreadsLoginId(null);
-      toast.error(`Gagal login Threads: ${err.message}`);
+      toast.error(formatLoginError(err, "Threads"));
+      loadThreadsAccounts();
     }
   };
 
