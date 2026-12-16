@@ -4,6 +4,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { isAllowedShopeeHost } = require("./shopeeAffiliateService");
 const { isAllowedTikTokApiHost } = require("./tiktokShopService");
+const { maskCredential } = require("../utils/affiliateHelpers");
 
 const DEFAULT_ENV_PATH = path.join(__dirname, "../../.env");
 const CONTROL_OR_NEWLINE_PATTERN = /[\r\n\x00-\x1f\x7f]/;
@@ -214,18 +215,6 @@ const GROUP_META = Object.freeze([
 ]);
 
 /**
- * @param {string} value
- */
-function maskValue(value) {
-  const clean = String(value || "").trim();
-  if (!clean) return "";
-  if (clean.length <= 4) return "*".repeat(clean.length);
-  if (clean.length <= 8)
-    return `${clean.slice(0, 1)}${"*".repeat(clean.length - 2)}${clean.slice(-1)}`;
-  return `${clean.slice(0, 3)}${"*".repeat(Math.min(10, clean.length - 6))}${clean.slice(-3)}`;
-}
-
-/**
  * @param {string} raw
  */
 function formatEnvValue(raw) {
@@ -281,8 +270,17 @@ function atomicWriteFileSync(envPath, content) {
   const dir = path.dirname(envPath);
   fs.mkdirSync(dir, { recursive: true });
   const tempPath = path.join(dir, `.env.tmp-${crypto.randomUUID()}`);
-  fs.writeFileSync(tempPath, content, { encoding: "utf8", mode: 0o600 });
-  fs.renameSync(tempPath, envPath);
+  try {
+    fs.writeFileSync(tempPath, content, { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tempPath, envPath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tempPath);
+    } catch {
+      // ignore cleanup error if temp file was never created
+    }
+    throw err;
+  }
 }
 
 /**
@@ -303,7 +301,7 @@ function getSafeSecretsSnapshot(options = {}) {
         optional: Boolean(spec.optional),
         ...(spec.options ? { options: spec.options } : {}),
         configured,
-        maskedValue: configured ? maskValue(raw) : "",
+        maskedValue: configured ? maskCredential(raw) : "",
         value: !spec.isSecret ? raw : "",
       };
     });
@@ -418,6 +416,6 @@ module.exports = {
   applyEnvMutations,
   deleteSecret,
   getSafeSecretsSnapshot,
-  maskValue,
+  maskValue: maskCredential,
   updateSecrets,
 };

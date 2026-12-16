@@ -118,6 +118,13 @@ function App() {
     }
   };
 
+  const handleNavigateTab = (nextTab) => {
+    if (nextTab === "settings") {
+      setSettingsTab("bot");
+    }
+    setActiveTab(nextTab);
+  };
+
   const tabInfo = TAB_INFO[activeTab] || TAB_INFO.workspace;
 
   const renderPage = () => {
@@ -235,7 +242,7 @@ function App() {
   return (
     <Layout
       activeTab={activeTab}
-      setActiveTab={setActiveTab}
+      setActiveTab={handleNavigateTab}
       title={tabInfo.title}
       subtitle={tabInfo.subtitle}
       onRefresh={fetchData}

@@ -146,6 +146,17 @@ export function isSafeHttpUrl(value) {
   }
 }
 
+export function normalizeUrlKey(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || "").trim());
+    return `${parsed.origin}${parsed.pathname}${parsed.search}`.replace(/\/$/, "").toLowerCase();
+  } catch {
+    return String(rawUrl || "")
+      .trim()
+      .toLowerCase();
+  }
+}
+
 const SQLITE_UTC_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
 export function parseApiDate(value) {

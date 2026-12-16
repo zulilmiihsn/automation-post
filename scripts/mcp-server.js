@@ -13,6 +13,7 @@ require("dotenv").config({ path: path.join(__dirname, "../.env"), quiet: true })
 const shopeeAffiliateService = require("../src/services/shopeeAffiliateService");
 const tiktokShopService = require("../src/services/tiktokShopService");
 const contentBankStore = require("../src/web/services/contentBankStore");
+const { normalizeUrlKey } = require("../src/utils/affiliateHelpers");
 
 const SERVER_INFO = {
   name: "larisposting-affiliate-mcp",
@@ -143,17 +144,6 @@ const TOOLS = [
     },
   },
 ];
-
-function normalizeUrlKey(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || "").trim());
-    return `${parsed.origin}${parsed.pathname}${parsed.search}`.replace(/\/$/, "").toLowerCase();
-  } catch {
-    return String(rawUrl || "")
-      .trim()
-      .toLowerCase();
-  }
-}
 
 async function executeToolCall(name, args = {}, deps = {}) {
   const shopee = deps.shopeeAffiliateService || shopeeAffiliateService;

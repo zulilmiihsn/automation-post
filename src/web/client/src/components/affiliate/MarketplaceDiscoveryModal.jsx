@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Modal from "../ui/Modal";
 import { useToast } from "../ToastContext";
-import { contentBankApi, isSafeHttpUrl } from "../../services/api/contentBank";
+import { contentBankApi, isSafeHttpUrl, normalizeUrlKey } from "../../services/api/contentBank";
 import styles from "./MarketplaceDiscoveryModal.module.css";
 
 const SHOPEE_SORT_OPTIONS = [
@@ -21,17 +21,6 @@ const SHOPEE_SORT_OPTIONS = [
   { value: "sales", label: "Terlaris" },
   { value: "relevant", label: "Paling relevan" },
 ];
-
-function normalizeUrlKey(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || "").trim());
-    return `${parsed.origin}${parsed.pathname}${parsed.search}`.replace(/\/$/, "").toLowerCase();
-  } catch {
-    return String(rawUrl || "")
-      .trim()
-      .toLowerCase();
-  }
-}
 
 export default function MarketplaceDiscoveryModal({
   open,
@@ -278,7 +267,7 @@ export default function MarketplaceDiscoveryModal({
                 <KeyRound size={15} aria-hidden="true" />
                 <span>{activeStatus.label} belum aktif</span>
               </span>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <div className={styles.setupActions}>
                 {onOpenApiSettings && (
                   <button
                     type="button"

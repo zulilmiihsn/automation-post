@@ -136,7 +136,7 @@ export default function ApiIntegrationsPanel({ onSaved }) {
   return (
     <div className={styles.stack}>
       <div className={styles.notice}>
-        <ShieldCheck size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+        <ShieldCheck size={16} aria-hidden="true" className={styles.noticeIcon} />
         <div>
           <strong>Penyimpanan Lokal Aman:</strong> Semua key disimpan langsung ke file{" "}
           <code>.env</code> di komputer ini dan aktif seketika tanpa restart server. Nilai secret

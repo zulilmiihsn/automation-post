@@ -1,5 +1,6 @@
 // @ts-check
 const crypto = require("node:crypto");
+const { maskCredential } = require("../utils/affiliateHelpers");
 
 const DEFAULT_TIKTOK_API_BASE = "https://open-api.tiktokglobalshop.com";
 const PRODUCT_SEARCH_PATH = "/product/202309/products/search";
@@ -18,16 +19,6 @@ function createServiceError(message, code, statusCode = 400) {
   error.code = code;
   error.statusCode = statusCode;
   return error;
-}
-
-/**
- * @param {string} value
- */
-function maskCredential(value) {
-  const clean = String(value || "").trim();
-  if (!clean) return "";
-  if (clean.length <= 4) return "*".repeat(clean.length);
-  return `${clean.slice(0, 2)}${"*".repeat(Math.min(8, clean.length - 4))}${clean.slice(-2)}`;
 }
 
 /**

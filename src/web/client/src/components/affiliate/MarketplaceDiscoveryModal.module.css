@@ -137,6 +137,12 @@
   gap: 10px;
 }
 
+.setupActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .setupTitle {
   display: inline-flex;
   align-items: center;

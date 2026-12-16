@@ -1,5 +1,6 @@
 // @ts-check
 const crypto = require("node:crypto");
+const { maskCredential } = require("../utils/affiliateHelpers");
 
 const DEFAULT_SHOPEE_ENDPOINT = "https://open-api.affiliate.shopee.co.id/graphql";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -71,16 +72,6 @@ function createServiceError(message, code, statusCode = 400) {
   error.code = code;
   error.statusCode = statusCode;
   return error;
-}
-
-/**
- * @param {string} value
- */
-function maskCredential(value) {
-  const clean = String(value || "").trim();
-  if (!clean) return "";
-  if (clean.length <= 4) return "*".repeat(clean.length);
-  return `${clean.slice(0, 2)}${"*".repeat(Math.min(8, clean.length - 4))}${clean.slice(-2)}`;
 }
 
 /**
@@ -406,7 +397,7 @@ async function executeGraphQL(graphqlBody, deps = {}) {
     throw createServiceError(
       `Shopee Affiliate Open API gagal: ${apiMsg}`,
       "SHOPEE_AFFILIATE_API_ERROR",
-      response.status === 401 || response.status === 403 ? 502 : 502,
+      502,
     );
   }
 

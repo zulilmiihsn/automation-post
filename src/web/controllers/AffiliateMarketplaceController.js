@@ -7,6 +7,7 @@ const DataService = require("../services/dataService");
 const shopeeAffiliateService = require("../../services/shopeeAffiliateService");
 const tiktokShopService = require("../../services/tiktokShopService");
 const { detectImageType } = require("../../utils/imageTypes");
+const { normalizeUrlKey } = require("../../utils/affiliateHelpers");
 
 const ASSETS_DIR = path.join(__dirname, "../../../assets");
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -33,20 +34,6 @@ function isAllowedImageCdnHost(hostname) {
     .toLowerCase();
   if (!host) return false;
   return ALLOWED_IMAGE_CDN_HOSTS.some((base) => host === base || host.endsWith(`.${base}`));
-}
-
-/**
- * @param {string} rawUrl
- */
-function normalizeUrlKey(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || "").trim());
-    return `${parsed.origin}${parsed.pathname}${parsed.search}`.replace(/\/$/, "").toLowerCase();
-  } catch {
-    return String(rawUrl || "")
-      .trim()
-      .toLowerCase();
-  }
 }
 
 /**
