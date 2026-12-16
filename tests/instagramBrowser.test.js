@@ -36,7 +36,9 @@ describe("Instagram browser helpers", () => {
     );
     expect(normalizeInstagramPostUrl("/lawan/p/ABC/", "saya")).toBeNull();
     expect(normalizeInstagramPostUrl("/lawan/reel/XYZ/", "saya")).toBeNull();
-    expect(normalizeInstagramPostUrl("/lawan/p/ABC/")).toBe("https://www.instagram.com/lawan/p/ABC/");
+    expect(normalizeInstagramPostUrl("/lawan/p/ABC/")).toBe(
+      "https://www.instagram.com/lawan/p/ABC/",
+    );
     expect(normalizeInstagramPostUrl("https://facebook.com/p/ABC")).toBeNull();
     expect(normalizeInstagramThreadUrl("https://www.instagram.com/direct/t/42/?x=1")).toBe(
       "https://www.instagram.com/direct/t/42/",
@@ -71,9 +73,9 @@ describe("Instagram browser helpers", () => {
     await expect(
       collectProfilePostLinks(makeProfilePage("Profile\n0 posts\n5 followers"), "shop"),
     ).resolves.toEqual([]);
-    await expect(
-      collectProfilePostLinks(makeProfilePage("0 kiriman"), "shop"),
-    ).resolves.toEqual([]);
+    await expect(collectProfilePostLinks(makeProfilePage("0 kiriman"), "shop")).resolves.toEqual(
+      [],
+    );
   });
 
   test("reads username from the settings sidebar without feed candidates", async () => {
