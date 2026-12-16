@@ -45,6 +45,22 @@ export const systemApi = {
       "Failed to save config",
     ),
 
+  getApiSecrets: () => requestJson("/api/settings/secrets", {}, "Gagal memuat integrasi API"),
+
+  saveApiSecrets: ({ values = {}, clearKeys = [] }) =>
+    requestJson(
+      "/api/settings/secrets",
+      { method: "PUT", body: { values, clearKeys } },
+      "Gagal menyimpan pengaturan API",
+    ),
+
+  deleteApiSecret: (key) =>
+    requestJson(
+      `/api/settings/secrets/${encodeURIComponent(key)}`,
+      { method: "DELETE" },
+      "Gagal menghapus kredensial API",
+    ),
+
   getLogs: (params = {}) => {
     const qs = new URLSearchParams();
     if (params.mode) qs.set("mode", params.mode);

@@ -122,6 +122,9 @@ router.put("/listings/:id", ListingController.updateListingById);
 router.delete("/listings/:id", ListingController.deleteListingById);
 router.get("/config", SettingsController.getConfig);
 router.post("/config", SettingsController.setConfig);
+router.get("/settings/secrets", SettingsController.getSecrets);
+router.put("/settings/secrets", SettingsController.updateSecrets);
+router.delete("/settings/secrets/:key", SettingsController.deleteSecret);
 router.post("/upload", receiveImages, validateImageSignatures, ListingController.uploadImages);
 
 router.post("/run-automation", AutomationController.runAutomation);

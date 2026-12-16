@@ -831,7 +831,7 @@ function PlaybookModalBody({ item, initialPlaybook, accountCatalog, onQueued, on
   );
 }
 
-export default function AffiliatePage() {
+export default function AffiliatePage({ onOpenApiSettings }) {
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -1424,6 +1424,7 @@ export default function AffiliatePage() {
         onClose={() => setDiscoveryModalOpen(false)}
         onImported={loadAll}
         existingUrls={vaultItems.map((item) => item.url)}
+        onOpenApiSettings={onOpenApiSettings}
       />
     </section>
   );

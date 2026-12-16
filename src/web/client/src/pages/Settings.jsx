@@ -11,10 +11,12 @@ import {
   RefreshCw,
   Sun,
   Moon,
+  KeyRound,
 } from "lucide-react";
 import { api } from "../services/api";
 import TrashModal from "../components/TrashModal";
 import OrphanPanel from "../components/OrphanPanel";
+import ApiIntegrationsPanel from "../components/settings/ApiIntegrationsPanel";
 import { useConfirm } from "../components/ConfirmContext";
 import { useToast } from "../components/ToastContext";
 import Modal from "../components/ui/Modal";
@@ -59,10 +61,10 @@ function formatLastRun(value) {
   });
 }
 
-export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
+export default function Settings({ theme = "dark", onThemeChange = () => {}, initialTab = "bot" }) {
   const [config, setConfig] = useState({});
   const [schedules, setSchedules] = useState([]);
-  const [tab, setTab] = useState("bot");
+  const [tab, setTab] = useState(initialTab || "bot");
   const [saving, setSaving] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const savedConfigRef = useRef({});
@@ -294,6 +296,7 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
               { id: "bot", label: "Bot", icon: SettingsIcon },
               { id: "ratelimit", label: "Batas Harian", icon: Clock },
               { id: "ai", label: "AI", icon: Brain },
+              { id: "integrations", label: "Integrasi & API", icon: KeyRound },
               { id: "display", label: "Tampilan", icon: Sun },
               { id: "schedules", label: "Jadwal", icon: Play },
               { id: "care", label: "Perawatan Data", icon: Wrench },
@@ -312,6 +315,9 @@ export default function Settings({ theme = "dark", onThemeChange = () => {} }) {
               );
             })}
           </nav>
+
+          {/* Integrasi & API */}
+          {tab === "integrations" && <ApiIntegrationsPanel onSaved={fetchData} />}
 
           {/* Bot Settings */}
           {tab === "bot" && (

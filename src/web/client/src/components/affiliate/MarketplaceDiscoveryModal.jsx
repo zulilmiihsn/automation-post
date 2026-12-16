@@ -38,6 +38,7 @@ export default function MarketplaceDiscoveryModal({
   onClose,
   onImported,
   existingUrls = [],
+  onOpenApiSettings,
 }) {
   const toast = useToast();
   const [provider, setProvider] = useState("shopee");
@@ -275,19 +276,34 @@ export default function MarketplaceDiscoveryModal({
             <div className={styles.setupHead}>
               <span className={styles.setupTitle}>
                 <KeyRound size={15} aria-hidden="true" />
-                <span>{activeStatus.label} belum aktif di .env</span>
+                <span>{activeStatus.label} belum aktif</span>
               </span>
-              {isSafeHttpUrl(activeStatus.docsUrl) && (
-                <a
-                  href={activeStatus.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.docsLink}
-                >
-                  <span>Buka Portal Gratis</span>
-                  <ExternalLink size={12} aria-hidden="true" />
-                </a>
-              )}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {onOpenApiSettings && (
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    onClick={() => {
+                      onClose?.();
+                      onOpenApiSettings();
+                    }}
+                  >
+                    <KeyRound size={12} aria-hidden="true" />
+                    <span>Atur Key di Pengaturan</span>
+                  </button>
+                )}
+                {isSafeHttpUrl(activeStatus.docsUrl) && (
+                  <a
+                    href={activeStatus.docsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={styles.docsLink}
+                  >
+                    <span>Portal Gratis</span>
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
             </div>
             <p className={styles.setupDesc}>{activeStatus.setupHint}</p>
             {Array.isArray(activeStatus.missingEnv) && activeStatus.missingEnv.length > 0 && (

@@ -64,6 +64,7 @@ const TAB_INFO = {
 
 function App() {
   const [activeTab, setActiveTab] = useState("workspace");
+  const [settingsTab, setSettingsTab] = useState("bot");
   const [theme, setTheme] = useState(getSavedTheme);
   const automation = useAutomationStatus();
   const [selectedGroupId, setSelectedGroupId] = useState(() => {
@@ -179,7 +180,14 @@ function App() {
       case "content-bank":
         return <ContentBankPage />;
       case "affiliate":
-        return <AffiliatePage />;
+        return (
+          <AffiliatePage
+            onOpenApiSettings={() => {
+              setSettingsTab("integrations");
+              setActiveTab("settings");
+            }}
+          />
+        );
       case "workspaces":
         return (
           <Groups
@@ -198,7 +206,14 @@ function App() {
           <InboxPage automation={automation} onManageAccounts={() => setActiveTab("accounts")} />
         );
       case "settings":
-        return <Settings theme={theme} onThemeChange={setTheme} />;
+        return (
+          <Settings
+            key={settingsTab}
+            theme={theme}
+            onThemeChange={setTheme}
+            initialTab={settingsTab}
+          />
+        );
       case "notifications":
         return <Notifications />;
       default:

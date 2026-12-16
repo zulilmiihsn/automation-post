@@ -1,6 +1,7 @@
 require("dotenv").config();
 const DataService = require("../services/dataService");
 const { getAIConfig } = require("../../services/aiProvider");
+const envSecretsService = require("../../services/envSecretsService");
 
 const NUMERIC_LIMITS = {
   max_retries: { min: 0, max: 10 },
@@ -100,6 +101,40 @@ class SettingsController {
       res.json({ success: true });
     } catch (err) {
       res.status(500).json({ error: err.message });
+    }
+  }
+
+  static async getSecrets(_req, res) {
+    try {
+      return res.json(envSecretsService.getSafeSecretsSnapshot());
+    } catch (err) {
+      return res.status(500).json({ error: err?.message || "Gagal memuat pengaturan API." });
+    }
+  }
+
+  static async updateSecrets(req, res) {
+    try {
+      const result = envSecretsService.updateSecrets(req.body || {});
+      return res.json({ success: true, ...result });
+    } catch (err) {
+      const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      return res.status(status).json({
+        error: err?.message || "Gagal menyimpan kredensial API.",
+        ...(err?.code ? { code: err.code } : {}),
+      });
+    }
+  }
+
+  static async deleteSecret(req, res) {
+    try {
+      const result = envSecretsService.deleteSecret(req.params?.key || "");
+      return res.json({ success: true, ...result });
+    } catch (err) {
+      const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      return res.status(status).json({
+        error: err?.message || "Gagal menghapus kredensial API.",
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   }
 }
