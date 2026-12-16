@@ -249,6 +249,8 @@ class ChatController {
       const accounts = await DataService.getAccounts();
       const account = accounts.find((a) => String(a.id) === String(thread.account_id));
       if (!account) return res.status(400).json({ error: "Akun tak ditemukan." });
+      if (!account.linked || !account.isActive)
+        return res.status(400).json({ error: "Akun belum tertaut atau tidak aktif." });
       const bot = new FacebookBot({
         accountName: account.fbName || account.name,
         userDataDir: accountProfileDir(account),

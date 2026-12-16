@@ -166,8 +166,8 @@ Approval gate tetap berlaku: agent menyajikan rencana (link terpilih, alasan sko
 
 ## CLI Commands (Direct Script Access)
 
-- `node scripts/threads.js --dry-run --limit=1` / `pnpm run threads:login`
-- `node scripts/instagram.js --dry-run --limit=1` / `pnpm run instagram:login`
-- `node scripts/x.js --dry-run --limit=1` / `pnpm run x:login`
+- `node scripts/threads.js --dry-run --limit=1` / `pnpm run threads:login -- --account-id=<id>`
+- `node scripts/instagram.js --dry-run --limit=1` / `pnpm run instagram:login -- --account-id=<id>`
+- `node scripts/x.js --dry-run --limit=1` / `pnpm run x:login -- --account-id=<id>`
 - `pnpm run verify:fast` (lint + client lint + typecheck)
 - `pnpm run check` (full CI parity)

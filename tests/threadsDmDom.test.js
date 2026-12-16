@@ -1754,6 +1754,52 @@ describe("Threads DM DOM scripts", () => {
     expect(evalInDom(listLeftRoot, THREADS_DM_MESSAGES_JS)).toEqual([
       { text: "Permintaan pesan pembeli baru", justify: "flex-start" },
     ]);
+
+    // Empty inbox with heading/subtitle inside a plain flex row (no
+    // justify-content bubble alignment) must still read as the inbox list,
+    // not as message content.
+    const subtitleFlexLeftGrid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 60, width: 320, height: 640 },
+      children: [
+        makeNode({
+          style: { display: "flex", flexDirection: "row" },
+          rect: { top: 240, left: 120, width: 260, height: 48 },
+          children: [
+            makeNode({
+              text: "No messages yet",
+              rect: { top: 240, left: 120, width: 160, height: 24 },
+            }),
+            makeNode({
+              text: "Start a conversation",
+              rect: { top: 264, left: 120, width: 180, height: 24 },
+            }),
+          ],
+        }),
+      ],
+    });
+    const subtitleLeftRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [subtitleFlexLeftGrid, pendingRequestGrid],
+    });
+    expect(evalInDom(subtitleLeftRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Permintaan pesan pembeli baru", justify: "flex-start" },
+    ]);
+
+    // Completely blank left grid: neither inbox marker nor message content,
+    // so the pending-request grid is the unique message grid.
+    const blankLeftGrid = makeNode({
+      attrs: { role: "grid" },
+      rect: { top: 80, left: 60, width: 320, height: 640 },
+      children: [],
+    });
+    const blankLeftRoot = makeNode({
+      rect: { top: 0, left: 0, width: 1280, height: 800 },
+      children: [blankLeftGrid, pendingRequestGrid],
+    });
+    expect(evalInDom(blankLeftRoot, THREADS_DM_MESSAGES_JS)).toEqual([
+      { text: "Permintaan pesan pembeli baru", justify: "flex-start" },
+    ]);
   });
 
   test("THREADS_DM_FIND_TO_SEARCH_INPUT_JS scopes strictly to right-pane To: input when desktop /messages/new renders 2 Search inputs", () => {

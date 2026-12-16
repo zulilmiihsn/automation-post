@@ -22,7 +22,7 @@ test("dashboard read skips ambiguous senders instead of inferring them from bubb
     { key, account_id: "akun-test", buyer: "Buyer", href: "/messages/t/123" },
   ]);
   Data.getAccounts.mockResolvedValue([
-    { id: "akun-test", name: "Seller", profile: "profiles/test" },
+    { id: "akun-test", name: "Seller", profile: "profiles/test", linked: true, isActive: true },
   ]);
   Data.getMessages.mockReturnValue([]);
   openThreadByBuyer.mockResolvedValue(true);

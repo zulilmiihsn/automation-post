@@ -82,7 +82,7 @@ export default function ChatDashboard() {
     const fetchData = async () => {
       try {
         const accs = await api.getAccounts();
-        const act = accs ? accs.filter((a) => a.isActive) : [];
+        const act = accs ? accs.filter((a) => a.isActive && a.linked) : [];
         setAccounts(act);
         const cfg = await api.getConfig().catch(() => ({}));
         let enabled = null;

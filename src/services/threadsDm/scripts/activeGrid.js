@@ -103,7 +103,8 @@ function isInboxListGrid(candidate) {
       .replace(/\s+/g, " ")
       .trim();
     if (
-      /^(?:no\s+messages\s+yet|no\s+message\s+requests\s+yet|belum\s+ada\s+pesan|tidak\s+ada\s+permintaan\s+pesan)(?:\s*[.!])?$/i.test(
+      gridText.length <= 120 &&
+      /(?:no\s+messages?\s+yet|no\s+message\s+requests?\s+yet|belum\s+ada\s+pesan|tidak\s+ada\s+permintaan\s+pesan)/i.test(
         gridText,
       )
     ) {
@@ -140,9 +141,11 @@ function hasMessageGridContent(candidate) {
       const style = getComputedStyle(el);
       const display = String(style?.display || "").toLowerCase();
       const dir = String(style?.flexDirection || "row").toLowerCase();
+      const justify = String(style?.justifyContent || "").toLowerCase();
       if (
         (display === "flex" || display === "inline-flex") &&
-        (dir === "row" || dir === "row-reverse")
+        (dir === "row" || dir === "row-reverse") &&
+        (justify === "flex-start" || justify === "flex-end")
       ) {
         const txt = String(el.innerText || el.textContent || "").trim();
         if (txt || el.querySelector("img, video, audio")) return true;

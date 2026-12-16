@@ -61,7 +61,7 @@ export default function ThreadsDmPanel({ disabled = false }) {
       try {
         const rows = await api.getThreadsAccounts();
         if (cancelled) return;
-        const linked = (rows || []).filter((item) => item.linked);
+        const linked = (rows || []).filter((item) => item.linked && item.is_active !== false);
         setAccounts(linked);
         setAccountId(linked[0]?.id || "");
       } catch (loadError) {

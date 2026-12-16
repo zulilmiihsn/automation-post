@@ -607,17 +607,32 @@ describe("X DM actions", () => {
         scrollRange: 0,
       },
     });
-    const baseEval = emptyThreadPage.evaluate;
-    emptyThreadPage.evaluate = async (script) => {
-      if (typeof script === "function") return true;
-      return baseEval(script);
-    };
     await expect(
       readXDmMessages(emptyThreadPage, {
         threadUrl: "https://x.com/messages/11111-22222",
         requireBottom: true,
       }),
     ).resolves.toEqual([]);
+
+    // Empty thread WITHOUT a visible composer cannot prove bottom reached.
+    const noComposerPage = makeXDmMockPage({
+      rows: [],
+      composerCount: 0,
+      scrollState: {
+        foundViewport: true,
+        scrollable: false,
+        atBottom: true,
+        wasAtBottom: true,
+        moved: false,
+        scrollRange: 0,
+      },
+    });
+    await expect(
+      readXDmMessages(noComposerPage, {
+        threadUrl: "https://x.com/messages/11111-22222",
+        requireBottom: true,
+      }),
+    ).rejects.toMatchObject({ code: "X_DM_SCROLL_NOT_BOTTOM" });
   });
 
   test("sendXDmText fails closed on PIN and restricted states before reserving", async () => {

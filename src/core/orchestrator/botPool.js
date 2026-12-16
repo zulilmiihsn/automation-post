@@ -41,7 +41,9 @@ async function getPooledBot(ctx, pool, account) {
   } catch (err) {
     ctx.activeBots.delete(bot);
     pool.delete(key);
-    await Promise.resolve(bot.close?.()).catch(() => {});
+    try {
+      await bot.close?.();
+    } catch (_err) {}
     throw err;
   }
   pool.set(key, bot);

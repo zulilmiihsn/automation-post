@@ -84,6 +84,9 @@ async function getAccountsToProcess() {
       if (!matched) {
         throw new Error(`Akun sundul dengan SUNDUL_ACCOUNT_ID="${explicitId}" tidak ditemukan.`);
       }
+      if (!matched.isActive || !matched.linked) {
+        throw new Error(`Akun sundul "${explicitId}" belum tertaut atau tidak aktif.`);
+      }
       return [
         {
           id: String(matched.id),
@@ -102,6 +105,9 @@ async function getAccountsToProcess() {
       throw new Error(
         "SUNDUL_ACCOUNT_ID wajib diisi atau SUNDUL_PROFILE_DIR harus cocok dengan akun tersimpan.",
       );
+    }
+    if (!matched.isActive || !matched.linked) {
+      throw new Error("Akun yang cocok dengan SUNDUL_PROFILE_DIR belum tertaut atau tidak aktif.");
     }
     return [
       {

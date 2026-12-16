@@ -46,6 +46,7 @@ function normalizeAccountList(channel, rows) {
       name: displayName,
       handle,
       linked: Boolean(acc.linked),
+      isActive: acc.isActive !== false && acc.is_active !== false,
     };
   });
 }
@@ -124,7 +125,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
     const set = new Set();
     for (const platform of PLATFORMS) {
       for (const acc of accountsByPlatform[platform.key] || []) {
-        if (acc.linked) {
+        if (acc.linked && acc.isActive) {
           set.add(targetKey(acc.channel, acc.accountId));
         }
       }
@@ -134,7 +135,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
 
   const toggleTarget = useCallback(
     (acc) => {
-      if (!acc.linked) return;
+      if (!acc.linked || !acc.isActive) return;
       const key = targetKey(acc.channel, acc.accountId);
       const exists = selectedKeys.has(key);
       if (!exists && acc.channel === "instagram" && !hasImage) {
@@ -420,7 +421,7 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
               const key = targetKey(acc.channel, acc.accountId);
               const checked = selectedKeys.has(key);
               const blockedByPhoto = acc.channel === "instagram" && !hasImage && !checked;
-              const disabled = !acc.linked || blockedByPhoto;
+              const disabled = !acc.linked || !acc.isActive || blockedByPhoto;
               const primaryLabel = acc.handle || acc.name;
               const secondaryLabel = acc.handle && acc.name !== acc.handle ? acc.name : "";
 
@@ -451,7 +452,9 @@ function AccountTargetPickerBody({ initialTargets, hasImage, onApply, onClose })
                       className={`${styles.statusDot} ${acc.linked ? styles.dotLinked : styles.dotUnlinked}`}
                       aria-hidden="true"
                     />
-                    <span>{acc.linked ? "Terhubung" : "Belum login"}</span>
+                    <span>
+                      {acc.linked ? (acc.isActive ? "Terhubung" : "Tidak aktif") : "Belum login"}
+                    </span>
                   </span>
                 </button>
               );
