@@ -72,7 +72,7 @@ describe("agent-cli affiliate helpers", () => {
     expect(getWitaDateKey(utcMs)).toBe("2026-12-16");
   });
 
-  test("modular CLI help exposes all 4 social channels and core workflows", () => {
+  test("modular CLI help exposes all 5 social channels and core workflows", () => {
     const { TOPIC_HELP } = require("../scripts/cli/help");
     expect(Object.keys(TOPIC_HELP).sort()).toEqual([
       "affiliate",
@@ -82,6 +82,7 @@ describe("agent-cli affiliate helpers", () => {
       "posts",
       "threads",
       "x",
+      "youtube",
     ]);
   });
 
