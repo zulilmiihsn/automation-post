@@ -149,6 +149,14 @@ const logStreamLimiter = rateLimit({
   message: { error: "Terlalu banyak koneksi log. Coba lagi sebentar." },
 });
 
+const sensitiveActionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Terlalu banyak permintaan. Coba lagi sebentar." },
+});
+
 router.get("/accounts", AccountController.getAccounts);
 router.put("/accounts/:id", AccountController.updateAccountById);
 router.post("/accounts", AccountController.createAccount);
@@ -180,17 +188,28 @@ router.delete("/listings/:id", ListingController.deleteListingById);
 router.get("/config", SettingsController.getConfig);
 router.post("/config", SettingsController.setConfig);
 router.get("/settings/secrets", SettingsController.getSecrets);
-router.put("/settings/secrets", SettingsController.updateSecrets);
-router.delete("/settings/secrets/:key", SettingsController.deleteSecret);
+router.put("/settings/secrets", sensitiveActionLimiter, SettingsController.updateSecrets);
+router.delete("/settings/secrets/:key", sensitiveActionLimiter, SettingsController.deleteSecret);
+router.post(
+  "/settings/secrets/test/:group",
+  sensitiveActionLimiter,
+  SettingsController.testSecretGroup,
+);
 router.post("/upload", receiveImages, validateImageSignatures, ListingController.uploadImages);
-router.post("/upload-video", receiveVideo, validateVideoSignature, (req, res) => {
-  return res.json({
-    file: req.file.filename,
-    path: `/assets/${req.file.filename}`,
-    size: req.file.size,
-    mime: req.file.mimetype,
-  });
-});
+router.post(
+  "/upload-video",
+  sensitiveActionLimiter,
+  receiveVideo,
+  validateVideoSignature,
+  (req, res) => {
+    return res.json({
+      file: req.file.filename,
+      path: `/assets/${req.file.filename}`,
+      size: req.file.size,
+      mime: req.file.mimetype,
+    });
+  },
+);
 
 router.post("/run-automation", AutomationController.runAutomation);
 router.post("/stop-automation", AutomationController.stopAutomation);
@@ -362,7 +381,11 @@ router.post("/youtube/accounts", YouTubeController.createAccount);
 router.post("/youtube/accounts/:id/toggle", YouTubeController.toggleAccount);
 router.post("/youtube/accounts/:id/logout", YouTubeController.logoutAccount);
 router.delete("/youtube/accounts/:id", YouTubeController.deleteAccount);
-router.post("/youtube/accounts/:id/oauth/start", YouTubeController.startOAuth);
+router.post(
+  "/youtube/accounts/:id/oauth/start",
+  sensitiveActionLimiter,
+  YouTubeController.startOAuth,
+);
 router.get("/youtube/oauth/callback", YouTubeController.oauthCallback);
 router.get("/youtube/uploads", YouTubeController.listUploads);
 router.post("/youtube/upload", YouTubeController.uploadDirect);

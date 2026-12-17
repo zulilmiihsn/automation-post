@@ -988,6 +988,13 @@
   gap: 5px;
 }
 
+@media (max-width: 640px) {
+  .mediaUploadGrid,
+  .youtubeRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .emptyTargetBtn {
   display: flex;
   align-items: center;

@@ -4,10 +4,12 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
   Loader2,
+  PlugZap,
   Save,
   Trash2,
 } from "lucide-react";
@@ -51,6 +53,8 @@ export default function ApiIntegrationsPanel({ initialGroup = "shopee", onSaved 
   const [revealed, setRevealed] = useState({});
   const [loadError, setLoadError] = useState("");
   const [savingGroup, setSavingGroup] = useState("");
+  const [testingGroup, setTestingGroup] = useState("");
+  const [testResult, setTestResult] = useState(null);
   const [deletingKey, setDeletingKey] = useState("");
 
   useEffect(() => {
@@ -84,6 +88,38 @@ export default function ApiIntegrationsPanel({ initialGroup = "shopee", onSaved 
   const handleSelectGroup = (id) => {
     setActiveGroupId(id);
     setShowAdvanced(false);
+    setTestResult(null);
+  };
+
+  const handleTestGroup = async (group) => {
+    if (testingGroup) return;
+    setTestingGroup(group.id);
+    setTestResult(null);
+    try {
+      const res = await api.testApiSecretGroup(group.id);
+      setTestResult({
+        groupId: group.id,
+        ok: true,
+        message: `${res?.message || "Terhubung"}${res?.latencyMs ? ` (${res.latencyMs}ms)` : ""}`,
+      });
+    } catch (err) {
+      setTestResult({
+        groupId: group.id,
+        ok: false,
+        message: err?.message || "Tes koneksi gagal.",
+      });
+    } finally {
+      setTestingGroup("");
+    }
+  };
+
+  const handleCopyText = async (value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast?.success("Disalin");
+    } catch {
+      toast?.error("Gagal menyalin");
+    }
   };
 
   const handleSaveGroup = async (event, group) => {
@@ -266,6 +302,22 @@ export default function ApiIntegrationsPanel({ initialGroup = "shopee", onSaved 
                     />
                   )}
 
+                  {field.key === "YOUTUBE_REDIRECT_URI" && (
+                    <button
+                      type="button"
+                      className={styles.iconAction}
+                      onClick={() =>
+                        handleCopyText(
+                          drafts[field.key] || "http://127.0.0.1:3000/api/youtube/oauth/callback",
+                        )
+                      }
+                      aria-label="Salin Redirect URI"
+                      title="Salin Redirect URI"
+                    >
+                      <Copy size={15} aria-hidden="true" />
+                    </button>
+                  )}
+
                   {field.isSecret && (
                     <button
                       type="button"
@@ -319,7 +371,34 @@ export default function ApiIntegrationsPanel({ initialGroup = "shopee", onSaved 
           )}
         </div>
 
+        {testResult && testResult.groupId === activeGroup.id && (
+          <div
+            className={`${styles.testBanner} ${testResult.ok ? styles.testBannerOk : styles.testBannerErr}`}
+            role="status"
+          >
+            {testResult.ok ? (
+              <Check size={14} aria-hidden="true" />
+            ) : (
+              <AlertCircle size={14} aria-hidden="true" />
+            )}
+            <span>{testResult.message}</span>
+          </div>
+        )}
+
         <footer className={styles.cardFooter}>
+          <button
+            type="button"
+            className={styles.testBtn}
+            onClick={() => handleTestGroup(activeGroup)}
+            disabled={isSaving || Boolean(testingGroup)}
+          >
+            {testingGroup === activeGroup.id ? (
+              <Loader2 size={14} className={styles.spin} aria-hidden="true" />
+            ) : (
+              <PlugZap size={14} aria-hidden="true" />
+            )}
+            <span>Tes Koneksi</span>
+          </button>
           <button type="submit" className={styles.saveBtn} disabled={isSaving}>
             {isSaving ? (
               <Loader2 size={14} className={styles.spin} aria-hidden="true" />

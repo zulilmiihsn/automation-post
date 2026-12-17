@@ -1,7 +1,10 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 const DataService = require("../services/dataService");
 const { getAIConfig } = require("../../services/aiProvider");
 const envSecretsService = require("../../services/envSecretsService");
+const shopeeAffiliateService = require("../../services/shopeeAffiliateService");
+const tiktokShopService = require("../../services/tiktokShopService");
+const youtubeService = require("../../services/youtubeService");
 
 const NUMERIC_LIMITS = {
   max_retries: { min: 0, max: 10 },
@@ -133,6 +136,149 @@ class SettingsController {
       const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
       return res.status(status).json({
         error: err?.message || "Gagal menghapus kredensial API.",
+        ...(err?.code ? { code: err.code } : {}),
+      });
+    }
+  }
+
+  static async testSecretGroup(req, res) {
+    const group = String(req.params?.group || "")
+      .trim()
+      .toLowerCase();
+    const startedAt = Date.now();
+    try {
+      if (group === "shopee") {
+        const result = await shopeeAffiliateService.searchProductOffers({
+          keyword: "tas",
+          limit: 1,
+          page: 1,
+          sortType: "relevant",
+        });
+        return res.json({
+          ok: true,
+          group,
+          latencyMs: Date.now() - startedAt,
+          message: `Terhubung (${result.items.length} sampel produk diterima).`,
+        });
+      }
+
+      if (group === "tiktok") {
+        const result = await tiktokShopService.searchProducts({ keyword: "a", pageSize: 1 });
+        return res.json({
+          ok: true,
+          group,
+          latencyMs: Date.now() - startedAt,
+          message: `Terhubung (${result.totalCount} produk di katalog).`,
+        });
+      }
+
+      if (group === "youtube") {
+        const status = youtubeService.getStatus();
+        if (!status.configured) {
+          return res.status(503).json({
+            ok: false,
+            group,
+            code: "YOUTUBE_NOT_CONFIGURED",
+            error: "Client ID dan Client Secret YouTube belum lengkap.",
+          });
+        }
+        const accounts = DataService.listYouTubeAccounts();
+        const linked = accounts.filter((a) => a.linked).length;
+        return res.json({
+          ok: true,
+          group,
+          latencyMs: Date.now() - startedAt,
+          message:
+            linked > 0
+              ? `Siap (${linked} channel terhubung).`
+              : "Kredensial valid. Hubungkan channel di tab Akun -> YouTube.",
+        });
+      }
+
+      if (group === "ai") {
+        const cfg = getAIConfig("light");
+        if (!cfg.apiKey) {
+          return res.status(503).json({
+            ok: false,
+            group,
+            code: "AI_NOT_CONFIGURED",
+            error: `${cfg.apiKeyEnv} belum diisi.`,
+          });
+        }
+        const base = String(cfg.baseURL || "").replace(/\/+$/, "");
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+          const resp = await fetch(`${base}/models`, {
+            method: "GET",
+            headers: { Authorization: `Bearer ${cfg.apiKey}` },
+            signal: controller.signal,
+          });
+          if (!resp.ok) {
+            return res.status(502).json({
+              ok: false,
+              group,
+              error: `AI provider (${cfg.provider}) menolak key (HTTP ${resp.status}).`,
+            });
+          }
+          return res.json({
+            ok: true,
+            group,
+            latencyMs: Date.now() - startedAt,
+            message: `${cfg.provider.toUpperCase()} aktif (${cfg.model}).`,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      if (group === "supabase") {
+        const url = String(process.env.SUPABASE_URL || "").trim();
+        const key = String(process.env.SUPABASE_SERVICE_KEY || "").trim();
+        if (!url || !key) {
+          return res.status(503).json({
+            ok: false,
+            group,
+            code: "SUPABASE_NOT_CONFIGURED",
+            error: "SUPABASE_URL dan SUPABASE_SERVICE_KEY belum lengkap.",
+          });
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+          const resp = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/`, {
+            method: "GET",
+            headers: { apikey: key, Authorization: `Bearer ${key}` },
+            signal: controller.signal,
+          });
+          if (!resp.ok) {
+            return res.status(502).json({
+              ok: false,
+              group,
+              error: `Supabase menolak kredensial (HTTP ${resp.status}).`,
+            });
+          }
+          return res.json({
+            ok: true,
+            group,
+            latencyMs: Date.now() - startedAt,
+            message: "Supabase terhubung.",
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      return res.status(400).json({ ok: false, error: `Grup integrasi tidak dikenal: ${group}` });
+    } catch (err) {
+      const status =
+        Number.isInteger(err?.statusCode) && err.statusCode >= 400 && err.statusCode < 600
+          ? err.statusCode
+          : 502;
+      return res.status(status).json({
+        ok: false,
+        group,
+        error: err?.message || "Tes koneksi gagal.",
         ...(err?.code ? { code: err.code } : {}),
       });
     }

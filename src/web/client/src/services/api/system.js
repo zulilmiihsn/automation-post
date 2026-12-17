@@ -61,6 +61,13 @@ export const systemApi = {
       "Gagal menghapus kredensial API",
     ),
 
+  testApiSecretGroup: (group) =>
+    requestJson(
+      `/api/settings/secrets/test/${encodeURIComponent(group)}`,
+      { method: "POST" },
+      "Tes koneksi API gagal",
+    ),
+
   getLogs: (params = {}) => {
     const qs = new URLSearchParams();
     if (params.mode) qs.set("mode", params.mode);

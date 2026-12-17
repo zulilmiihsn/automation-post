@@ -2,6 +2,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { Readable } = require("node:stream");
 const { maskCredential } = require("../utils/affiliateHelpers");
 const { detectImageType } = require("../utils/imageTypes");
 const { detectVideoType } = require("../utils/videoTypes");
@@ -603,21 +604,31 @@ async function uploadVideo(options, deps = {}) {
     );
   }
 
-  const videoBuffer = await fs.promises.readFile(options.videoFilePath);
-  const uploadResp = await fetchWithTimeout(
-    uploadLocation,
-    {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${options.accessToken}`,
-        "Content-Type": mime,
-        "Content-Length": String(videoBuffer.length),
-      },
-      body: videoBuffer,
-    },
-    UPLOAD_TIMEOUT_MS,
-    deps.fetchImpl,
-  );
+  // Stream video bytes directly from disk to keep Node heap usage minimal (<5MB even for 256MB files)
+  const fileStream = fs.createReadStream(options.videoFilePath);
+  const webBody = Readable.toWeb(fileStream);
+  let uploadResp;
+  try {
+    uploadResp = await fetchWithTimeout(
+      uploadLocation,
+      /** @type {RequestInit} */ ({
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${options.accessToken}`,
+          "Content-Type": mime,
+          "Content-Length": String(size),
+        },
+        body: /** @type {any} */ (webBody),
+        duplex: "half",
+      }),
+      UPLOAD_TIMEOUT_MS,
+      deps.fetchImpl,
+    );
+  } finally {
+    if (!fileStream.destroyed) {
+      fileStream.destroy();
+    }
+  }
 
   const uploadText = await uploadResp.text();
   let uploaded = null;

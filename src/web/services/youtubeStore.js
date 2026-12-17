@@ -1,5 +1,6 @@
 // @ts-check
 const { db } = require("./database");
+const { decryptSecret, encryptSecret } = require("../../utils/secretBox");
 
 const ALLOWED_UPLOAD_STATUSES = new Set(["uploading", "published", "scheduled", "failed"]);
 
@@ -55,8 +56,8 @@ function getYouTubeAccountCredentials(id) {
   if (!row) return null;
   return {
     ...parsePublicAccount(row),
-    refresh_token: row.refresh_token || "",
-    access_token: row.access_token || "",
+    refresh_token: decryptSecret(row.refresh_token || ""),
+    access_token: decryptSecret(row.access_token || ""),
     token_expires_at: Number(row.token_expires_at || 0),
   };
 }
@@ -127,8 +128,10 @@ function saveYouTubeOAuthTokens(id, payload = {}) {
     nextTitle || null,
     nextHandle || null,
     nextAvatar || null,
-    String(nextRefresh),
-    payload.accessToken ? String(payload.accessToken) : existing.access_token || null,
+    encryptSecret(String(nextRefresh)),
+    payload.accessToken
+      ? encryptSecret(String(payload.accessToken))
+      : existing.access_token || null,
     Number(payload.tokenExpiresAt || existing.token_expires_at || 0),
     String(id),
   );
@@ -148,7 +151,8 @@ function updateYouTubeAccessToken(id, { accessToken, tokenExpiresAt }) {
          SET access_token = ?, token_expires_at = ?, last_error = NULL
          WHERE id = ?`,
       )
-      .run(String(accessToken), Number(tokenExpiresAt || 0), String(id || "")).changes === 1
+      .run(encryptSecret(String(accessToken)), Number(tokenExpiresAt || 0), String(id || ""))
+      .changes === 1
   );
 }
 

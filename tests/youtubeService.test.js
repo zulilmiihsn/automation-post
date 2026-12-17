@@ -86,7 +86,13 @@ describe("videoTypes & youtubeService", () => {
 
     const calls = [];
     const fakeFetch = async (url, init) => {
-      calls.push({ url, method: init.method, headers: init.headers });
+      calls.push({
+        url,
+        method: init.method,
+        headers: init.headers,
+        duplex: init.duplex,
+        isStream: Boolean(init.body && typeof init.body.getReader === "function"),
+      });
       if (calls.length === 1) {
         return {
           ok: true,
@@ -124,6 +130,8 @@ describe("videoTypes & youtubeService", () => {
     expect(calls[0].method).toBe("POST");
     expect(calls[0].headers["X-Upload-Content-Type"]).toBe("video/mp4");
     expect(calls[1].method).toBe("PUT");
+    expect(calls[1].duplex).toBe("half");
+    expect(calls[1].isStream).toBe(true);
     expect(result.videoId).toBe("dQw4w9WgXcQ");
     expect(result.videoUrl).toBe("https://youtube.com/shorts/dQw4w9WgXcQ");
   });

@@ -149,6 +149,12 @@ class YouTubeController {
   }
 
   static async oauthCallback(req, res) {
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+    );
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Cache-Control", "no-store");
     const oauthError = String(req.query?.error || "").trim();
     const state = String(req.query?.state || "").trim();
     const code = String(req.query?.code || "").trim();
