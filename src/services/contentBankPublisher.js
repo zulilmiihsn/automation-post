@@ -10,6 +10,27 @@ const youtubeService = require("./youtubeService");
 
 const defaultLogger = new Logger("CONTENT-BANK-PUB");
 
+function resolveHeadlessPreference(explicitHeadless = undefined) {
+  if (typeof explicitHeadless === "boolean") return explicitHeadless;
+  try {
+    const config = DataService.getAppConfig();
+    if (config && config.headless_mode !== undefined && config.headless_mode !== "") {
+      return !["0", "false", false, "off"].includes(
+        typeof config.headless_mode === "string"
+          ? config.headless_mode.trim().toLowerCase()
+          : config.headless_mode,
+      );
+    }
+  } catch {
+    // fall through to env
+  }
+  return (
+    String(process.env.HEADLESS || "")
+      .trim()
+      .toLowerCase() === "true"
+  );
+}
+
 const CHANNEL_LIMITS = {
   x: 280,
   threads: 500,
@@ -239,6 +260,7 @@ async function runSingleChannelPublish({
   youtubeMeta = null,
   scheduledAt = null,
   contentItemId = null,
+  headless = false,
   beforeReserve = null,
   log,
 }) {
@@ -310,7 +332,7 @@ async function runSingleChannelPublish({
     if (channel === "threads") {
       session = await threadsBrowser.openThreadsSession({
         profileDir: account.profile,
-        headless: false,
+        headless,
         accountName: account.name || account.id,
         retryLogin: false,
       });
@@ -357,7 +379,7 @@ async function runSingleChannelPublish({
       session = await xBrowser.openXSession({
         profileDir: account.profile,
         accountName: account.name || account.id,
-        headless: false,
+        headless,
         retryLogin: false,
         log,
       });
@@ -401,7 +423,7 @@ async function runSingleChannelPublish({
     if (channel === "instagram") {
       session = await instagramBrowser.openInstagramSession({
         profileDir: account.profile,
-        headless: false,
+        headless,
         accountName: account.name || account.id,
       });
       let liveUsername;
@@ -466,9 +488,9 @@ async function runSingleChannelPublish({
  * Publishes a single Content Bank target with strict fail-closed validation and zero post-submit retries.
  * Caller is responsible for enforcing QueueService single-browser lock.
  * @param {number | string} targetId
- * @param {{ log?: any }} [options]
+ * @param {{ log?: any, headless?: boolean }} [options]
  */
-async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) {
+async function publishContentBankTarget(targetId, { log = defaultLogger, headless } = {}) {
   const numericId = Number(targetId);
   if (!Number.isSafeInteger(numericId) || numericId <= 0) {
     throw createPublisherError("CONTENT_BANK_TARGET_INVALID", "ID target tidak valid.", 400);
@@ -532,6 +554,7 @@ async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) 
     youtubeMeta,
     scheduledAt: target.scheduled_at || null,
     contentItemId: target.item_id,
+    headless: resolveHeadlessPreference(headless),
     beforeReserve: () => {
       const claimed = DataService.claimContentBankTarget(numericId);
       if (!claimed) {
@@ -566,5 +589,6 @@ async function publishContentBankTarget(targetId, { log = defaultLogger } = {}) 
 module.exports = {
   CHANNEL_LIMITS,
   publishContentBankTarget,
+  resolveHeadlessPreference,
   validateTargetForChannel,
 };

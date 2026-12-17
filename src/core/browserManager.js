@@ -29,6 +29,49 @@ const FIXED_VIEWPORT = Object.freeze({ width: 1440, height: 900 });
 const CHROMIUM_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+const LOW_RAM_COMMON_ARGS = Object.freeze([
+  "--disable-dev-shm-usage",
+  "--disable-background-networking",
+  "--disable-component-update",
+  "--disable-sync",
+  "--disable-default-apps",
+  "--disable-breakpad",
+  "--no-pings",
+  "--disk-cache-size=52428800",
+  "--media-cache-size=16777216",
+  "--js-flags=--max-old-space-size=512",
+  "--renderer-process-limit=2",
+  "--mute-audio",
+]);
+
+const BLOCKED_TRACKER_HOSTS = Object.freeze([
+  "google-analytics.com",
+  "googletagmanager.com",
+  "doubleclick.net",
+  "googlesyndication.com",
+  "hotjar.com",
+  "segment.io",
+  "sentry.io",
+]);
+
+function shouldAbortResourceRequest({ resourceType = "", url = "", headless = false } = {}) {
+  const type = String(resourceType || "").toLowerCase();
+  // Always skip autoplay video/audio streams (heavy RAM & bandwidth, never needed for automation)
+  if (type === "media") return true;
+  if (headless && (type === "image" || type === "font")) return true;
+  if (url) {
+    try {
+      const host = new URL(String(url)).hostname.toLowerCase();
+      if (BLOCKED_TRACKER_HOSTS.some((base) => host === base || host.endsWith(`.${base}`))) {
+        return true;
+      }
+    } catch {
+      // ignore non-URL requests (data:, blob:)
+    }
+  }
+  return false;
+}
+
 class BrowserManager {
   constructor(options = {}) {
     this.accountName = options.accountName || "BROWSER";
@@ -70,12 +113,8 @@ class BrowserManager {
           args: [
             "--no-first-run",
             "--no-default-browser-check",
-            "--disable-dev-shm-usage",
-            "--disable-background-networking",
             "--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints",
-            "--js-flags=--max-old-space-size=512",
-            "--renderer-process-limit=2",
-            "--mute-audio",
+            ...LOW_RAM_COMMON_ARGS,
           ],
         });
       } else {
@@ -88,32 +127,31 @@ class BrowserManager {
             "--no-sandbox",
             "--disable-setuid-sandbox",
             "--disable-gpu",
-            "--disable-dev-shm-usage",
             `--remote-debugging-port=${remotePort}`,
             "--disable-extensions",
             "--no-singleton",
             "--disable-blink-features=AutomationControlled",
-            // --- Hemat RAM (laptop 6GB) ---
-            "--disable-background-networking",
             "--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,IsolateOrigins,site-per-process",
-            "--js-flags=--max-old-space-size=512",
-            "--renderer-process-limit=2",
-            "--mute-audio",
+            ...LOW_RAM_COMMON_ARGS,
           ],
           ignoreDefaultArgs: ["--enable-automation"],
         });
       }
 
-      // Headless: block heavy resources to save RAM
-      if (headless) {
-        await this.context.route("**/*", (route) => {
-          const type = route.request().resourceType();
-          if (type === "image" || type === "media" || type === "font") {
-            return route.abort();
-          }
-          return route.continue();
-        });
-      }
+      // Block heavy media/trackers always; block images & fonts too when headless
+      await this.context.route("**/*", (route) => {
+        const req = route.request();
+        if (
+          shouldAbortResourceRequest({
+            resourceType: req.resourceType(),
+            url: req.url(),
+            headless,
+          })
+        ) {
+          return route.abort();
+        }
+        return route.continue();
+      });
 
       const pages = this.context.pages();
       this.page = pages.length > 0 ? pages[0] : await this.context.newPage();
@@ -337,5 +375,8 @@ class BrowserManager {
     }
   }
 }
+
+BrowserManager.LOW_RAM_COMMON_ARGS = LOW_RAM_COMMON_ARGS;
+BrowserManager.shouldAbortResourceRequest = shouldAbortResourceRequest;
 
 module.exports = BrowserManager;

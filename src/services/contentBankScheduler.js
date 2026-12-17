@@ -35,7 +35,8 @@ class ContentBankScheduler {
       DataService.markMissedContentBankTargets();
       const dueTargets = DataService.getDueContentBankTargets();
       for (const target of dueTargets) {
-        if (QueueService.isAnyRunning()) {
+        const needsBrowserLock = String(target.channel || "").toLowerCase() !== "youtube";
+        if (needsBrowserLock && QueueService.isAnyRunning()) {
           if (DataService.claimContentBankTarget(target.id)) {
             DataService.finishContentBankTarget(target.id, {
               status: "missed",
@@ -45,7 +46,7 @@ class ContentBankScheduler {
           continue;
         }
 
-        QueueService.setExternalBusy(true);
+        if (needsBrowserLock) QueueService.setExternalBusy(true);
         try {
           await publishContentBankTarget(target.id, { log: logger });
         } catch (error) {
@@ -63,7 +64,7 @@ class ContentBankScheduler {
             }
           }
         } finally {
-          QueueService.setExternalBusy(false);
+          if (needsBrowserLock) QueueService.setExternalBusy(false);
         }
       }
     } catch (error) {

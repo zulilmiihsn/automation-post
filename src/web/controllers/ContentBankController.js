@@ -222,7 +222,9 @@ class ContentBankController {
     const targetId = parsePositiveId(req.params?.targetId ?? req.params?.id);
     if (!targetId) return badRequest(res, "ID target tidak valid.");
 
-    if (!tryAcquirePublishLock()) {
+    const previewTarget = DataService.getContentBankTarget(targetId);
+    const needsBrowserLock = String(previewTarget?.channel || "").toLowerCase() !== "youtube";
+    if (needsBrowserLock && !tryAcquirePublishLock()) {
       return busyResponse(res);
     }
 
@@ -232,7 +234,7 @@ class ContentBankController {
     } catch (error) {
       return handleControllerError(res, error, "Gagal mempublish target Bank Konten.");
     } finally {
-      releasePublishLock();
+      if (needsBrowserLock) releasePublishLock();
     }
   }
 
