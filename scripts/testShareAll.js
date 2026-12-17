@@ -1,4 +1,5 @@
 const FacebookBot = require("../src/core/bot");
+const path = require("node:path");
 
 async function run() {
   console.log("Memulai test viral share untuk semua akun (2 iterasi masing-masing)...");
@@ -10,7 +11,7 @@ async function run() {
     console.log(`\n\n=== Menguji Akun: ${acc} ===`);
     const bot = new FacebookBot({
       accountName: acc,
-      userDataDir: `D:\\Projects\\Project Mandiri\\automation-post\\profiles\\${acc}`,
+      userDataDir: path.join(__dirname, "..", "profiles", acc),
     });
 
     try {

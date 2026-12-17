@@ -1,10 +1,11 @@
 const FacebookBot = require("../src/core/bot");
+const path = require("node:path");
 
 async function run() {
   console.log("Memulai test viral share...");
   const bot = new FacebookBot({
     accountName: "Test_Viral_Share",
-    userDataDir: "D:\\Projects\\Project Mandiri\\automation-post\\profiles\\akun_1",
+    userDataDir: path.join(__dirname, "..", "profiles", "akun_1"),
   });
 
   await bot.init();

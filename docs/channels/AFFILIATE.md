@@ -63,7 +63,7 @@ Konfigurasi MCP client (Claude Desktop / Cursor / T3 Code):
   "mcpServers": {
     "larisposting-affiliate": {
       "command": "node",
-      "args": ["D:/Projects/Project Mandiri/automation-post/scripts/mcp-server.js"]
+      "args": ["D:/Projects/Project Mandiri/larisposting/scripts/mcp-server.js"]
     }
   }
 }
