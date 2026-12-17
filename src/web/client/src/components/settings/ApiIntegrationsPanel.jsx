@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   Check,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Eye,
   EyeOff,
-  KeyRound,
   Loader2,
   Save,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { api } from "../../services/api";
@@ -16,6 +16,20 @@ import { isSafeHttpUrl } from "../../services/api/contentBank";
 import { useToast } from "../ToastContext";
 import { useConfirm } from "../ConfirmContext";
 import styles from "./ApiIntegrationsPanel.module.css";
+
+const SHORT_LABELS = {
+  shopee: "Shopee",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  ai: "AI",
+  supabase: "Supabase",
+};
+
+const ADVANCED_KEYS = new Set([
+  "SHOPEE_AFFILIATE_ENDPOINT",
+  "TIKTOK_SHOP_API_BASE",
+  "YOUTUBE_REDIRECT_URI",
+]);
 
 function buildInitialDrafts(groups) {
   const next = {};
@@ -27,10 +41,12 @@ function buildInitialDrafts(groups) {
   return next;
 }
 
-export default function ApiIntegrationsPanel({ onSaved }) {
+export default function ApiIntegrationsPanel({ initialGroup = "shopee", onSaved }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [groups, setGroups] = useState(null);
+  const [activeGroupId, setActiveGroupId] = useState(initialGroup || "shopee");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [revealed, setRevealed] = useState({});
   const [loadError, setLoadError] = useState("");
@@ -65,6 +81,11 @@ export default function ApiIntegrationsPanel({ onSaved }) {
     setRevealed((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleSelectGroup = (id) => {
+    setActiveGroupId(id);
+    setShowAdvanced(false);
+  };
+
   const handleSaveGroup = async (event, group) => {
     event.preventDefault();
     if (savingGroup) return;
@@ -88,17 +109,17 @@ export default function ApiIntegrationsPanel({ onSaved }) {
         }
         return merged;
       });
-      toast?.success(`${group.title} tersimpan dan langsung aktif`);
+      toast?.success("Tersimpan");
       onSaved?.();
     } catch (err) {
-      toast?.error(err?.message || `Gagal menyimpan ${group.title}`);
+      toast?.error(err?.message || "Gagal menyimpan");
     } finally {
       setSavingGroup("");
     }
   };
 
   const handleDeleteSecret = async (field) => {
-    const ok = await confirm(`Hapus kredensial ${field.label} (${field.key}) dari .env lokal?`);
+    const ok = await confirm(`Hapus ${field.label}?`);
     if (!ok) return;
     setDeletingKey(field.key);
     try {
@@ -109,7 +130,7 @@ export default function ApiIntegrationsPanel({ onSaved }) {
       toast?.success(`${field.label} dihapus`);
       onSaved?.();
     } catch (err) {
-      toast?.error(err?.message || "Gagal menghapus kredensial");
+      toast?.error(err?.message || "Gagal menghapus");
     } finally {
       setDeletingKey("");
     }
@@ -117,183 +138,198 @@ export default function ApiIntegrationsPanel({ onSaved }) {
 
   if (loadError) {
     return (
-      <div className={styles.errorBar} role="alert">
-        <AlertCircle size={16} aria-hidden="true" />
-        <span>{loadError}</span>
+      <div className={styles.shell}>
+        <div className={styles.errorBar} role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>{loadError}</span>
+        </div>
       </div>
     );
   }
 
   if (!groups) {
     return (
-      <div className={styles.stack} aria-busy="true">
-        <div className={styles.skeletonBox} />
+      <div className={styles.shell} aria-busy="true">
         <div className={styles.skeletonBox} />
       </div>
     );
   }
 
+  const activeGroup = groups.find((g) => g.id === activeGroupId) || groups[0];
+  if (!activeGroup) return null;
+
+  const isSaving = savingGroup === activeGroup.id;
+  const primaryFields = (activeGroup.fields || []).filter((f) => !ADVANCED_KEYS.has(f.key));
+  const advancedFields = (activeGroup.fields || []).filter((f) => ADVANCED_KEYS.has(f.key));
+  const visibleFields = showAdvanced ? [...primaryFields, ...advancedFields] : primaryFields;
+
   return (
-    <div className={styles.stack}>
-      <div className={styles.notice}>
-        <ShieldCheck size={16} aria-hidden="true" className={styles.noticeIcon} />
-        <div>
-          <strong>Penyimpanan Lokal Aman:</strong> Semua key disimpan langsung ke file{" "}
-          <code>.env</code> di komputer ini dan aktif seketika tanpa restart server. Nilai secret
-          bersifat write-only (tidak dikirim balik ke browser). Kosongkan kolom secret bila tidak
-          ingin mengganti nilainya.
-        </div>
+    <div className={styles.shell}>
+      <div className={styles.pillBar} role="tablist" aria-label="Pilih integrasi API">
+        {groups.map((group) => {
+          const selected = group.id === activeGroup.id;
+          return (
+            <button
+              key={group.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              className={`${styles.pillBtn} ${selected ? styles.pillBtnActive : ""}`}
+              onClick={() => handleSelectGroup(group.id)}
+            >
+              <span
+                className={`${styles.dot} ${group.configured ? styles.dotActive : ""}`}
+                aria-hidden="true"
+              />
+              <span>{SHORT_LABELS[group.id] || group.title}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {groups.map((group) => {
-        const isSaving = savingGroup === group.id;
-        return (
-          <form
-            key={group.id}
-            className={styles.groupCard}
-            onSubmit={(event) => handleSaveGroup(event, group)}
-          >
-            <header className={styles.groupHead}>
-              <div className={styles.groupTitleWrap}>
-                <div className={styles.groupTitleRow}>
-                  <h3 className={styles.groupTitle}>{group.title}</h3>
-                  <span
-                    className={`${styles.statusPill} ${group.configured ? styles.statusPillReady : ""}`}
-                  >
-                    {group.configured ? (
-                      <>
-                        <Check size={11} aria-hidden="true" />
-                        <span>Terhubung</span>
-                      </>
-                    ) : (
-                      <>
-                        <KeyRound size={11} aria-hidden="true" />
-                        <span>Belum Aktif</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-                <p className={styles.groupDesc}>{group.description}</p>
-              </div>
-
-              {isSafeHttpUrl(group.docsUrl) && (
-                <a
-                  href={group.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.portalLink}
-                >
-                  <span>Buka Portal</span>
-                  <ExternalLink size={12} aria-hidden="true" />
-                </a>
+      <form className={styles.card} onSubmit={(event) => handleSaveGroup(event, activeGroup)}>
+        <header className={styles.cardHead}>
+          <div className={styles.titleRow}>
+            <h3 className={styles.title}>{activeGroup.title}</h3>
+            <span
+              className={`${styles.statusPill} ${activeGroup.configured ? styles.statusPillReady : ""}`}
+            >
+              {activeGroup.configured ? (
+                <>
+                  <Check size={11} aria-hidden="true" />
+                  <span>Aktif</span>
+                </>
+              ) : (
+                <span>Belum aktif</span>
               )}
-            </header>
+            </span>
+          </div>
 
-            <div className={styles.fieldsGrid}>
-              {(group.fields || []).map((field) => {
-                const inputId = `secret-${field.key}`;
-                const isRevealed = Boolean(revealed[field.key]);
-                const isDeleting = deletingKey === field.key;
+          {isSafeHttpUrl(activeGroup.docsUrl) && (
+            <a
+              href={activeGroup.docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.portalLink}
+            >
+              <span>Portal</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+          )}
+        </header>
 
-                return (
-                  <div key={field.key} className={styles.field}>
-                    <div className={styles.fieldTop}>
-                      <label htmlFor={inputId} className={styles.fieldLabel}>
-                        {field.label}
-                      </label>
-                      <span className={styles.envKeyTag}>{field.key}</span>
-                    </div>
+        <div className={styles.fieldsStack}>
+          {visibleFields.map((field) => {
+            const inputId = `secret-${field.key}`;
+            const isRevealed = Boolean(revealed[field.key]);
+            const isDeleting = deletingKey === field.key;
 
-                    <div className={styles.inputRow}>
-                      {Array.isArray(field.options) && field.options.length > 0 ? (
-                        <select
-                          id={inputId}
-                          className={styles.select}
-                          value={drafts[field.key] || field.options[0]}
-                          onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                          disabled={isSaving}
-                        >
-                          {field.options.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt.toUpperCase()}
-                            </option>
-                          ))}
-                        </select>
+            return (
+              <div key={field.key} className={styles.field}>
+                <div className={styles.fieldTop}>
+                  <label htmlFor={inputId} className={styles.fieldLabel}>
+                    {field.label}
+                  </label>
+                  {field.isSecret && field.configured && (
+                    <span className={styles.maskedChip}>{field.maskedValue}</span>
+                  )}
+                </div>
+
+                <div className={styles.inputRow}>
+                  {Array.isArray(field.options) && field.options.length > 0 ? (
+                    <select
+                      id={inputId}
+                      className={styles.select}
+                      value={drafts[field.key] || field.options[0]}
+                      onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                      disabled={isSaving}
+                    >
+                      {field.options.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id={inputId}
+                      type={field.isSecret && !isRevealed ? "password" : "text"}
+                      className={styles.input}
+                      value={drafts[field.key] ?? ""}
+                      onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                      placeholder={
+                        field.isSecret && field.configured ? "Tersimpan" : field.placeholder
+                      }
+                      autoComplete="off"
+                      spellCheck="false"
+                      disabled={isSaving}
+                    />
+                  )}
+
+                  {field.isSecret && (
+                    <button
+                      type="button"
+                      className={styles.iconAction}
+                      onClick={() => handleToggleReveal(field.key)}
+                      aria-label={isRevealed ? "Sembunyikan" : "Tampilkan"}
+                      title={isRevealed ? "Sembunyikan" : "Tampilkan"}
+                    >
+                      {isRevealed ? (
+                        <EyeOff size={15} aria-hidden="true" />
                       ) : (
-                        <input
-                          id={inputId}
-                          type={field.isSecret && !isRevealed ? "password" : "text"}
-                          className={styles.input}
-                          value={drafts[field.key] ?? ""}
-                          onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                          placeholder={
-                            field.isSecret && field.configured
-                              ? "Tersimpan (kosongkan bila tidak diganti)"
-                              : field.placeholder
-                          }
-                          autoComplete="off"
-                          spellCheck="false"
-                          disabled={isSaving}
-                        />
+                        <Eye size={15} aria-hidden="true" />
                       )}
+                    </button>
+                  )}
 
-                      {field.isSecret && (
-                        <button
-                          type="button"
-                          className={styles.iconAction}
-                          onClick={() => handleToggleReveal(field.key)}
-                          aria-label={isRevealed ? "Sembunyikan input" : "Tampilkan input"}
-                          title={isRevealed ? "Sembunyikan" : "Tampilkan"}
-                        >
-                          {isRevealed ? (
-                            <EyeOff size={14} aria-hidden="true" />
-                          ) : (
-                            <Eye size={14} aria-hidden="true" />
-                          )}
-                        </button>
+                  {field.configured && !field.options && (
+                    <button
+                      type="button"
+                      className={`${styles.iconAction} ${styles.iconActionDanger}`}
+                      onClick={() => handleDeleteSecret(field)}
+                      disabled={isSaving || Boolean(deletingKey)}
+                      aria-label={`Hapus ${field.label}`}
+                      title="Hapus"
+                    >
+                      {isDeleting ? (
+                        <Loader2 size={15} className={styles.spin} aria-hidden="true" />
+                      ) : (
+                        <Trash2 size={15} aria-hidden="true" />
                       )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
 
-                      {field.configured && !field.options && (
-                        <button
-                          type="button"
-                          className={`${styles.iconAction} ${styles.iconActionDanger}`}
-                          onClick={() => handleDeleteSecret(field)}
-                          disabled={isSaving || Boolean(deletingKey)}
-                          aria-label={`Hapus ${field.label}`}
-                          title={`Hapus ${field.key}`}
-                        >
-                          {isDeleting ? (
-                            <Loader2 size={14} className={styles.spin} aria-hidden="true" />
-                          ) : (
-                            <Trash2 size={14} aria-hidden="true" />
-                          )}
-                        </button>
-                      )}
-                    </div>
+          {advancedFields.length > 0 && (
+            <button
+              type="button"
+              className={styles.advancedToggle}
+              onClick={() => setShowAdvanced((prev) => !prev)}
+            >
+              {showAdvanced ? (
+                <ChevronUp size={14} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={14} aria-hidden="true" />
+              )}
+              <span>Lanjutan</span>
+            </button>
+          )}
+        </div>
 
-                    {field.isSecret && field.configured && (
-                      <span className={styles.maskedHint}>
-                        Aktif: <code className={styles.maskedCode}>{field.maskedValue}</code>
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className={styles.groupFooter}>
-              <button type="submit" className={styles.saveBtn} disabled={isSaving}>
-                {isSaving ? (
-                  <Loader2 size={14} className={styles.spin} aria-hidden="true" />
-                ) : (
-                  <Save size={14} aria-hidden="true" />
-                )}
-                <span>Simpan {group.title.split(" ")[0]}</span>
-              </button>
-            </div>
-          </form>
-        );
-      })}
+        <footer className={styles.cardFooter}>
+          <button type="submit" className={styles.saveBtn} disabled={isSaving}>
+            {isSaving ? (
+              <Loader2 size={14} className={styles.spin} aria-hidden="true" />
+            ) : (
+              <Save size={14} aria-hidden="true" />
+            )}
+            <span>Simpan</span>
+          </button>
+        </footer>
+      </form>
     </div>
   );
 }

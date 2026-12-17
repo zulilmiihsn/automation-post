@@ -202,13 +202,7 @@ export default function MarketplaceDiscoveryModal({
   };
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Cari Produk Marketplace (API Resmi Gratis)"
-      description="Terhubung langsung ke Shopee Affiliate Open API dan TikTok Shop Open API tanpa layanan berbayar."
-      size="lg"
-    >
+    <Modal open={open} onClose={onClose} title="Cari Produk" size="lg">
       <div className={styles.wrapper}>
         <div className={styles.topRow}>
           <div className={styles.tabs} role="tablist" aria-label="Pilih marketplace">
@@ -223,7 +217,7 @@ export default function MarketplaceDiscoveryModal({
                 className={`${styles.statusDot} ${integrations?.shopee?.configured ? styles.statusDotReady : ""}`}
                 aria-hidden="true"
               />
-              <span>Shopee Affiliate</span>
+              <span>Shopee</span>
             </button>
             <button
               type="button"
@@ -244,323 +238,315 @@ export default function MarketplaceDiscoveryModal({
             {statusLoading ? (
               <>
                 <Loader2 size={12} className={styles.spin} aria-hidden="true" />
-                <span>Cek API...</span>
+                <span>Cek...</span>
               </>
             ) : isConfigured ? (
               <>
                 <Check size={12} aria-hidden="true" />
-                <span>API Terhubung</span>
+                <span>Aktif</span>
               </>
             ) : (
               <>
                 <KeyRound size={12} aria-hidden="true" />
-                <span>Belum Dikonfigurasi</span>
+                <span>Belum aktif</span>
               </>
             )}
           </span>
         </div>
 
-        {!statusLoading && activeStatus && !isConfigured && (
-          <div className={styles.setupCard}>
-            <div className={styles.setupHead}>
-              <span className={styles.setupTitle}>
-                <KeyRound size={15} aria-hidden="true" />
-                <span>{activeStatus.label} belum aktif</span>
-              </span>
-              <div className={styles.setupActions}>
-                {onOpenApiSettings && (
-                  <button
-                    type="button"
-                    className={styles.primaryBtn}
-                    onClick={() => {
-                      onClose?.();
-                      onOpenApiSettings();
-                    }}
-                  >
-                    <KeyRound size={12} aria-hidden="true" />
-                    <span>Atur Key di Pengaturan</span>
-                  </button>
-                )}
-                {isSafeHttpUrl(activeStatus.docsUrl) && (
-                  <a
-                    href={activeStatus.docsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.docsLink}
-                  >
-                    <span>Portal Gratis</span>
-                    <ExternalLink size={12} aria-hidden="true" />
-                  </a>
-                )}
-              </div>
-            </div>
-            <p className={styles.setupDesc}>{activeStatus.setupHint}</p>
-            {Array.isArray(activeStatus.missingEnv) && activeStatus.missingEnv.length > 0 && (
-              <div className={styles.envList}>
-                {activeStatus.missingEnv.map((envKey) => (
-                  <code key={envKey} className={styles.envChip}>
-                    {envKey}
-                  </code>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {provider === "shopee" && (
-          <div className={styles.subModeBar}>
-            <button
-              type="button"
-              className={`${styles.subModeBtn} ${shopeeMode === "search" ? styles.subModeBtnActive : ""}`}
-              onClick={() => setShopeeMode("search")}
-            >
-              <Search size={12} aria-hidden="true" />
-              <span>Cari Produk & Komisi</span>
-            </button>
-            <button
-              type="button"
-              className={`${styles.subModeBtn} ${shopeeMode === "shortlink" ? styles.subModeBtnActive : ""}`}
-              onClick={() => setShopeeMode("shortlink")}
-            >
-              <Link2 size={12} aria-hidden="true" />
-              <span>Buat Shortlink</span>
-            </button>
-          </div>
-        )}
-
-        {(provider === "tiktok" || shopeeMode === "search") && (
-          <>
-            <form className={styles.searchForm} onSubmit={handleSearch}>
-              <input
-                type="text"
-                className={styles.input}
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder={
-                  provider === "shopee"
-                    ? "Cari produk Shopee (mis. helm bogo, jaket motor)..."
-                    : "Cari produk katalog TikTok Shop..."
-                }
-                disabled={!isConfigured || searching}
-              />
-
-              {provider === "shopee" && (
-                <select
-                  className={styles.select}
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value)}
-                  disabled={!isConfigured || searching}
-                  aria-label="Urutkan hasil Shopee"
+        {!statusLoading && activeStatus && !isConfigured ? (
+          <div className={styles.setupCenter}>
+            <span className={styles.setupIcon} aria-hidden="true">
+              <KeyRound size={20} />
+            </span>
+            <strong className={styles.setupCenterTitle}>{activeStatus.label} belum aktif</strong>
+            <div className={styles.setupActions}>
+              {onOpenApiSettings && (
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => {
+                    onClose?.();
+                    onOpenApiSettings(provider);
+                  }}
                 >
-                  {SHOPEE_SORT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  <KeyRound size={13} aria-hidden="true" />
+                  <span>Atur API Key</span>
+                </button>
               )}
-
-              <button
-                type="submit"
-                className={styles.primaryBtn}
-                disabled={!isConfigured || searching}
-              >
-                {searching ? (
-                  <Loader2 size={14} className={styles.spin} aria-hidden="true" />
-                ) : (
-                  <Search size={14} aria-hidden="true" />
-                )}
-                <span>Cari</span>
-              </button>
-            </form>
-
-            {searchError && (
-              <div className={styles.errorBox} role="alert">
-                <AlertCircle size={15} aria-hidden="true" />
-                <span>{searchError}</span>
-              </div>
-            )}
-
-            {hasSearched && !searching && !searchError && results.length === 0 && (
-              <div className={styles.emptyState}>
-                Tidak ada produk ditemukan untuk kata kunci tersebut.
-              </div>
-            )}
-
-            {results.length > 0 && (
-              <div className={styles.resultGrid}>
-                {results.map((item) => {
-                  const targetUrl = item.offerUrl || item.productUrl;
-                  const key = normalizeUrlKey(targetUrl);
-                  const alreadySaved = existingUrlSet.has(key) || importedKeys.has(key);
-                  const isBusy = importingKey === key;
-
-                  return (
-                    <article key={item.itemId || key} className={styles.productCard}>
-                      <div className={styles.productTop}>
-                        {isSafeHttpUrl(item.imageUrl) ? (
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            className={styles.productThumb}
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className={styles.productThumbEmpty} aria-hidden="true">
-                            <Package size={18} />
-                          </div>
-                        )}
-                        <div className={styles.productMeta}>
-                          <h4 className={styles.productTitle}>{item.name}</h4>
-                          {item.priceText && (
-                            <span className={styles.productPrice}>{item.priceText}</span>
-                          )}
-                          <div className={styles.badgeRow}>
-                            {item.commissionText && (
-                              <span className={`${styles.pill} ${styles.pillCommission}`}>
-                                Komisi {item.commissionText}
-                              </span>
-                            )}
-                            {item.sales > 0 && (
-                              <span className={styles.pill}>
-                                Terjual {item.sales.toLocaleString("id-ID")}
-                              </span>
-                            )}
-                            {item.rating > 0 && (
-                              <span className={styles.pill}>Rating {item.rating.toFixed(1)}</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className={styles.productFooter}>
-                        {isSafeHttpUrl(targetUrl) ? (
-                          <a
-                            href={targetUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={styles.openLink}
-                          >
-                            <span>Lihat produk</span>
-                            <ExternalLink size={11} aria-hidden="true" />
-                          </a>
-                        ) : (
-                          <span />
-                        )}
-
-                        <button
-                          type="button"
-                          className={alreadySaved ? styles.secondaryBtn : styles.primaryBtn}
-                          onClick={() => handleImportOffer(item)}
-                          disabled={alreadySaved || Boolean(importingKey)}
-                        >
-                          {isBusy ? (
-                            <Loader2 size={13} className={styles.spin} aria-hidden="true" />
-                          ) : alreadySaved ? (
-                            <Check size={13} aria-hidden="true" />
-                          ) : (
-                            <Plus size={13} aria-hidden="true" />
-                          )}
-                          <span>{alreadySaved ? "Tersimpan" : "Simpan"}</span>
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        )}
-
-        {provider === "shopee" && shopeeMode === "shortlink" && (
-          <form className={styles.shortlinkForm} onSubmit={handleGenerateShortlink}>
-            <div className={styles.field}>
-              <label htmlFor="shopee-origin-url" className={styles.label}>
-                URL Produk Shopee
-              </label>
-              <input
-                id="shopee-origin-url"
-                type="url"
-                className={styles.input}
-                value={originUrl}
-                onChange={(e) => setOriginUrl(e.target.value)}
-                placeholder="https://shopee.co.id/..."
-                disabled={!isConfigured || shortlinkBusy}
-              />
+              {isSafeHttpUrl(activeStatus.docsUrl) && (
+                <a
+                  href={activeStatus.docsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.secondaryBtn}
+                >
+                  <span>Portal</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              )}
             </div>
-
-            <div className={styles.field}>
-              <label htmlFor="shopee-subids" className={styles.label}>
-                Sub ID Pelacakan (opsional, pisah koma, maks 5)
-              </label>
-              <input
-                id="shopee-subids"
-                type="text"
-                className={styles.input}
-                value={subIdsInput}
-                onChange={(e) => setSubIdsInput(e.target.value)}
-                placeholder="threads, promo_malam"
-                disabled={!isConfigured || shortlinkBusy}
-              />
-            </div>
-
-            <div>
-              <button
-                type="submit"
-                className={styles.primaryBtn}
-                disabled={!isConfigured || shortlinkBusy}
-              >
-                {shortlinkBusy ? (
-                  <Loader2 size={14} className={styles.spin} aria-hidden="true" />
-                ) : (
-                  <Link2 size={14} aria-hidden="true" />
-                )}
-                <span>Buat Shortlink Resmi</span>
-              </button>
-            </div>
-
-            {shortlinkError && (
-              <div className={styles.errorBox} role="alert">
-                <AlertCircle size={15} aria-hidden="true" />
-                <span>{shortlinkError}</span>
+          </div>
+        ) : (
+          <>
+            {provider === "shopee" && (
+              <div className={styles.subModeBar}>
+                <button
+                  type="button"
+                  className={`${styles.subModeBtn} ${shopeeMode === "search" ? styles.subModeBtnActive : ""}`}
+                  onClick={() => setShopeeMode("search")}
+                >
+                  <Search size={12} aria-hidden="true" />
+                  <span>Cari Produk</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.subModeBtn} ${shopeeMode === "shortlink" ? styles.subModeBtnActive : ""}`}
+                  onClick={() => setShopeeMode("shortlink")}
+                >
+                  <Link2 size={12} aria-hidden="true" />
+                  <span>Shortlink</span>
+                </button>
               </div>
             )}
 
-            {shortlinkData?.shortLink && (
-              <div className={styles.shortlinkResult}>
-                <div className={styles.shortlinkUrlRow}>
-                  <span className={styles.shortlinkUrl}>{shortlinkData.shortLink}</span>
-                  <button
-                    type="button"
-                    className={styles.secondaryBtn}
-                    onClick={handleCopyShortlink}
-                  >
-                    <Copy size={13} aria-hidden="true" />
-                    <span>Salin</span>
-                  </button>
-                </div>
-
-                <div className={styles.shortlinkUrlRow}>
+            {(provider === "tiktok" || shopeeMode === "search") && (
+              <>
+                <form className={styles.searchForm} onSubmit={handleSearch}>
                   <input
                     type="text"
                     className={styles.input}
-                    value={shortlinkName}
-                    onChange={(e) => setShortlinkName(e.target.value)}
-                    placeholder="Nama produk untuk disimpan ke Daftar Link..."
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    placeholder={
+                      provider === "shopee"
+                        ? "Cari produk Shopee (mis. helm bogo, jaket motor)..."
+                        : "Cari produk katalog TikTok Shop..."
+                    }
+                    disabled={!isConfigured || searching}
                   />
+
+                  {provider === "shopee" && (
+                    <select
+                      className={styles.select}
+                      value={sort}
+                      onChange={(e) => setSort(e.target.value)}
+                      disabled={!isConfigured || searching}
+                      aria-label="Urutkan hasil Shopee"
+                    >
+                      {SHOPEE_SORT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
                   <button
-                    type="button"
+                    type="submit"
                     className={styles.primaryBtn}
-                    onClick={handleImportShortlink}
-                    disabled={Boolean(importingKey)}
+                    disabled={!isConfigured || searching}
                   >
-                    <Plus size={13} aria-hidden="true" />
-                    <span>Simpan</span>
+                    {searching ? (
+                      <Loader2 size={14} className={styles.spin} aria-hidden="true" />
+                    ) : (
+                      <Search size={14} aria-hidden="true" />
+                    )}
+                    <span>Cari</span>
+                  </button>
+                </form>
+
+                {searchError && (
+                  <div className={styles.errorBox} role="alert">
+                    <AlertCircle size={15} aria-hidden="true" />
+                    <span>{searchError}</span>
+                  </div>
+                )}
+
+                {hasSearched && !searching && !searchError && results.length === 0 && (
+                  <div className={styles.emptyState}>
+                    Tidak ada produk ditemukan untuk kata kunci tersebut.
+                  </div>
+                )}
+
+                {results.length > 0 && (
+                  <div className={styles.resultGrid}>
+                    {results.map((item) => {
+                      const targetUrl = item.offerUrl || item.productUrl;
+                      const key = normalizeUrlKey(targetUrl);
+                      const alreadySaved = existingUrlSet.has(key) || importedKeys.has(key);
+                      const isBusy = importingKey === key;
+
+                      return (
+                        <article key={item.itemId || key} className={styles.productCard}>
+                          <div className={styles.productTop}>
+                            {isSafeHttpUrl(item.imageUrl) ? (
+                              <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                className={styles.productThumb}
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className={styles.productThumbEmpty} aria-hidden="true">
+                                <Package size={18} />
+                              </div>
+                            )}
+                            <div className={styles.productMeta}>
+                              <h4 className={styles.productTitle}>{item.name}</h4>
+                              {item.priceText && (
+                                <span className={styles.productPrice}>{item.priceText}</span>
+                              )}
+                              <div className={styles.badgeRow}>
+                                {item.commissionText && (
+                                  <span className={`${styles.pill} ${styles.pillCommission}`}>
+                                    Komisi {item.commissionText}
+                                  </span>
+                                )}
+                                {item.sales > 0 && (
+                                  <span className={styles.pill}>
+                                    Terjual {item.sales.toLocaleString("id-ID")}
+                                  </span>
+                                )}
+                                {item.rating > 0 && (
+                                  <span className={styles.pill}>
+                                    Rating {item.rating.toFixed(1)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className={styles.productFooter}>
+                            {isSafeHttpUrl(targetUrl) ? (
+                              <a
+                                href={targetUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={styles.openLink}
+                              >
+                                <span>Lihat produk</span>
+                                <ExternalLink size={11} aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span />
+                            )}
+
+                            <button
+                              type="button"
+                              className={alreadySaved ? styles.secondaryBtn : styles.primaryBtn}
+                              onClick={() => handleImportOffer(item)}
+                              disabled={alreadySaved || Boolean(importingKey)}
+                            >
+                              {isBusy ? (
+                                <Loader2 size={13} className={styles.spin} aria-hidden="true" />
+                              ) : alreadySaved ? (
+                                <Check size={13} aria-hidden="true" />
+                              ) : (
+                                <Plus size={13} aria-hidden="true" />
+                              )}
+                              <span>{alreadySaved ? "Tersimpan" : "Simpan"}</span>
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+
+            {provider === "shopee" && shopeeMode === "shortlink" && (
+              <form className={styles.shortlinkForm} onSubmit={handleGenerateShortlink}>
+                <div className={styles.field}>
+                  <label htmlFor="shopee-origin-url" className={styles.label}>
+                    URL Produk Shopee
+                  </label>
+                  <input
+                    id="shopee-origin-url"
+                    type="url"
+                    className={styles.input}
+                    value={originUrl}
+                    onChange={(e) => setOriginUrl(e.target.value)}
+                    placeholder="https://shopee.co.id/..."
+                    disabled={!isConfigured || shortlinkBusy}
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="shopee-subids" className={styles.label}>
+                    Sub ID Pelacakan (opsional, pisah koma, maks 5)
+                  </label>
+                  <input
+                    id="shopee-subids"
+                    type="text"
+                    className={styles.input}
+                    value={subIdsInput}
+                    onChange={(e) => setSubIdsInput(e.target.value)}
+                    placeholder="threads, promo_malam"
+                    disabled={!isConfigured || shortlinkBusy}
+                  />
+                </div>
+
+                <div>
+                  <button
+                    type="submit"
+                    className={styles.primaryBtn}
+                    disabled={!isConfigured || shortlinkBusy}
+                  >
+                    {shortlinkBusy ? (
+                      <Loader2 size={14} className={styles.spin} aria-hidden="true" />
+                    ) : (
+                      <Link2 size={14} aria-hidden="true" />
+                    )}
+                    <span>Buat Shortlink Resmi</span>
                   </button>
                 </div>
-              </div>
+
+                {shortlinkError && (
+                  <div className={styles.errorBox} role="alert">
+                    <AlertCircle size={15} aria-hidden="true" />
+                    <span>{shortlinkError}</span>
+                  </div>
+                )}
+
+                {shortlinkData?.shortLink && (
+                  <div className={styles.shortlinkResult}>
+                    <div className={styles.shortlinkUrlRow}>
+                      <span className={styles.shortlinkUrl}>{shortlinkData.shortLink}</span>
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        onClick={handleCopyShortlink}
+                      >
+                        <Copy size={13} aria-hidden="true" />
+                        <span>Salin</span>
+                      </button>
+                    </div>
+
+                    <div className={styles.shortlinkUrlRow}>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={shortlinkName}
+                        onChange={(e) => setShortlinkName(e.target.value)}
+                        placeholder="Nama produk untuk disimpan ke Daftar Link..."
+                      />
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        onClick={handleImportShortlink}
+                        disabled={Boolean(importingKey)}
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        <span>Simpan</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </form>
             )}
-          </form>
+          </>
         )}
       </div>
     </Modal>

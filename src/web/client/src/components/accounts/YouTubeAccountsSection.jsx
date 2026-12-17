@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, KeyRound, Loader2, Plus, RefreshCw } from "lucide-react";
+import { KeyRound, Loader2, Plus, RefreshCw } from "lucide-react";
 import { api } from "../../services/api";
 import { YouTubeIcon } from "../ui/BrandIcons";
 import AccountItemCard from "./AccountItemCard";
@@ -182,9 +182,13 @@ export default function YouTubeAccountsSection({ onCountsChange, onOpenApiSettin
         </div>
         <div className={styles.headerActions}>
           {!isApiReady && onOpenApiSettings ? (
-            <button type="button" className="btn btn-outline" onClick={onOpenApiSettings}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => onOpenApiSettings("youtube")}
+            >
               <KeyRound size={14} aria-hidden="true" />
-              Atur Google API Key
+              Atur API Key
             </button>
           ) : null}
           <button className="btn btn-primary" type="button" onClick={() => setShowAddModal(true)}>
@@ -193,17 +197,6 @@ export default function YouTubeAccountsSection({ onCountsChange, onOpenApiSettin
           </button>
         </div>
       </header>
-
-      {apiStatus && !isApiReady ? (
-        <div className={styles.inlineWarning} role="status">
-          <AlertCircle size={14} aria-hidden="true" />
-          <span>
-            YouTube Data API v3 belum dikonfigurasi. Isi <code>YOUTUBE_CLIENT_ID</code> &amp;{" "}
-            <code>YOUTUBE_CLIENT_SECRET</code> di Pengaturan -&gt; Integrasi &amp; API (Redirect
-            URI: <code>{apiStatus.redirectUri}</code>).
-          </span>
-        </div>
-      ) : null}
 
       <Modal
         open={showAddModal}
@@ -278,10 +271,22 @@ export default function YouTubeAccountsSection({ onCountsChange, onOpenApiSettin
           <span className={styles.emptyIcon} aria-hidden="true">
             <YouTubeIcon size={20} />
           </span>
-          <h3 className={styles.emptyTitle}>Belum ada channel YouTube</h3>
-          <button className="btn btn-primary" type="button" onClick={() => setShowAddModal(true)}>
-            <Plus size={15} /> Tambah channel
-          </button>
+          <h3 className={styles.emptyTitle}>
+            {!isApiReady ? "YouTube API belum aktif" : "Belum ada channel YouTube"}
+          </h3>
+          {!isApiReady && onOpenApiSettings ? (
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => onOpenApiSettings("youtube")}
+            >
+              <KeyRound size={15} aria-hidden="true" /> Atur API Key
+            </button>
+          ) : (
+            <button className="btn btn-primary" type="button" onClick={() => setShowAddModal(true)}>
+              <Plus size={15} /> Tambah channel
+            </button>
+          )}
         </div>
       ) : (
         <div className={styles.accountList}>

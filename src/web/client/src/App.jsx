@@ -65,6 +65,7 @@ const TAB_INFO = {
 function App() {
   const [activeTab, setActiveTab] = useState("workspace");
   const [settingsTab, setSettingsTab] = useState("bot");
+  const [apiGroupTab, setApiGroupTab] = useState("shopee");
   const [theme, setTheme] = useState(getSavedTheme);
   const automation = useAutomationStatus();
   const [selectedGroupId, setSelectedGroupId] = useState(() => {
@@ -164,7 +165,8 @@ function App() {
             config={config}
             onRefresh={fetchData}
             automation={automation}
-            onOpenApiSettings={() => {
+            onOpenApiSettings={(groupId = "youtube") => {
+              setApiGroupTab(groupId);
               setSettingsTab("integrations");
               setActiveTab("settings");
             }}
@@ -193,7 +195,8 @@ function App() {
       case "affiliate":
         return (
           <AffiliatePage
-            onOpenApiSettings={() => {
+            onOpenApiSettings={(groupId = "shopee") => {
+              setApiGroupTab(groupId);
               setSettingsTab("integrations");
               setActiveTab("settings");
             }}
@@ -219,10 +222,11 @@ function App() {
       case "settings":
         return (
           <Settings
-            key={settingsTab}
+            key={`${settingsTab}:${apiGroupTab}`}
             theme={theme}
             onThemeChange={setTheme}
             initialTab={settingsTab}
+            initialApiGroup={apiGroupTab}
           />
         );
       case "notifications":

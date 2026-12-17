@@ -1,75 +1,103 @@
-.stack {
+.shell {
   display: grid;
   gap: 18px;
+  max-width: 680px;
+  margin-inline: auto;
 }
 
-.notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-tint);
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-
-.notice strong {
-  color: var(--text);
-}
-
-.noticeIcon {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.groupCard {
-  display: grid;
-  gap: 16px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--card);
-}
-
-.groupHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.groupTitleWrap {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-}
-
-.groupTitleRow {
+.pillBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
 }
 
-.groupTitle {
+.pillBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.2s var(--ease-spring),
+    border-color 0.2s var(--ease-spring),
+    color 0.2s var(--ease-spring),
+    transform 0.14s var(--ease-spring);
+}
+
+.pillBtn:hover {
+  color: var(--text);
+  border-color: var(--border-light);
+  background: var(--card-hover);
+}
+
+.pillBtn:active {
+  transform: scale(0.98);
+}
+
+.pillBtnActive {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.pillBtnActive:hover {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-light);
+  flex-shrink: 0;
+}
+
+.dotActive {
+  background: var(--success);
+}
+
+.card {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.title {
   margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.98rem;
   font-weight: 600;
   color: var(--text);
-}
-
-.groupDesc {
-  margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.5;
-  color: var(--text-muted);
 }
 
 .statusPill {
@@ -98,31 +126,30 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
-  color: var(--text);
+  color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 600;
   text-decoration: none;
-  flex-shrink: 0;
   transition:
+    color 0.16s ease,
     background 0.2s var(--ease-spring),
     border-color 0.2s var(--ease-spring);
 }
 
 .portalLink:hover {
+  color: var(--text);
   background: var(--card-hover);
   border-color: var(--border-light);
 }
 
-.fieldsGrid {
+.fieldsStack {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 16px;
+  gap: 14px;
 }
 
 .field {
   display: grid;
   gap: 6px;
-  align-content: start;
 }
 
 .fieldTop {
@@ -133,15 +160,15 @@
 }
 
 .fieldLabel {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text);
 }
 
-.envKeyTag {
+.maskedChip {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.67rem;
-  color: var(--text-muted);
+  font-size: 0.7rem;
+  color: var(--success);
 }
 
 .inputRow {
@@ -154,13 +181,13 @@
 .select {
   flex: 1;
   min-width: 0;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
-  font-size: 0.81rem;
+  font-size: 0.83rem;
 }
 
 .input:focus,
@@ -173,10 +200,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
   color: var(--text-muted);
   cursor: pointer;
@@ -203,25 +230,30 @@
   border-color: rgba(239, 68, 68, 0.4);
 }
 
-.maskedHint {
+.advancedToggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.71rem;
+  gap: 6px;
+  width: fit-content;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
   color: var(--text-muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.maskedCode {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+.advancedToggle:hover {
   color: var(--text);
 }
 
-.groupFooter {
+.cardFooter {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  padding-top: 10px;
+  padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 
@@ -229,14 +261,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 15px;
+  gap: 7px;
+  padding: 9px 18px;
   border: 1px solid var(--text);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--text);
   color: var(--bg);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -260,18 +292,19 @@
 .errorBar {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 14px;
   border: 1px solid rgba(239, 68, 68, 0.35);
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgba(239, 68, 68, 0.08);
   color: var(--danger);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
 }
 
 .skeletonBox {
-  height: 180px;
-  border-radius: 14px;
+  height: 240px;
+  border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--card);
 }
@@ -286,11 +319,5 @@
   }
   to {
     transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 780px) {
-  .fieldsGrid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

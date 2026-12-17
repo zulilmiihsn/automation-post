@@ -61,7 +61,12 @@ function formatLastRun(value) {
   });
 }
 
-export default function Settings({ theme = "dark", onThemeChange = () => {}, initialTab = "bot" }) {
+export default function Settings({
+  theme = "dark",
+  onThemeChange = () => {},
+  initialTab = "bot",
+  initialApiGroup = "shopee",
+}) {
   const [config, setConfig] = useState({});
   const [schedules, setSchedules] = useState([]);
   const [tab, setTab] = useState(initialTab || "bot");
@@ -317,7 +322,9 @@ export default function Settings({ theme = "dark", onThemeChange = () => {}, ini
           </nav>
 
           {/* Integrasi & API */}
-          {tab === "integrations" && <ApiIntegrationsPanel onSaved={fetchData} />}
+          {tab === "integrations" && (
+            <ApiIntegrationsPanel initialGroup={initialApiGroup} onSaved={fetchData} />
+          )}
 
           {/* Bot Settings */}
           {tab === "bot" && (
